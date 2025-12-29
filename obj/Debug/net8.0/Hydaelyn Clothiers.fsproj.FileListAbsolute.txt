@@ -1,0 +1,67 @@
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn Clothiers.fsproj.AssemblyReference.cache
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Avalonia\Resources.Inputs.cache
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Avalonia\resources
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn_Clothiers.libs.xivModdingFramework.xivModdingFramework.Resources.GeneralStrings.resources
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn_Clothiers.libs.xivModdingFramework.xivModdingFramework.Resources.XivStrings.resources
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn_Clothiers.libs.xivModdingFramework.xivModdingFramework.Resources.XivStrings.de.resources
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn_Clothiers.libs.xivModdingFramework.xivModdingFramework.Resources.XivStrings.fr.resources
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn_Clothiers.libs.xivModdingFramework.xivModdingFramework.Resources.XivStrings.ja.resources
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn_Clothiers.libs.xivModdingFramework.xivModdingFramework.Resources.XivStrings.ko.resources
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn_Clothiers.libs.xivModdingFramework.xivModdingFramework.Resources.XivStrings.zh-Hans.resources
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn_Clothiers.libs.xivModdingFramework.xivModdingFramework.Resources.XivStrings.zh-Hant.resources
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn Clothiers.fsproj.GenerateResource.cache
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn Clothiers.AssemblyInfoInputs.cache
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn Clothiers.AssemblyInfo.fs
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn Clothiers.fsproj.CoreCompileInputs.cache
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn Clothiers.sourcelink.json
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Avalonia\Hydaelyn Clothiers.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Avalonia\Hydaelyn Clothiers.pdb
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\refint\Avalonia\Hydaelyn Clothiers.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\DB\item_sets.db
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\DB\shader_info.db
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\DB\uv_heuristics.db
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\DefaultTextures\Colorset.dat
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\DefaultTextures\Colorset.dds
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\DefaultTextures\default_material.mtrl
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\DefaultTextures\Diffuse.dds
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\DefaultTextures\Normal.dds
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\DefaultTextures\Other.dds
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\DefaultTextures\Specular.dds
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\ShaderConstants\character.json
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\ShaderConstants\skin.json
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\ShaderKeys.json
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\SQL\CreateCacheDB.sql
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\SQL\CreateImportDB.sql
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\SQL\CreateRootCacheDB.sql
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\SQL\CreateShaderDB.sql
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Resources\SQL\ShrinkShaderCache.sql
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\JeremyAnsel.BcnSharpLib32.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\JeremyAnsel.BcnSharpLib64.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Hydaelyn Clothiers.deps.json
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Hydaelyn Clothiers.runtimeconfig.json
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Hydaelyn Clothiers.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\Hydaelyn Clothiers.pdb
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\de\Hydaelyn Clothiers.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\fr\Hydaelyn Clothiers.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\ja\Hydaelyn Clothiers.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\ko\Hydaelyn Clothiers.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\zh-Hans\Hydaelyn Clothiers.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\zh-Hant\Hydaelyn Clothiers.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\xivModdingFramework.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\xivModdingFramework.pdb
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\xivModdingFramework.dll.config
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\de\xivModdingFramework.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\fr\xivModdingFramework.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\ja\xivModdingFramework.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\ko\xivModdingFramework.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\zh-Hans\xivModdingFramework.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\bin\Debug\net8.0\zh-Hant\xivModdingFramework.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\de\Hydaelyn Clothiers.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\fr\Hydaelyn Clothiers.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\ja\Hydaelyn Clothiers.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\ko\Hydaelyn Clothiers.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\zh-Hans\Hydaelyn Clothiers.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\zh-Hant\Hydaelyn Clothiers.resources.dll
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn.4EF89755.Up2Date
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\Hydaelyn Clothiers.genruntimeconfig.cache
+D:\Projects\Hydaelyn Clothiers\Hydaelyn Clothiers\obj\Debug\net8.0\ref\Hydaelyn Clothiers.dll

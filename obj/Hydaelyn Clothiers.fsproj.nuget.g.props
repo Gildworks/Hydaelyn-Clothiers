@@ -1,0 +1,35 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<Project ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Condition=" '$(ExcludeRestorePackageImports)' != 'true' ">
+    <RestoreSuccess Condition=" '$(RestoreSuccess)' == '' ">True</RestoreSuccess>
+    <RestoreTool Condition=" '$(RestoreTool)' == '' ">NuGet</RestoreTool>
+    <ProjectAssetsFile Condition=" '$(ProjectAssetsFile)' == '' ">$(MSBuildThisFileDirectory)project.assets.json</ProjectAssetsFile>
+    <NuGetPackageRoot Condition=" '$(NuGetPackageRoot)' == '' ">$(UserProfile)\.nuget\packages\</NuGetPackageRoot>
+    <NuGetPackageFolders Condition=" '$(NuGetPackageFolders)' == '' ">C:\Users\menta\.nuget\packages\;C:\Program Files (x86)\Microsoft Visual Studio\Shared\NuGetPackages</NuGetPackageFolders>
+    <NuGetProjectStyle Condition=" '$(NuGetProjectStyle)' == '' ">PackageReference</NuGetProjectStyle>
+    <NuGetToolVersion Condition=" '$(NuGetToolVersion)' == '' ">6.14.0</NuGetToolVersion>
+  </PropertyGroup>
+  <ItemGroup Condition=" '$(ExcludeRestorePackageImports)' != 'true' ">
+    <SourceRoot Include="C:\Users\menta\.nuget\packages\" />
+    <SourceRoot Include="C:\Program Files (x86)\Microsoft Visual Studio\Shared\NuGetPackages\" />
+  </ItemGroup>
+  <ImportGroup Condition=" '$(ExcludeRestorePackageImports)' != 'true' ">
+    <Import Project="$(NuGetPackageRoot)entityframework\6.4.4\buildTransitive\netcoreapp3.0\EntityFramework.props" Condition="Exists('$(NuGetPackageRoot)entityframework\6.4.4\buildTransitive\netcoreapp3.0\EntityFramework.props')" />
+    <Import Project="$(NuGetPackageRoot)avalonia\11.1.0\buildTransitive\Avalonia.props" Condition="Exists('$(NuGetPackageRoot)avalonia\11.1.0\buildTransitive\Avalonia.props')" />
+  </ImportGroup>
+  <PropertyGroup Condition=" '$(ExcludeRestorePackageImports)' != 'true' ">
+    <PkgEntityFramework Condition=" '$(PkgEntityFramework)' == '' ">C:\Users\menta\.nuget\packages\entityframework\6.4.4</PkgEntityFramework>
+    <PkgSystem_Data_SQLite_EF6 Condition=" '$(PkgSystem_Data_SQLite_EF6)' == '' ">C:\Users\menta\.nuget\packages\system.data.sqlite.ef6\1.0.118</PkgSystem_Data_SQLite_EF6>
+    <PkgSerilog Condition=" '$(PkgSerilog)' == '' ">C:\Users\menta\.nuget\packages\serilog\4.3.0</PkgSerilog>
+    <PkgSerilog_Sinks_File Condition=" '$(PkgSerilog_Sinks_File)' == '' ">C:\Users\menta\.nuget\packages\serilog.sinks.file\7.0.0</PkgSerilog_Sinks_File>
+    <PkgSerilog_Sinks_Console Condition=" '$(PkgSerilog_Sinks_Console)' == '' ">C:\Users\menta\.nuget\packages\serilog.sinks.console\6.1.1</PkgSerilog_Sinks_Console>
+    <PkgAvalonia_BuildServices Condition=" '$(PkgAvalonia_BuildServices)' == '' ">C:\Users\menta\.nuget\packages\avalonia.buildservices\0.0.29</PkgAvalonia_BuildServices>
+    <PkgAvalonia Condition=" '$(PkgAvalonia)' == '' ">C:\Users\menta\.nuget\packages\avalonia\11.1.0</PkgAvalonia>
+    <PkgMaterial_Icons_Avalonia Condition=" '$(PkgMaterial_Icons_Avalonia)' == '' ">C:\Users\menta\.nuget\packages\material.icons.avalonia\2.4.1</PkgMaterial_Icons_Avalonia>
+    <PkgFSharp_Core Condition=" '$(PkgFSharp_Core)' == '' ">C:\Users\menta\.nuget\packages\fsharp.core\9.0.303</PkgFSharp_Core>
+    <PkgAvalonia_Themes_Fluent Condition=" '$(PkgAvalonia_Themes_Fluent)' == '' ">C:\Users\menta\.nuget\packages\avalonia.themes.fluent\11.1.0</PkgAvalonia_Themes_Fluent>
+    <PkgAvalonia_ReactiveUI Condition=" '$(PkgAvalonia_ReactiveUI)' == '' ">C:\Users\menta\.nuget\packages\avalonia.reactiveui\11.1.0</PkgAvalonia_ReactiveUI>
+    <PkgAvalonia_Fonts_Inter Condition=" '$(PkgAvalonia_Fonts_Inter)' == '' ">C:\Users\menta\.nuget\packages\avalonia.fonts.inter\11.1.0</PkgAvalonia_Fonts_Inter>
+    <PkgAvalonia_Diagnostics Condition=" '$(PkgAvalonia_Diagnostics)' == '' ">C:\Users\menta\.nuget\packages\avalonia.diagnostics\11.1.0</PkgAvalonia_Diagnostics>
+  </PropertyGroup>
+</Project>
