@@ -3,6 +3,7 @@
 open Hydaelyn_Clothiers.Services.EquipSlot
 
 open GearItemService
+open Constants
 
 open Serilog
 
@@ -13,6 +14,12 @@ open xivModdingFramework.General.Enums
 open xivModdingFramework.Models.DataContainers
 open xivModdingFramework.Models.FileTypes
 
+
+// TODO: Rewrite to not use modules, break up each section to its own function, call the functions directly.
+// TODO: Perhaps make it so that the internal functions that don't need to be accessed from outside are private and only expose the desired function
+// TODO: Make a slot matching function to reduce code duplication
+// TODO: Create separate functions for character model vs gear model loading, create parent switcher function to determine which to run
+// TODO (Potentially): Add another function for Accessory loading (only if accessory loading differs from Gear loading)
 
 module ModelLoader =
     // Everything needed to load a TTModel
@@ -34,11 +41,11 @@ module ModelLoader =
                         // First we grab the bits required to make the correct MDL path
                         let slotAbbr =
                             match slot with
-                            | GearItemSlot.Head -> "met"
-                            | GearItemSlot.Body -> "top"
-                            | GearItemSlot.Hand -> "glv"
-                            | GearItemSlot.Legs -> "dwn"
-                            | GearItemSlot.Feet -> "sho"
+                            | GearItemSlot.Head -> cHeadString
+                            | GearItemSlot.Body -> cBodyString
+                            | GearItemSlot.Hand -> cHandString
+                            | GearItemSlot.Legs -> cLegsString
+                            | GearItemSlot.Feet -> cFeetString
                             | _ -> ""
                         let raceCode = race.GetRaceCode()
 
@@ -71,10 +78,11 @@ module ModelLoader =
             | GearItemSlot.Ear ->
                 let category, prefix, suffix =
                     match slot with
-                    | GearItemSlot.Hair -> "hair", "h", "hir"
-                    | GearItemSlot.Face -> "face", "f", "fac"
-                    | GearItemSlot.Ear -> "zear", "z", "zer"
-                    | GearItemSlot.Tail -> "tail", "t", "til"
+                    | GearItemSlot.Hair -> cHairSlotString, cHairPrefix, cHairSuffix
+                    | GearItemSlot.Ear -> cEarsSlotString, cEarsPrefix, cEarsSuffix
+                    | GearItemSlot.Face -> cFaceSlotString, cFacePrefix, cFaceSuffix
+                    | GearItemSlot.Tail -> cTailSlotString, cTailPrefix, cTailSuffix
+
                 let mdlPath = $"chara/human/c{item.ModelInfo.PrimaryID:D4}/obj/{category}/{prefix}{item.ModelInfo.SecondaryID:D4}/model/c{item.ModelInfo.PrimaryID:D4}{prefix}{item.ModelInfo.SecondaryID:D4}_{suffix}.mdl"
                 try
                     return! Mdl.GetTTModel(mdlPath, true) |> Async.AwaitTask
@@ -97,11 +105,11 @@ module ModelLoader =
 
                     let searchSlot =
                         match slot with
-                        | GearItemSlot.Head -> "met"
-                        | GearItemSlot.Body -> "top"
-                        | GearItemSlot.Hand -> "glv"
-                        | GearItemSlot.Legs -> "dwn"
-                        | GearItemSlot.Feet -> "sho"
+                        | GearItemSlot.Head -> cHeadString
+                        | GearItemSlot.Body -> cBodyString
+                        | GearItemSlot.Hand -> cHandString
+                        | GearItemSlot.Legs -> cLegsString
+                        | GearItemSlot.Feet -> cFeetString
                         | _ -> ""
 
 
@@ -133,3 +141,5 @@ module ModelLoader =
                     Log.Information("Failed with current settings, trying next race in list...")
                     return! racialFallbacks item priorityList resolvedRace
         }
+
+
