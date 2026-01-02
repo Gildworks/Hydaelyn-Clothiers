@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+			 xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             x:Class="Hydaelyn_Clothiers.Views.HomeView"
+			 x:DataType="vm:HomeViewModel">
+	<Grid ColumnDefinitions="*, 5, 5*">
+		<StackPanel Grid.Column="0">
+			<TextBlock HorizontalAlignment="Stretch" Margin="20">
+				Hydaelyn <LineBreak />
+				Clothiers
+			</TextBlock>
+			<Button Content="New Character" Command="{Binding NewCharacterCommand}" />
+			<Button Content="New Glamour" Command="{Binding NewGlamourCommand}" />
+			<Button Content="Recent Files" />
+			<Button Content="Open Character" />
+			<Button Content="Open Glamour" />
+			<Button Content="Explore Glamours" />
+		</StackPanel>
+		<GridSplitter Grid.Column="1" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+		<Grid Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="DarkGray" Margin="0, 0, 20, 20">
+
+		</Grid>
+	</Grid>
+</UserControl>
