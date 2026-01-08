@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="Services\Constants.fs" />
     <Compile Include="Services\Converters.fs" />
     <Compile Include="Services\JobsService.fs" />
     <Compile Include="Services\ConfigService.fs" />

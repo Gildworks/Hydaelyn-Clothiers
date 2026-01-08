@@ -43,6 +43,14 @@ type GlamourViewModel() as this =
     let mutable _legsGear           : GearItem list = List.empty
     let mutable _feetGear           : GearItem list = List.empty
 
+    // Slot-specific Search Fields
+    // Main Gear
+    let mutable _headSearch         : string        = String.Empty
+    let mutable _bodySearch         : string        = String.Empty
+    let mutable _handSearch         : string        = String.Empty
+    let mutable _legsSearch         : string        = String.Empty
+    let mutable _feetSearch         : string        = String.Empty
+
     // Accessories
     let mutable _primaryTools       : GearItem list = List.empty
     let mutable _secondaryTools     : GearItem list = List.empty
@@ -110,6 +118,75 @@ type GlamourViewModel() as this =
         this.Bracelets <- this.FilteredGear     |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Wrists)
         this.LeftRing <- this.FilteredGear      |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.FingerL)      |> List.filter(fun i -> i.Item.Name.Contains("Left"))
         this.RightRing <- this.FilteredGear     |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.FingerR)      |> List.filter(fun i -> i.Item.Name.Contains("Right"))
+
+
+    // Search Functionality
+    member private this.SlotSearch (slot: GearItemSlot) (searchTerm: string) =
+        match slot with
+        | Head ->
+            this.HeadGear <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Head)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Body ->
+            this.BodyGear <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Body)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Hand ->
+            this.HandGear <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Gloves)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Legs ->
+            this.LegsGear <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Legs)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Feet ->
+            this.FeetGear <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Feet)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | MainHand ->
+            this.PrimaryTool <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.MainHand)
+                |> List.filter(fun i -> not (i.Item.Name.Contains("Off Hand")))
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | OffHand ->
+            this.SecondaryTool <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.OffHand)
+                |> List.filter(fun i -> not (i.Item.Name.Contains("Main Hand")))
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Ears ->
+            this.Earrings <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Ears)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Neck ->
+            this.Necklace <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Neck)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Wrists ->
+            this.Bracelets <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Wrists)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | FingerL ->
+            this.LeftRing <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.FingerL)
+                |> List.filter(fun i -> not (i.Item.Name.Contains("Right")))
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | FingerR ->
+            this.RightRing <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.FingerR)
+                |> List.filter(fun i -> not (i.Item.Name.Contains("Left")))
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
 
 
     // Default "Naked" Gear
@@ -185,6 +262,7 @@ type GlamourViewModel() as this =
     // These are the actual values that are accessible and editable by the UI
 
     // Filter pane
+    // Simple Boolean Toggle that flips based on if the filter panel is open or not
     member this.IsFilterOpen
         with get() = isPaneOpen
         and set(v) =
@@ -211,26 +289,51 @@ type GlamourViewModel() as this =
     member this.HeadGear
         with get() = _headGear
         and private set(v) = this.SetValue(&_headGear, v)
+    member this.HeadSearch
+        with get() = _headSearch
+        and private set(t) = 
+            this.SetValue(&_headSearch, t)
+            this.SlotSearch Head _headSearch
     
     // Body Gear
     member this.BodyGear
         with get() = _bodyGear
         and private set(v) = this.SetValue(&_bodyGear, v)
+        member this.BodySearch
+            with get() = _bodySearch
+            and private set(t) =
+                this.SetValue(&_bodySearch, t)
+                this.SlotSearch Body _bodySearch
 
     // Hand Gear
     member this.HandGear
         with get() = _handGear
         and private set(v) = this.SetValue(&_handGear, v)
+    member this.HandSearch
+            with get() = _handSearch
+            and private set(t) =
+                this.SetValue(&_handSearch, t)
+                this.SlotSearch Hand _handSearch
 
     // Legs Gear
     member this.LegsGear
         with get() = _legsGear
         and private set(v) = this.SetValue(&_legsGear, v)
+    member this.LegsSearch
+            with get() = _legsSearch
+            and private set(t) =
+                this.SetValue(&_legsSearch, t)
+                this.SlotSearch Legs _legsSearch
 
     // Feet Gear
     member this.FeetGear
         with get() = _feetGear
         and private set(v) = this.SetValue(&_feetGear, v)
+    member this.FeetSearch
+            with get() = _feetSearch
+            and private set(t) =
+                this.SetValue(&_feetSearch, t)
+                this.SlotSearch Feet _feetSearch
 
     // Primary Tool
     member this.PrimaryTool

@@ -138,7 +138,7 @@
 								<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *">
 									<TextBox x:Name="HeadSlotSearch"
 											 HorizontalAlignment="Stretch"
-											 Text=""
+											 Text="{Binding HeadSearch, Mode=TwoWay}"
 											 Margin="10, 10, 0, 10"
 											 Grid.Column="0" Grid.Row="0" />
 									<Button x:Name="HeadSearchClear"
@@ -206,7 +206,7 @@
 								<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *">
 									<TextBox x:Name="BodySlotSearch"
 											 HorizontalAlignment="Stretch"
-											 Text=""
+											 Text="{Binding BodySearch, Mode=TwoWay}"
 											 Margin="10, 10, 0, 10"
 											 Grid.Column="0" Grid.Row="0" />
 									<Button x:Name="BodySearchClear"
@@ -274,7 +274,7 @@
 								<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *">
 									<TextBox x:Name="HandSlotSearch"
 											 HorizontalAlignment="Stretch"
-											 Text=""
+											 Text="{Binding HandSearch, Mode=TwoWay}"
 											 Margin="10, 10, 0, 10"
 											 Grid.Column="0" Grid.Row="0" />
 									<Button x:Name="HandSearchClear"
@@ -342,7 +342,7 @@
 								<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *">
 									<TextBox x:Name="LegsSlotSearch"
 											 HorizontalAlignment="Stretch"
-											 Text=""
+											 Text="{Binding LegsSearch, Mode=TwoWay}"
 											 Margin="10, 10, 0, 10"
 											 Grid.Column="0" Grid.Row="0" />
 									<Button x:Name="LegsSearchClear"
@@ -410,7 +410,7 @@
 								<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *">
 									<TextBox x:Name="FeetSlotSearch"
 											 HorizontalAlignment="Stretch"
-											 Text=""
+											 Text="{Binding FeetSearch, Mode=TwoWay}"
 											 Margin="10, 10, 0, 10"
 											 Grid.Column="0" Grid.Row="0" />
 									<Button x:Name="FeetSearchClear"
