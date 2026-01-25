@@ -27,13 +27,11 @@ type GlamourViewModel() as this =
     let mutable isPaneOpen : bool = false
     let mutable filterButtonMargin  : Thickness = Thickness(0)
 
-
     // Gear cache fields
     // Separate lists for the full fear list and the filtered list
     // This ensures that, when needed, we can ignore the filters (eg default gear)
     let mutable _fullGearList       : GearItem list = List.empty
     let mutable _filteredGearList   : GearItem list = List.empty
-
 
     // Slot-specific gear fields
     // Main Gear

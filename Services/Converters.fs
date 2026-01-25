@@ -11,7 +11,6 @@ type MultiplyConverter() =
             let v =
                 match value with
                 | :? double as d -> d
-                | :? float  as f -> float f
                 | :? int    as i -> float i
                 | _              -> 0.0
                 |> float
@@ -20,7 +19,6 @@ type MultiplyConverter() =
                 match parameter with
                 | :? string as s -> Double.Parse(s, CultureInfo.InvariantCulture)
                 | :? double as d -> d
-                | :? float  as f -> float f
                 | :? int    as i -> float i
                 | _              -> 1.0
 

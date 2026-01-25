@@ -16,6 +16,8 @@
     <Compile Include="Services\Items\GearFilterService.fs" />
     <Compile Include="Services\Models\GetPath.fs" />
     <Compile Include="Services\Models\ModelLoader.fs" />
+	<Compile Include="Services\Materials\GetTextures.fs" />
+    <Compile Include="Services\Materials\DyeMaterial.fs" />
     <Compile Include="Services\CharacterService.fs" />
     <Compile Include="Services\InitService.fs" />
     <AvaloniaResource Include="Assets\**" />
