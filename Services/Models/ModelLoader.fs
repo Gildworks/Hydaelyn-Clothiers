@@ -95,19 +95,9 @@ module ModelLoader =
         }
 
 
-    let findModelRace (item: IItemModel) (race: XivRace) (slot: GearItemSlot) (races: XivRace list) : Async<XivRace> =
-        let (category, _, _) = slotInformation slot
-        let eqp = new Eqp()
-        async {
-            let! eqdp = eqp.GetEquipmentDeformationParameters(item.ModelInfo.SecondaryID, category, false, false, false) |> Async.AwaitTask
-            return! tryResolveModelRace category races race eqdp
-        }
-
-
     let loadTTModel (item: IItemModel) (race: XivRace) (slot: GearItemSlot) : Task<TTModel> =
         task {
             let raceTree = XivRaces.GetModelPriorityList(race) |> Seq.toList
-            let! modelRace = findModelRace item race slot raceTree
 
             match slot with
             | GearItemSlot.Hair | GearItemSlot.Ear
