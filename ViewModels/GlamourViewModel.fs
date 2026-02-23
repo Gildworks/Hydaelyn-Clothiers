@@ -6,7 +6,6 @@ open Avalonia
 open CharacterService
 open GearFilterService
 open GearItemService
-open GetPaths
 
 open Hydaelyn_Clothiers
 open Hydaelyn_Clothiers.Services

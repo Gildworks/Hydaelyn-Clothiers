@@ -74,7 +74,9 @@ module TextureData =
             let side = int (sqrt (float totalPixels))
             
             if side*side*4 <> data.Length then
-                Log.Error("Texture does not match reported size and is not square. Please report to Discord including all gear currently equipped as well as character details.")
+                Log.Error("Texture does not match reported size and is not square. Please report to Discord, including all gear currently equipped as well as character details.")
+                // TODO: Create an error state and display this error in the UI as well as adding it to the log
+                // Gonna try to make debugging easier by showing the errors in the UI when they happen so I don't have to hunt through massive logs anymore.
                 fWidth, fHeight
             else
                 side, side

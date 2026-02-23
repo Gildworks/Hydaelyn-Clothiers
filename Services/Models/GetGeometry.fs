@@ -64,7 +64,7 @@ module GetGeometry =
     // Internal function to get all of the required materials
     let private getAllMaterials 
         (models: TTModel list) 
-        (race: XivRace) 
+        (race: XivRace)
         (tribe: XivSubRace) 
         (item: IItemModel) 
         (tx: ModTransaction) : Async<IDictionary<string, MaterialTextures>> =
@@ -92,3 +92,38 @@ module GetGeometry =
             
             return matDictionary
         }
+
+
+    // Alright, here's where things get a little hinky.
+    // The following internal functions were originally designed to produce a GPU buffer specific to Veldrid
+    // With the new modular approach, we need to instead return the actual vertex/index data with the material data attached as well
+    // Just gonna take it step by step, starting at the lowest level and making a new function for each level.
+    // If any other developers are seeing this later, these notes are mostly for me, so feel free to laugh
+    let private getRawVertices (mesh: TTMeshGroup) (vArray: Dictionary<string, ResizeArray<TTVertex> * ResizeArray<uint16>>) (skeleton: IDictionary<string, int>)=
+        let materialPath = mesh.Material
+        if not (vArray.ContainsKey(materialPath)) then
+            vArray.[materialPath] <- (ResizeArray<TTVertex>(), ResizeArray<uint16>())
+
+        let (vertexList, indexList) = vArray.[materialPath]
+
+        for part in mesh.Parts do
+            let vOffset = vertexList.Count
+            for vert in part.Vertices do
+                let mutable boneIndices = Array.create 4 0.0f
+                let mutable boneWeights = Array.create 4 0.0f
+
+                for i = 0 to 3 do
+                    let localBoneIndex = int vert.BoneIds.[i]
+                    if localBoneIndex < mesh.Bones.Count then
+                        let boneName = mesh.Bones.[localBoneIndex]
+                        if skeleton.ContainsKey(boneName) then
+                            boneIndices.[i] <- float32 skeleton.[boneName]
+                            boneWeights.[i] <- (float32 vert.Weights.[i])/255.0f
+
+                let handednessFloat = if vert.Handedness then 1.0f else 0.0f
+
+                vertexList.Add(vert)
+                // You know....I'm not sure I need like 90% of this right here
+                // To walk through my thought process, I think this is mostly just logic to transform the TTVertex into my previous custom Vertex data
+                // But that vertex data was specific to Veldrid, so for this section, I'm thinking I should just...keep the vertex data as TTVertex
+                // And then convert it into any custom vertex type in the engine-specific modules.

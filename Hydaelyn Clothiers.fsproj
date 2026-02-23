@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="Services\ErrorState.fs" />
     <Compile Include="Services\Constants.fs" />
     <Compile Include="Services\Converters.fs" />
     <Compile Include="Services\JobsService.fs" />
@@ -14,10 +15,11 @@
     <Compile Include="Services\Items\EquipSlotService.fs" />
     <Compile Include="Services\Items\GearItemService.fs" />
     <Compile Include="Services\Items\GearFilterService.fs" />
-    <Compile Include="Services\Models\GetPath.fs" />
-    <Compile Include="Services\Models\ModelLoader.fs" />
-	<Compile Include="Services\Materials\GetTextures.fs" />
+    <Compile Include="Services\Materials\ResolveMaterial.fs" />
+    <Compile Include="Services\Materials\GetTextures.fs" />
     <Compile Include="Services\Materials\DyeMaterial.fs" />
+    <Compile Include="Services\Models\ModelLoader.fs" />
+    <Compile Include="Services\Models\GetGeometry.fs" />
     <Compile Include="Services\CharacterService.fs" />
     <Compile Include="Services\InitService.fs" />
     <AvaloniaResource Include="Assets\**" />
@@ -60,6 +62,6 @@
 
   <ItemGroup>
     <Folder Include="libs\" />
-    <Folder Include="Services\3D\" />
+    <Folder Include="Services\Render\" />
   </ItemGroup>
 </Project>
