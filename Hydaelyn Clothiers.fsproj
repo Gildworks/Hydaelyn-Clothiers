@@ -22,6 +22,7 @@
     <Compile Include="Services\Models\GetGeometry.fs" />
     <Compile Include="Services\CharacterService.fs" />
     <Compile Include="Services\InitService.fs" />
+    <Compile Include="Services\Render\VeldridService.fs" />
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
 
@@ -58,10 +59,12 @@
     <PackageReference Include="Serilog" Version="4.3.0" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+	<PackageReference Include="Veldrid" Version="4.9.0" />
+	<PackageReference Include="Veldrid.SPIRV" Version="1.0.15" />
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="Controls\VeldridControl.fs" />
     <Folder Include="libs\" />
-    <Folder Include="Services\Render\" />
   </ItemGroup>
 </Project>
