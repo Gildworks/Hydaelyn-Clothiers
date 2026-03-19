@@ -23,6 +23,13 @@ let FilterGear  (allGear: GearItem list)
         // First up, if the user has racial/gendered equipment restrictions enabled, we need to apply those filters.
         // We start with the gender, since that's the most concise and, in theory, knocks out a bunch of items at the jump
         // (Realistically, there's not, like, a *ton* of gendered equipment, but the racial stuff is very helpful, so we might as well do both at the same time)
+
+        // Note, after a few more months of thinking, I'm actually starting to reverse my position on this workflow.
+        // If the point is to knock out as many items at once as possible, it's probably better to start with the *most* specific first.
+        // I think I want to retool the order a bit in the future, so the next comment line is just for laying out how I think it should go.
+        // Crafting Filters (if applicable) -> Job -> Level -> Item Level -> Gender -> Race
+        
+        // Additionally, it might be worth it to think about breaking each filter stage up into its own method and simply calling the methods here.
         |> List.filter (fun item ->
             if not restrictToRace then true else
             match gender with
