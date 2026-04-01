@@ -1,6 +1,7 @@
 ﻿namespace Hydaelyn_Clothiers.Services.Models
 
 open Hydaelyn_Clothiers.Services.Materials
+open Hydaelyn_Clothiers.Services.Render
 
 open Serilog
 
@@ -106,6 +107,9 @@ module GetGeometry =
 
         let (vertexList, indexList) = vArray.[materialPath]
 
+        let outVerts = ResizeArray<HCVertex>()
+        let outInds = ResizeArray<int16>()
+
         for part in mesh.Parts do
             let vOffset = vertexList.Count
             for vert in part.Vertices do
@@ -127,3 +131,5 @@ module GetGeometry =
                 // To walk through my thought process, I think this is mostly just logic to transform the TTVertex into my previous custom Vertex data
                 // But that vertex data was specific to Veldrid, so for this section, I'm thinking I should just...keep the vertex data as TTVertex
                 // And then convert it into any custom vertex type in the engine-specific modules.
+                // No wait, I understand it now, transform to my custom vertex, which is no longer Veldrid specific. Output the vertex and index list.
+                // Render control/pipeline grabs those lists. Done.

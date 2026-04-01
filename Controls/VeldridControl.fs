@@ -163,7 +163,7 @@ type VeldridControl() as this =
             match renderer with
             | Some r -> r
             | None ->
-                let r = new VeldridRenderer(w, h, Some (vertList.ToArray()), Some (indList.ToArray()), calculateBoneTranforms skeleton)
+                let r = new VeldridRenderer(w, h, Some (vertList.ToArray()), Some (indList.ToArray()), Some (calculateBoneTranforms skeleton))
                 renderer <- Some r
                 r
  

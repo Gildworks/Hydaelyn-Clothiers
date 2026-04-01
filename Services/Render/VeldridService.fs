@@ -43,7 +43,10 @@ type HCVertex =
             BoneWeights = boneW
         }
 
-type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] option, indices: int16[] option, boneTransforms: Matrix4x4[] ) =
+
+//Okay, so this is the basic render pipeline. Eventually, I'm going to break this up into even more modules, most likely, becauise this file is a bit long.
+// Still, it's a damn sight better than it was before, so cleanup can kinda take a back seat to feature reintegration.
+type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] option, indices: int16[] option, boneTransformations: Matrix4x4[] option) =
     let mutable width = uint32 (max 1 initWidth)
     let mutable height = uint32 (max 1 initHeight)
 
@@ -51,16 +54,22 @@ type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] opti
     let factory = device.ResourceFactory
 
 
-    //Dummy Vertices (Temporary)
+    //Grab vertices, default to array of empty verts if none in input.
     let verts =
         vertices
         |> Option.defaultValue [| Unchecked.defaultof<HCVertex> |]
 
 
-    //Dummy Indices (Temporary)
+    //Grab indices, default to a single value of 0 if not given any.
     let inds =
         indices
         |> Option.defaultValue [| int16 0 |]
+
+
+    //Grab bone transforms, default to identity matrix if none is provided.
+    let boneTransforms =
+        boneTransformations
+        |> Option.defaultValue [| Matrix4x4.Identity |]
     
 
     let mutable colorTarget : Texture = Unchecked.defaultof<Texture>

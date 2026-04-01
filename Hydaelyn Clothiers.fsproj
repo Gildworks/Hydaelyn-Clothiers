@@ -16,6 +16,7 @@
     <Compile Include="Services\Items\EquipSlotService.fs" />
     <Compile Include="Services\Items\GearItemService.fs" />
     <Compile Include="Services\Items\GearFilterService.fs" />
+    <Compile Include="Services\Render\VeldridService.fs" />
     <Compile Include="Services\Materials\ResolveMaterial.fs" />
     <Compile Include="Services\Materials\GetTextures.fs" />
     <Compile Include="Services\Materials\DyeMaterial.fs" />
@@ -23,7 +24,6 @@
     <Compile Include="Services\Models\GetGeometry.fs" />
     <Compile Include="Services\CharacterService.fs" />
     <Compile Include="Services\InitService.fs" />
-    <Compile Include="Services\Render\VeldridService.fs" />
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
 
