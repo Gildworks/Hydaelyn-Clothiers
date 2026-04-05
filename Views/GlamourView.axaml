@@ -489,7 +489,7 @@
 							<TextBlock Text="{Binding SelectedLeftRingItem}" />
 							<TextBlock Text="{Binding SelectedRightRingItem}" />
 						</StackPanel>
-					</StackPanel> -->
+					</StackPanel>-->
 					<render:VeldridControl HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
 				</Grid>
 				<GridSplitter Grid.Column="3" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
