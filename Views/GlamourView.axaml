@@ -6,7 +6,8 @@
 			 xmlns:ia="using:Avalonia.Xaml.Interactions.Core"
 			 xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
 			 xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
-			 xmlns:slot="clr-namespace:Hydaelyn_Clothiers.ViewModels;assembly=Hydaelyn Clothiers"
+			 xmlns:slot="clr-namespace:Hydaelyn_Clothiers.Services.EquipSlot;assembly=Hydaelyn Clothiers"
+			 xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers"
              mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
              x:Class="Hydaelyn_Clothiers.Views.GlamourView"
 			 x:DataType="vm:GlamourViewModel">
@@ -138,7 +139,7 @@
 								<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *">
 									<TextBox x:Name="HeadSlotSearch"
 											 HorizontalAlignment="Stretch"
-											 Text=""
+											 Text="{Binding HeadSearch, Mode=TwoWay}"
 											 Margin="10, 10, 0, 10"
 											 Grid.Column="0" Grid.Row="0" />
 									<Button x:Name="HeadSearchClear"
@@ -206,7 +207,7 @@
 								<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *">
 									<TextBox x:Name="BodySlotSearch"
 											 HorizontalAlignment="Stretch"
-											 Text=""
+											 Text="{Binding BodySearch, Mode=TwoWay}"
 											 Margin="10, 10, 0, 10"
 											 Grid.Column="0" Grid.Row="0" />
 									<Button x:Name="BodySearchClear"
@@ -274,7 +275,7 @@
 								<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *">
 									<TextBox x:Name="HandSlotSearch"
 											 HorizontalAlignment="Stretch"
-											 Text=""
+											 Text="{Binding HandSearch, Mode=TwoWay}"
 											 Margin="10, 10, 0, 10"
 											 Grid.Column="0" Grid.Row="0" />
 									<Button x:Name="HandSearchClear"
@@ -342,7 +343,7 @@
 								<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *">
 									<TextBox x:Name="LegsSlotSearch"
 											 HorizontalAlignment="Stretch"
-											 Text=""
+											 Text="{Binding LegsSearch, Mode=TwoWay}"
 											 Margin="10, 10, 0, 10"
 											 Grid.Column="0" Grid.Row="0" />
 									<Button x:Name="LegsSearchClear"
@@ -410,7 +411,7 @@
 								<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *">
 									<TextBox x:Name="FeetSlotSearch"
 											 HorizontalAlignment="Stretch"
-											 Text=""
+											 Text="{Binding FeetSearch, Mode=TwoWay}"
 											 Margin="10, 10, 0, 10"
 											 Grid.Column="0" Grid.Row="0" />
 									<Button x:Name="FeetSearchClear"
@@ -470,8 +471,8 @@
 				<GridSplitter Grid.Column="1" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
 
 				<!-- Middle / Render Pane -->
-				<Grid Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="DarkGray" Margin="0">
-					<StackPanel Orientation="Horizontal">
+				<Grid Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0">
+					<!--<StackPanel Orientation="Horizontal">
 						<StackPanel>
 							<TextBlock Text="{Binding SelectedPrimaryTool}" />
 							<TextBlock Text="{Binding SelectedHeadItem}" />
@@ -488,7 +489,8 @@
 							<TextBlock Text="{Binding SelectedLeftRingItem}" />
 							<TextBlock Text="{Binding SelectedRightRingItem}" />
 						</StackPanel>
-					</StackPanel>
+					</StackPanel>-->
+					<render:VeldridControl HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
 				</Grid>
 				<GridSplitter Grid.Column="3" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
 

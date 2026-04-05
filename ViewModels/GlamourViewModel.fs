@@ -3,14 +3,15 @@
 
 open Avalonia
 
-open CharacterService
 open GearFilterService
 open GearItemService
-open GetPaths
 
 open Hydaelyn_Clothiers
 open Hydaelyn_Clothiers.Services
+open Hydaelyn_Clothiers.Services.EquipSlot
 open Hydaelyn_Clothiers.Services.Models
+open Hydaelyn_Clothiers.Services.CharacterService
+
 
 open Serilog
 
@@ -18,39 +19,22 @@ open System
 open System.Windows.Input
 open System.Numerics
 
-// Gear Item Slot
-// Putting this here so we have an easy way to reference slots.
-// I tried having it in the actual item service, but that was....not helpful from an AXAML perspective
-// Sacrificing a little cleanliness for functionality here.
-type GearItemSlot =
-    | MainHand
-    | OffHand
-    | Head
-    | Body
-    | Hand
-    | Legs
-    | Feet
-    | Ears
-    | Neck
-    | Wrists
-    | FingerL
-    | FingerR
 
 type GlamourViewModel() as this =
     inherit ViewModelBase()
 
+    // Current character state
+    let character = CharacterState.character
 
     // Filter pane fields
     let mutable isPaneOpen : bool = false
     let mutable filterButtonMargin  : Thickness = Thickness(0)
-
 
     // Gear cache fields
     // Separate lists for the full fear list and the filtered list
     // This ensures that, when needed, we can ignore the filters (eg default gear)
     let mutable _fullGearList       : GearItem list = List.empty
     let mutable _filteredGearList   : GearItem list = List.empty
-
 
     // Slot-specific gear fields
     // Main Gear
@@ -59,6 +43,14 @@ type GlamourViewModel() as this =
     let mutable _handGear           : GearItem list = List.empty
     let mutable _legsGear           : GearItem list = List.empty
     let mutable _feetGear           : GearItem list = List.empty
+
+    // Slot-specific Search Fields
+    // Main Gear
+    let mutable _headSearch         : string        = String.Empty
+    let mutable _bodySearch         : string        = String.Empty
+    let mutable _handSearch         : string        = String.Empty
+    let mutable _legsSearch         : string        = String.Empty
+    let mutable _feetSearch         : string        = String.Empty
 
     // Accessories
     let mutable _primaryTools       : GearItem list = List.empty
@@ -108,7 +100,7 @@ type GlamourViewModel() as this =
     // Apply Filters
     member private this.ApplyFilters() =
         // First, we feed the gear list into the filter logic to get the filtered list
-        _filteredGearList <- FilterGear _fullGearList _racialRestrictions _onlyCrafted _useProfile _currentRace _currentGender _filterJobs _characterLevel _itemLevel
+        _filteredGearList <- FilterGear _fullGearList _racialRestrictions _onlyCrafted _useProfile character.GetCharacterRace character.GetCharacterGender _filterJobs _characterLevel _itemLevel
 
         // We then use that to populate the per-slot lists
         this.FilteredGear <- _filteredGearList
@@ -127,6 +119,75 @@ type GlamourViewModel() as this =
         this.Bracelets <- this.FilteredGear     |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Wrists)
         this.LeftRing <- this.FilteredGear      |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.FingerL)      |> List.filter(fun i -> i.Item.Name.Contains("Left"))
         this.RightRing <- this.FilteredGear     |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.FingerR)      |> List.filter(fun i -> i.Item.Name.Contains("Right"))
+
+
+    // Search Functionality
+    member private this.SlotSearch (slot: GearItemSlot) (searchTerm: string) =
+        match slot with
+        | Head ->
+            this.HeadGear <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Head)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Body ->
+            this.BodyGear <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Body)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Hand ->
+            this.HandGear <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Gloves)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Legs ->
+            this.LegsGear <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Legs)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Feet ->
+            this.FeetGear <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Feet)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | MainHand ->
+            this.PrimaryTool <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.MainHand)
+                |> List.filter(fun i -> not (i.Item.Name.Contains("Off Hand")))
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | OffHand ->
+            this.SecondaryTool <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.OffHand)
+                |> List.filter(fun i -> not (i.Item.Name.Contains("Main Hand")))
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Ears ->
+            this.Earrings <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Ears)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Neck ->
+            this.Necklace <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Neck)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | Wrists ->
+            this.Bracelets <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Wrists)
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | FingerL ->
+            this.LeftRing <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.FingerL)
+                |> List.filter(fun i -> not (i.Item.Name.Contains("Right")))
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
+        | FingerR ->
+            this.RightRing <-
+                this.FilteredGear
+                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.FingerR)
+                |> List.filter(fun i -> not (i.Item.Name.Contains("Left")))
+                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
 
 
     // Default "Naked" Gear
@@ -168,29 +229,29 @@ type GlamourViewModel() as this =
             try
                 let! loadedGear = GetEquipment() |> Async.StartAsTask |> Async.AwaitTask
                 _fullGearList <- loadedGear
-                if _currentHeadGear.IsNone then
+                if character.GetGearSlot(GearItemSlot.Head).IsNone then
                     this.SelectedHeadItem <- this.DefaultGear(GearItemSlot.Head)
-                if _currentBodyGear.IsNone then
+                if character.GetGearSlot(GearItemSlot.Body).IsNone then
                     this.SelectedBodyItem <- this.DefaultGear(GearItemSlot.Body)
-                if _currentHandGear.IsNone then
+                if character.GetGearSlot(GearItemSlot.Hand).IsNone then
                     this.SelectedHandItem <- this.DefaultGear(GearItemSlot.Hand)
-                if _currentLegsGear.IsNone then
+                if character.GetGearSlot(GearItemSlot.Legs).IsNone then
                     this.SelectedLegsItem <- this.DefaultGear(GearItemSlot.Legs)
-                if _currentFeetGear.IsNone then
+                if character.GetGearSlot(GearItemSlot.Feet).IsNone then
                     this.SelectedFeetItem <- this.DefaultGear(GearItemSlot.Feet)
-                if _currentPrimaryTool.IsNone then
+                if character.GetGearSlot(GearItemSlot.MainHand).IsNone then
                     this.SelectedPrimaryTool <- this.DefaultGear(GearItemSlot.MainHand)
-                if _currentSecondaryTool.IsNone then
+                if character.GetGearSlot(GearItemSlot.OffHand).IsNone then
                     this.SelectedSecondaryTool <- this.DefaultGear(GearItemSlot.OffHand)
-                if _currentEarringItem.IsNone then
+                if character.GetGearSlot(GearItemSlot.Ears).IsNone then
                     this.SelectedEarringItem <- this.DefaultGear(GearItemSlot.Ears)
-                if _currentNecklaceItem.IsNone then
+                if character.GetGearSlot(GearItemSlot.Neck).IsNone then
                     this.SelectedNecklaceItem <- this.DefaultGear(GearItemSlot.Neck)
-                if _currentBraceletItem.IsNone then
+                if character.GetGearSlot(GearItemSlot.Wrists).IsNone then
                     this.SelectedBraceletItem <- this.DefaultGear(GearItemSlot.Wrists)
-                if _currentLeftRingItem.IsNone then
+                if character.GetGearSlot(GearItemSlot.FingerL).IsNone then
                     this.SelectedLeftRingItem <- this.DefaultGear(GearItemSlot.FingerL)
-                if _currentRightRingItem.IsNone then
+                if character.GetGearSlot(GearItemSlot.FingerR).IsNone then
                     this.SelectedRightRingItem <- this.DefaultGear(GearItemSlot.FingerR)
                 this.ApplyFilters()
             with ex ->
@@ -202,6 +263,7 @@ type GlamourViewModel() as this =
     // These are the actual values that are accessible and editable by the UI
 
     // Filter pane
+    // Simple Boolean Toggle that flips based on if the filter panel is open or not
     member this.IsFilterOpen
         with get() = isPaneOpen
         and set(v) =
@@ -218,7 +280,11 @@ type GlamourViewModel() as this =
             if v <> filterButtonMargin then
                 this.SetValue(&filterButtonMargin, v)
 
-    //Gear Lists
+
+    //===============================================================
+    //  Gear Lists
+    //===============================================================
+
     // Filtered Gear
     member this.FilteredGear
         with get() = _filteredGearList
@@ -228,26 +294,51 @@ type GlamourViewModel() as this =
     member this.HeadGear
         with get() = _headGear
         and private set(v) = this.SetValue(&_headGear, v)
+    member this.HeadSearch
+        with get() = _headSearch
+        and private set(t) = 
+            this.SetValue(&_headSearch, t)
+            this.SlotSearch Head _headSearch
     
     // Body Gear
     member this.BodyGear
         with get() = _bodyGear
         and private set(v) = this.SetValue(&_bodyGear, v)
+        member this.BodySearch
+            with get() = _bodySearch
+            and private set(t) =
+                this.SetValue(&_bodySearch, t)
+                this.SlotSearch Body _bodySearch
 
     // Hand Gear
     member this.HandGear
         with get() = _handGear
         and private set(v) = this.SetValue(&_handGear, v)
+    member this.HandSearch
+            with get() = _handSearch
+            and private set(t) =
+                this.SetValue(&_handSearch, t)
+                this.SlotSearch Hand _handSearch
 
     // Legs Gear
     member this.LegsGear
         with get() = _legsGear
         and private set(v) = this.SetValue(&_legsGear, v)
+    member this.LegsSearch
+            with get() = _legsSearch
+            and private set(t) =
+                this.SetValue(&_legsSearch, t)
+                this.SlotSearch Legs _legsSearch
 
     // Feet Gear
     member this.FeetGear
         with get() = _feetGear
         and private set(v) = this.SetValue(&_feetGear, v)
+    member this.FeetSearch
+            with get() = _feetSearch
+            and private set(t) =
+                this.SetValue(&_feetSearch, t)
+                this.SlotSearch Feet _feetSearch
 
     // Primary Tool
     member this.PrimaryTool
@@ -285,113 +376,100 @@ type GlamourViewModel() as this =
         and private set(v) = this.SetValue(&_rightRingItems, v)
 
 
+    //===============================================================
     // Selected Items
+    //===============================================================
+
+    //============================
+    // Helper Methods
+    //============================
+
+    member private this.GetSlotItem (slot: GearItemSlot) =
+        character.GetGearSlot(slot)
+        |> Option.map (fun dg -> dg.Item)
+        |> Option.toObj
+
+    member private this.SetSlotItem (slot: GearItemSlot) (prop: string) (v: GearItem) =
+        let next : CharacterService.DyedGear option =
+            if obj.ReferenceEquals(v, null) then None
+            else Some { Item = v; DyeSlot1 = None; DyeSlot2 = None }
+        character.SetGearSlot slot next
+        this.RaisePropertyChanged(prop)
+
+
+    //============================
+    // Main Gear
+    //============================
+
     // Head Gear
     member this.SelectedHeadItem
-        with get() = _currentHeadGear |> Option.toObj
-        and set(v: GearItem) =
-            let next =
-                if obj.ReferenceEquals(v, null) then None else Some v
-            this.SetValue(&_currentHeadGear, next)
+        with get() = this.GetSlotItem(GearItemSlot.Head)
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Head (nameof this.SelectedHeadItem) v
 
     // Body Gear
     member this.SelectedBodyItem
-        with get() = _currentBodyGear |> Option.toObj
-        and set(v: GearItem) =
-            let next =
-                if obj.ReferenceEquals(v, null) then None else Some v
-            this.SetValue(&_currentBodyGear, next)
+        with get() = this.GetSlotItem(GearItemSlot.Body)
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Body (nameof this.SelectedBodyItem) v
 
     // Hand Gear
     member this.SelectedHandItem
-        with get() = _currentHandGear |> Option.toObj
-        and set(v: GearItem) =
-            let next =
-                if obj.ReferenceEquals(v, null) then None else Some v
-            this.SetValue(&_currentHandGear, next)
+        with get() = this.GetSlotItem(GearItemSlot.Hand)
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Hand (nameof this.SelectedHandItem) v
 
     // Legs Gear
     member this.SelectedLegsItem
-        with get() = _currentLegsGear |> Option.toObj
-        and set(v: GearItem) =
-            let next =
-                if obj.ReferenceEquals(v, null) then None else Some v
-            this.SetValue(&_currentLegsGear, next)
+        with get() = this.GetSlotItem(GearItemSlot.Legs)
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Legs (nameof this.SelectedLegsItem) v
 
     // Feet Gear
     member this.SelectedFeetItem
-        with get() = _currentFeetGear |> Option.toObj
-        and set(v: GearItem) =
-            let next =
-                if obj.ReferenceEquals(v, null) then None else Some v
-            this.SetValue(&_currentFeetGear, next)
+        with get() = this.GetSlotItem(GearItemSlot.Feet)
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Feet (nameof this.SelectedFeetItem) v
 
 
-    // Selected Tools and Accessories
+    //============================
+    // Accessories
+    //============================
+
     // Primary Tool
     member this.SelectedPrimaryTool
-        with get() = _currentPrimaryTool |> Option.toObj
-        and set(v: GearItem) =
-            let next =
-                if obj.ReferenceEquals(v, null) then None else Some v
-            this.SetValue(&_currentPrimaryTool, next)
+        with get() = this.GetSlotItem(GearItemSlot.MainHand)
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.MainHand (nameof this.SelectedPrimaryTool) v
 
-    // Selected Tools and Accessories
-    // Primary Tool
+    // Secondary Tool
     member this.SelectedSecondaryTool
-        with get() = _currentSecondaryTool |> Option.toObj
-        and set(v: GearItem) =
-            let next =
-                if obj.ReferenceEquals(v, null) then None else Some v
-            this.SetValue(&_currentSecondaryTool, next)
+        with get() = this.GetSlotItem(GearItemSlot.OffHand)
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.OffHand (nameof this.SelectedSecondaryTool) v
 
-    // Selected Tools and Accessories
-    // Primary Tool
+    // Earring Item
     member this.SelectedEarringItem
-        with get() = _currentEarringItem |> Option.toObj
-        and set(v: GearItem) =
-            let next =
-                if obj.ReferenceEquals(v, null) then None else Some v
-            this.SetValue(&_currentEarringItem, next)
+        with get() = this.GetSlotItem(GearItemSlot.Ears)
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Ears (nameof this.SelectedEarringItem) v
 
-    // Selected Tools and Accessories
-    // Primary Tool
+    // Necklace Item
     member this.SelectedNecklaceItem
-        with get() = _currentNecklaceItem |> Option.toObj
-        and set(v: GearItem) =
-            let next =
-                if obj.ReferenceEquals(v, null) then None else Some v
-            this.SetValue(&_currentNecklaceItem, next)
+        with get() = this.GetSlotItem(GearItemSlot.Neck)
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Neck (nameof this.SelectedNecklaceItem) v
 
-    // Selected Tools and Accessories
-    // Primary Tool
+    // Bracelet Item
     member this.SelectedBraceletItem
-        with get() = _currentBraceletItem |> Option.toObj
-        and set(v: GearItem) =
-            let next =
-                if obj.ReferenceEquals(v, null) then None else Some v
-            this.SetValue(&_currentBraceletItem, next)
+        with get() = this.GetSlotItem(GearItemSlot.Wrists)
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Wrists (nameof this.SelectedBraceletItem) v
 
-    // Selected Tools and Accessories
-    // Primary Tool
+    // Left Ring Item
     member this.SelectedLeftRingItem
-        with get() = _currentLeftRingItem |> Option.toObj
-        and set(v: GearItem) =
-            let next =
-                if obj.ReferenceEquals(v, null) then None else Some v
-            this.SetValue(&_currentLeftRingItem, next)
+        with get() = this.GetSlotItem(GearItemSlot.FingerL)
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.FingerL (nameof this.SelectedLeftRingItem) v
 
-    // Selected Tools and Accessories
-    // Primary Tool
+    // Right Ring Item
     member this.SelectedRightRingItem
-        with get() = _currentRightRingItem |> Option.toObj
-        and set(v: GearItem) =
-            let next =
-                if obj.ReferenceEquals(v, null) then None else Some v
-            this.SetValue(&_currentRightRingItem, next)
+        with get() = this.GetSlotItem(GearItemSlot.FingerR)
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.FingerR (nameof this.SelectedRightRingItem) v
 
 
+    //===============================================================
     // Commands
+    //===============================================================
 
     // Initialize
     // Initialize the data. Should run when the view loads

@@ -6,9 +6,11 @@ open Hydaelyn_Clothiers.Services
 
 open GearItemService
 
+open xivModdingFramework.General.Enums
+
 let FilterGear  (allGear: GearItem list) 
                 (restrictToRace: bool) (onlyCrafted: bool) (useProfile: bool)
-                (race: string) (gender: string)
+                (race: XivBaseRace) (gender: XivGender)
                 (filterJobs: Set<Job>) 
                 (characterLevel: int) (itemLevel: int) : GearItem List =
     // Load the user's config file in case they want to apply the Crafter Profile
@@ -23,16 +25,23 @@ let FilterGear  (allGear: GearItem list)
         // First up, if the user has racial/gendered equipment restrictions enabled, we need to apply those filters.
         // We start with the gender, since that's the most concise and, in theory, knocks out a bunch of items at the jump
         // (Realistically, there's not, like, a *ton* of gendered equipment, but the racial stuff is very helpful, so we might as well do both at the same time)
+
+        // Note, after a few more months of thinking, I'm actually starting to reverse my position on this workflow.
+        // If the point is to knock out as many items at once as possible, it's probably better to start with the *most* specific first.
+        // I think I want to retool the order a bit in the future, so the next comment line is just for laying out how I think it should go.
+        // Crafting Filters (if applicable) -> Job -> Level -> Item Level -> Gender -> Race
+        
+        // Additionally, it might be worth it to think about breaking each filter stage up into its own method and simply calling the methods here.
         |> List.filter (fun item ->
             if not restrictToRace then true else
             match gender with
-            | "Male" ->
+            | XivGender.Male ->
                 match int item.EquipRestrict with
                 | 0 | 1 | 2 | 4
                 | 6 | 8 | 10 | 12
                 | 14 | 16 | 18 -> true                
                 | _ -> false
-            | "Female" ->
+            | XivGender.Female ->
                 match int item.EquipRestrict with
                 | 0 | 1 | 3 | 5
                 | 7 | 9 | 11 | 13
@@ -45,47 +54,47 @@ let FilterGear  (allGear: GearItem list)
         |> List.filter (fun item ->
             if not restrictToRace then true else
             match race with
-            | "Hyur" ->
+            | XivBaseRace.Hyur ->
                 match int item.EquipRestrict with
                 | 0 | 1 | 2 | 3
                 | 4 | 5 -> true
                 | _ -> false
-            | "Elezen" ->
+            | XivBaseRace.Elezen ->
                 match int item.EquipRestrict with
                 | 0 | 1 | 2 | 3
                 | 6 | 7 -> true
                 | _ -> false
-            | "Lalafell" ->
+            | XivBaseRace.Lalafell ->
                 match int item.EquipRestrict with
                 | 0 | 1 | 2 | 3
                 | 8 | 9 -> true
                 | _ -> false
-            | "Miqote" | "Miqo'te" ->
+            | XivBaseRace.Miqote ->
                 match int item.EquipRestrict with
                 | 0 | 1 | 2 | 3
                 | 10 | 11 -> true
                 | _ -> false
-            | "Roegadyn" ->
+            | XivBaseRace.Roegadyn ->
                 match int item.EquipRestrict with
                 | 0 | 1 | 2 | 3
                 | 12 | 13 -> true
                 | _ -> false
-            | "AuRa" | "Au Ra" ->
+            | XivBaseRace.AuRa ->
                 match int item.EquipRestrict with
                 | 0 | 1 | 2 | 3
                 | 14 | 15 -> true
                 | _ -> false
-            | "Hrothgar" ->
+            | XivBaseRace.Hrothgar ->
                 match int item.EquipRestrict with
                 | 0 | 1 | 2 | 3
                 | 16 | 19 -> true
                 | _ -> false
-            | "Viera" ->
+            | XivBaseRace.Viera->
                 match int item.EquipRestrict with
                 | 0 | 1 | 2 | 3
                 | 17 | 18 -> true
                 | _ -> false
-            | _ -> true
+            | _ -> true // Technically should never hit, just here in case.
         )
 
         // Next up, if the user only wants to see craftable items, we'll do that.

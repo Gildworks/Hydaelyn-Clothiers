@@ -7,13 +7,21 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="Services\ResourceLoader.fs" />
+    <Compile Include="Services\ErrorState.fs" />
+    <Compile Include="Services\Constants.fs" />
     <Compile Include="Services\Converters.fs" />
     <Compile Include="Services\JobsService.fs" />
     <Compile Include="Services\ConfigService.fs" />
+    <Compile Include="Services\Items\EquipSlotService.fs" />
     <Compile Include="Services\Items\GearItemService.fs" />
     <Compile Include="Services\Items\GearFilterService.fs" />
-    <Compile Include="Services\Models\GetPath.fs" />
+    <Compile Include="Services\Render\VeldridService.fs" />
+    <Compile Include="Services\Materials\ResolveMaterial.fs" />
+    <Compile Include="Services\Materials\GetTextures.fs" />
+    <Compile Include="Services\Materials\DyeMaterial.fs" />
     <Compile Include="Services\Models\ModelLoader.fs" />
+    <Compile Include="Services\Models\GetGeometry.fs" />
     <Compile Include="Services\CharacterService.fs" />
     <Compile Include="Services\InitService.fs" />
     <AvaloniaResource Include="Assets\**" />
@@ -52,10 +60,16 @@
     <PackageReference Include="Serilog" Version="4.3.0" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+	<PackageReference Include="Veldrid" Version="4.9.0" />
+	<PackageReference Include="Veldrid.SPIRV" Version="1.0.15" />
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="Controls\VeldridControl.fs" />
+	<Folder Include="Assets\Shaders\" />
     <Folder Include="libs\" />
-    <Folder Include="Services\3D\" />
+	<None Include="NotAssetCc.exe">
+	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+	</None>
   </ItemGroup>
 </Project>

@@ -4,6 +4,9 @@ open Avalonia.Data.Converters
 
 open System
 open System.Globalization
+open System.Numerics
+
+open SharpDX
 
 type MultiplyConverter() =
     interface IValueConverter with
@@ -11,7 +14,6 @@ type MultiplyConverter() =
             let v =
                 match value with
                 | :? double as d -> d
-                | :? float  as f -> float f
                 | :? int    as i -> float i
                 | _              -> 0.0
                 |> float
@@ -20,10 +22,25 @@ type MultiplyConverter() =
                 match parameter with
                 | :? string as s -> Double.Parse(s, CultureInfo.InvariantCulture)
                 | :? double as d -> d
-                | :? float  as f -> float f
                 | :? int    as i -> float i
                 | _              -> 1.0
 
             box (v * factor)
 
         member _.ConvertBack(_,_,_,_) = null
+
+
+module SharpToNumerics =
+    let vec2 (input: SharpDX.Vector2) = Numerics.Vector2(input.X, input.Y)
+    let vec3 (input: SharpDX.Vector3) = Numerics.Vector3(input.X, input.Y, input.Z)
+    let vec4 (input: SharpDX.Vector4) = Numerics.Vector4(input.X, input.Y, input.Z, input.W)
+
+    let vec4Color (input: SharpDX.Color) = Numerics.Vector4(float32 input.R, float32 input.G, float32 input.B, float32 input.A)
+
+    let convertColor (rgba: byte[]) =
+        Numerics.Vector4(
+            float32 rgba.[0] / 255.0f,
+            float32 rgba.[1] / 255.0f,
+            float32 rgba.[2] / 255.0f,
+            float32 rgba.[3] / 255.0f
+        )
