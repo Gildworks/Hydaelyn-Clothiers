@@ -21,3 +21,12 @@ let cHairSuffix : string = "hir"
 let cEarsSuffix : string = "zer"
 let cFaceSuffix : string = "fac"
 let cTailSuffix : string = "til"
+
+let cDyeList    : string list =
+    let dyeDict = 
+        let res =
+            System.Threading.Tasks.Task.Run<System.Collections.Generic.Dictionary<int,string>>(fun () ->
+                xivModdingFramework.Materials.FileTypes.STM.GetDyeNames()
+            ).Result
+        res |> Seq.map(fun kvp -> kvp.Value) |> Seq.toList
+    dyeDict

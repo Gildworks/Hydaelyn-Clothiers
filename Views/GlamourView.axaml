@@ -174,6 +174,8 @@
 								<TextBlock Text="Dye Slots" />
 								<Grid ColumnDefinitions="4*, Auto, 4*, Auto">
 									<ComboBox x:Name="HeadDye1"
+											  IsEnabled="{Binding EnableHeadDye1}"
+											  ItemsSource="{Binding DyeStringList}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="0" />
@@ -183,6 +185,8 @@
 											Content="{mi:MaterialIconTextExt Kind=Close, Size=20}"
 											Grid.Column="1" />
 									<ComboBox x:Name="HeadDye2"
+											  IsEnabled="{Binding EnableHeadDye2}"
+											  ItemsSource="{Binding DyeStringList}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="2" />
@@ -242,6 +246,8 @@
 								<TextBlock Text="Dye Slots" />
 								<Grid ColumnDefinitions="4*, Auto, 4*, Auto">
 									<ComboBox x:Name="BodyDye1"
+											  IsEnabled="{Binding EnableBodyDye1}"
+											  ItemsSource="{Binding DyeStringList}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="0" />
@@ -251,6 +257,8 @@
 											Content="{mi:MaterialIconTextExt Kind=Close, Size=20}"
 											Grid.Column="1" />
 									<ComboBox x:Name="BodyDye2"
+											  IsEnabled="{Binding EnableBodyDye2}"
+											  ItemsSource="{Binding DyeStringList}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="2" />
@@ -310,6 +318,8 @@
 								<TextBlock Text="Dye Slots" />
 								<Grid ColumnDefinitions="4*, Auto, 4*, Auto">
 									<ComboBox x:Name="HandDye1"
+											  IsEnabled="{Binding EnableHandDye1}"
+											  ItemsSource="{Binding DyeStringList}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="0" />
@@ -319,6 +329,8 @@
 											Content="{mi:MaterialIconTextExt Kind=Close, Size=20}"
 											Grid.Column="1" />
 									<ComboBox x:Name="HandDye2"
+											  IsEnabled="{Binding EnableHandDye2}"
+											  ItemsSource="{Binding DyeStringList}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="2" />
@@ -378,6 +390,8 @@
 								<TextBlock Text="Dye Slots" />
 								<Grid ColumnDefinitions="4*, Auto, 4*, Auto">
 									<ComboBox x:Name="LegsDye1"
+											  IsEnabled="{Binding EnableLegsDye1}"
+											  ItemsSource="{Binding DyeStringList}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="0" />
@@ -387,6 +401,8 @@
 											Content="{mi:MaterialIconTextExt Kind=Close, Size=20}"
 											Grid.Column="1" />
 									<ComboBox x:Name="LegsDye2"
+											  IsEnabled="{Binding EnableLegsDye2}"
+											  ItemsSource="{Binding DyeStringList}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="2" />
@@ -446,6 +462,8 @@
 								<TextBlock Text="Dye Slots" />
 								<Grid ColumnDefinitions="4*, Auto, 4*, Auto">
 									<ComboBox x:Name="FeetDye1"
+											  IsEnabled="{Binding EnableFeetDye1}"
+											  ItemsSource="{Binding DyeStringList}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="0" />
@@ -455,6 +473,8 @@
 											Content="{mi:MaterialIconTextExt Kind=Close, Size=20}"
 											Grid.Column="1" />
 									<ComboBox x:Name="FeetDye2"
+											  IsEnabled="{Binding EnableFeetDye2}"
+											  ItemsSource="{Binding DyeStringList}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="2" />
@@ -472,24 +492,6 @@
 
 				<!-- Middle / Render Pane -->
 				<Grid Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0">
-					<!--<StackPanel Orientation="Horizontal">
-						<StackPanel>
-							<TextBlock Text="{Binding SelectedPrimaryTool}" />
-							<TextBlock Text="{Binding SelectedHeadItem}" />
-							<TextBlock Text="{Binding SelectedBodyItem}" />
-							<TextBlock Text="{Binding SelectedHandItem}" />
-							<TextBlock Text="{Binding SelectedLegsItem}" />
-							<TextBlock Text="{Binding SelectedFeetItem}" />
-						</StackPanel>
-						<StackPanel>
-							<TextBlock Text="{Binding SelectedSecondaryTool}" />
-							<TextBlock Text="{Binding SelectedEarringItem}" />
-							<TextBlock Text="{Binding SelectedNecklaceItem}" />
-							<TextBlock Text="{Binding SelectedBraceletItem}" />
-							<TextBlock Text="{Binding SelectedLeftRingItem}" />
-							<TextBlock Text="{Binding SelectedRightRingItem}" />
-						</StackPanel>
-					</StackPanel>-->
 					<render:VeldridControl HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
 				</Grid>
 				<GridSplitter Grid.Column="3" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />

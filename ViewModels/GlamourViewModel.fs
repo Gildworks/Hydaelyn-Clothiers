@@ -5,6 +5,7 @@ open Avalonia
 
 open GearFilterService
 open GearItemService
+open Constants
 
 open Hydaelyn_Clothiers
 open Hydaelyn_Clothiers.Services
@@ -44,14 +45,6 @@ type GlamourViewModel() as this =
     let mutable _legsGear           : GearItem list = List.empty
     let mutable _feetGear           : GearItem list = List.empty
 
-    // Slot-specific Search Fields
-    // Main Gear
-    let mutable _headSearch         : string        = String.Empty
-    let mutable _bodySearch         : string        = String.Empty
-    let mutable _handSearch         : string        = String.Empty
-    let mutable _legsSearch         : string        = String.Empty
-    let mutable _feetSearch         : string        = String.Empty
-
     // Accessories
     let mutable _primaryTools       : GearItem list = List.empty
     let mutable _secondaryTools     : GearItem list = List.empty
@@ -60,6 +53,16 @@ type GlamourViewModel() as this =
     let mutable _braceletItems      : GearItem list = List.empty
     let mutable _leftRingItems      : GearItem list = List.empty
     let mutable _rightRingItems     : GearItem list = List.empty
+
+    // Slot-specific Search Fields
+    // Main Gear
+    let mutable _headSearch         : string        = String.Empty
+    let mutable _bodySearch         : string        = String.Empty
+    let mutable _handSearch         : string        = String.Empty
+    let mutable _legsSearch         : string        = String.Empty
+    let mutable _feetSearch         : string        = String.Empty
+
+    //Accessories
 
 
     // Filter fields
@@ -258,6 +261,8 @@ type GlamourViewModel() as this =
                 Log.Fatal("Could not populate equipment list! {Message}", ex.Message)
         }
 
+    member this.DyeStringList = cDyeList
+
 
     // Binding Members
     // These are the actual values that are accessible and editable by the UI
@@ -299,16 +304,25 @@ type GlamourViewModel() as this =
         and private set(t) = 
             this.SetValue(&_headSearch, t)
             this.SlotSearch Head _headSearch
+    member this.EnableHeadDye1
+        with get() = this.EnableDyeSlot 1 this.SelectedHeadItem
+    member this.EnableHeadDye2
+        with get() = this.EnableDyeSlot 2 this.SelectedHeadItem
     
     // Body Gear
     member this.BodyGear
         with get() = _bodyGear
         and private set(v) = this.SetValue(&_bodyGear, v)
-        member this.BodySearch
-            with get() = _bodySearch
-            and private set(t) =
-                this.SetValue(&_bodySearch, t)
-                this.SlotSearch Body _bodySearch
+    member this.BodySearch
+        with get() = _bodySearch
+        and private set(t) =
+            this.SetValue(&_bodySearch, t)
+            this.SlotSearch Body _bodySearch
+    member this.EnableBodyDye1
+        with get() = this.EnableDyeSlot 1 this.SelectedBodyItem
+    member this.EnableBodyDye2
+        with get() = this.EnableDyeSlot 2 this.SelectedBodyItem
+
 
     // Hand Gear
     member this.HandGear
@@ -319,6 +333,10 @@ type GlamourViewModel() as this =
             and private set(t) =
                 this.SetValue(&_handSearch, t)
                 this.SlotSearch Hand _handSearch
+    member this.EnableHandDye1
+        with get() = this.EnableDyeSlot 1 this.SelectedHandItem
+    member this.EnableHandDye2
+        with get() = this.EnableDyeSlot 2 this.SelectedHandItem
 
     // Legs Gear
     member this.LegsGear
@@ -329,6 +347,10 @@ type GlamourViewModel() as this =
             and private set(t) =
                 this.SetValue(&_legsSearch, t)
                 this.SlotSearch Legs _legsSearch
+    member this.EnableLegsDye1
+        with get() = this.EnableDyeSlot 1 this.SelectedLegsItem
+    member this.EnableLegsDye2
+        with get() = this.EnableDyeSlot 2 this.SelectedLegsItem
 
     // Feet Gear
     member this.FeetGear
@@ -339,6 +361,10 @@ type GlamourViewModel() as this =
             and private set(t) =
                 this.SetValue(&_feetSearch, t)
                 this.SlotSearch Feet _feetSearch
+    member this.EnableFeetDye1
+        with get() = this.EnableDyeSlot 1 this.SelectedFeetItem
+    member this.EnableFeetDye2
+        with get() = this.EnableDyeSlot 2 this.SelectedFeetItem
 
     // Primary Tool
     member this.PrimaryTool
@@ -396,6 +422,17 @@ type GlamourViewModel() as this =
         character.SetGearSlot slot next
         this.RaisePropertyChanged(prop)
 
+    member this.EnableDyeSlot (slot: int) (item: GearItem) : bool =
+        if obj.ReferenceEquals(item, null) then
+            false
+        else
+            item.DyeSlots >= slot
+
+    member private this.GetDyedGear (item: GearItem) (slot1: int option) (slot2: int option) : CharacterService.DyedGear =
+        { Item = item; DyeSlot1 = slot1; DyeSlot2 = slot2 }
+        
+        
+
 
     //============================
     // Main Gear
@@ -404,27 +441,42 @@ type GlamourViewModel() as this =
     // Head Gear
     member this.SelectedHeadItem
         with get() = this.GetSlotItem(GearItemSlot.Head)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Head "GearChangeHead" v
+        and set(v: GearItem) = 
+            this.SetSlotItem GearItemSlot.Head "GearChangeHead" v
+            this.RaisePropertyChanged(nameof(this.EnableHeadDye1))
+            this.RaisePropertyChanged(nameof(this.EnableHeadDye2))
 
     // Body Gear
     member this.SelectedBodyItem
         with get() = this.GetSlotItem(GearItemSlot.Body)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Body "GearChangeBody" v
+        and set(v: GearItem) = 
+            this.SetSlotItem GearItemSlot.Body "GearChangeBody" v
+            this.RaisePropertyChanged(nameof(this.EnableBodyDye1))
+            this.RaisePropertyChanged(nameof(this.EnableBodyDye2))
 
     // Hand Gear
     member this.SelectedHandItem
         with get() = this.GetSlotItem(GearItemSlot.Hand)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Hand "GearChangeHand" v
+        and set(v: GearItem) = 
+            this.SetSlotItem GearItemSlot.Hand "GearChangeHand" v
+            this.RaisePropertyChanged(nameof(this.EnableHandDye1))
+            this.RaisePropertyChanged(nameof(this.EnableHandDye2))
 
     // Legs Gear
     member this.SelectedLegsItem
         with get() = this.GetSlotItem(GearItemSlot.Legs)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Legs "GearChangeLegs" v
+        and set(v: GearItem) = 
+            this.SetSlotItem GearItemSlot.Legs "GearChangeLegs" v
+            this.RaisePropertyChanged(nameof(this.EnableLegsDye1))
+            this.RaisePropertyChanged(nameof(this.EnableLegsDye2))
 
     // Feet Gear
     member this.SelectedFeetItem
         with get() = this.GetSlotItem(GearItemSlot.Feet)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Feet "GearChangeFeet" v
+        and set(v: GearItem) = 
+            this.SetSlotItem GearItemSlot.Feet "GearChangeFeet" v
+            this.RaisePropertyChanged(nameof(this.EnableFeetDye1))
+            this.RaisePropertyChanged(nameof(this.EnableFeetDye2))
 
 
     //============================
