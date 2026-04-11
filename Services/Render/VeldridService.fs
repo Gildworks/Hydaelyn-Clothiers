@@ -4,6 +4,7 @@ open Veldrid
 open Veldrid.SPIRV
 
 open ResourceLoader
+open CameraService
 
 open System
 open System.IO
@@ -44,9 +45,14 @@ type HCVertex =
         }
 
 
+// If I'm thinking about this correctly, this is where I need to set up logic to take a material/material list and turn it into a buffer for Veldrid.
+// It should probably be its own thing here, with methods that the renderer can call to update the texture buffer, right?
+type VeldridTextureBuffer (inputMaterial) =
+    let test = "Hey there, I'm just writing this so the build errors go away. Thanks for chatting!"
+
 //Okay, so this is the basic render pipeline. Eventually, I'm going to break this up into even more modules, most likely, becauise this file is a bit long.
 // Still, it's a damn sight better than it was before, so cleanup can kinda take a back seat to feature reintegration.
-type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] option, indices: int16[] option, boneTransformations: Matrix4x4[] option) =
+type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] option, indices: int16[] option, boneTransformations: Matrix4x4[] option, camera: CameraController) =
     let mutable width = uint32 (max 1 initWidth)
     let mutable height = uint32 (max 1 initHeight)
 
@@ -125,16 +131,18 @@ type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] opti
 
 
     //Vertex Buffer
-    let vBuff =
+    let mutable vBuff =
         let buf = factory.CreateBuffer(BufferDescription(uint32 (verts.Length * sizeof<HCVertex>), BufferUsage.VertexBuffer))
         device.UpdateBuffer(buf, 0u, verts)
         buf
 
     //Index Buffer
-    let iBuff =
+    let mutable iBuff =
         let buf = factory.CreateBuffer(BufferDescription(uint32 (inds.Length * sizeof<uint16>), BufferUsage.IndexBuffer))
         device.UpdateBuffer(buf, 0u, inds)
         buf
+
+    let mutable currentIndexCount = inds.Length
 
     //Uniform Buffer
     let uBuff =
@@ -199,7 +207,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] opti
         ))
 
     //Bone Buffer, Layout, and Set
-    let bBuff = 
+    let mutable bBuff = 
         let buf = factory.CreateBuffer(BufferDescription(uint32 (256 * sizeof<Matrix4x4>), BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
         device.UpdateBuffer(buf, 0u, boneTransforms)
         buf
@@ -317,12 +325,10 @@ type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] opti
     //Render offscreen to a texture that can be displayed in Avalonia
     member _.RenderAndReadback () : byte[] =
         //Build the MVP (I can't stand matrix math, please let this work)
-        let angle = 0.0f //This will eventually be tied to the camera system, I think
         let model = Matrix4x4.CreateScale(-2.5f, 2.5f, 2.5f)
-
         let aspect = float32 width / float32 (max 1u height)
-        let view = Matrix4x4.CreateLookAt(Vector3(0.0f, 10.0f, 10.0f), Vector3.Zero, Vector3.UnitY)
-        let proj = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 6.0f, aspect, 0.01f, 100.0f)
+        let view = camera.GetViewMatrix()
+        let proj = camera.GetProjectionMatrix(aspect)
 
         let mvp = model * view * proj
         let worldView = model * view
@@ -346,7 +352,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] opti
         commandList.SetGraphicsResourceSet(0u, mvpSet)
         commandList.SetGraphicsResourceSet(1u, texSet)
         commandList.SetGraphicsResourceSet(2u, boneSet)
-        commandList.DrawIndexed(uint32 inds.Length)
+        commandList.DrawIndexed(uint32 currentIndexCount)
 
         //Copy the color target into the staging texture
         commandList.CopyTexture(
@@ -373,6 +379,22 @@ type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] opti
 
         device.Unmap(staging)
         pixels
+
+
+    member _.UpdateGeometry(verts: HCVertex[], indices: int16[], bones: Matrix4x4[]) =
+        let reqVSize = uint32 (verts.Length * sizeof<HCVertex>)
+        vBuff.Dispose()
+        vBuff <- factory.CreateBuffer(BufferDescription(reqVSize, BufferUsage.VertexBuffer))
+        device.UpdateBuffer(vBuff, 0u, verts)
+
+        let reqISize = uint32 (indices.Length * sizeof<uint16>)
+        iBuff.Dispose()
+        iBuff <- factory.CreateBuffer(BufferDescription(reqISize, BufferUsage.IndexBuffer))
+        device.UpdateBuffer(iBuff, 0u, indices)
+
+        device.UpdateBuffer(bBuff, 0u, bones)
+
+        currentIndexCount <- indices.Length
 
     interface IDisposable with
         member _.Dispose() =

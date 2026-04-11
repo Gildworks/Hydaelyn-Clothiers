@@ -5,20 +5,16 @@ open Avalonia.Controls
 open Avalonia.Media
 open Avalonia.Media.Imaging
 open Avalonia.Platform
-open Avalonia.Threading
 
+open Hydaelyn_Clothiers.Services.Models
 open Hydaelyn_Clothiers.Services.Render
-open Hydaelyn_Clothiers.Converters
+
+open CameraService
 
 open System
 open System.Numerics
-open System.Runtime.InteropServices
 
 open Veldrid
-
-open xivModdingFramework.Models.FileTypes
-open xivModdingFramework.Models.DataContainers
-open xivModdingFramework.General.Enums
 
 
 type VeldridControl() as this =
@@ -29,6 +25,16 @@ type VeldridControl() as this =
     let mutable backBitmap : WriteableBitmap option = None
     let mutable renderCallbackAttached = false
     let mutable isDisposed = false
+    let mutable isGeometryDirty = true
+    let mutable isGeometryReady = false
+
+    let mutable vertList = ResizeArray<HCVertex>()
+    let mutable indList = ResizeArray<int16>()
+    let mutable boneTransforms : Matrix4x4[] = [| |]
+
+    let mutable camera : CameraController = CameraController()
+    let mutable isDragging : bool = false
+
  
     /// The clear color Veldrid will use.  Cornflower blue by default — a classic.
     let mutable clearColor = RgbaFloat.Grey
@@ -54,116 +60,22 @@ type VeldridControl() as this =
         let h = int bounds.Height
         if w <= 0 || h <= 0 then () else
 
-        //Random dummy model to test geometry
-        //This is going to be way too much code, but I want to see *something* tonight
-        let mdlPath = "chara/equipment/e0755/model/c0101e0755_top.mdl"
-        let vertList = ResizeArray<HCVertex>()
-        let indList = ResizeArray<int16>()
 
-        let ttModel = 
-            async {
-                let! res = Mdl.GetTTModel(mdlPath) |> Async.AwaitTask
-                return res
-            } |> Async.RunSynchronously
+        if isGeometryDirty then
+            isGeometryDirty <- false
+            this.RefreshGeometry(w, h)
+            isGeometryReady <- true
 
-        let modelList = Collections.Generic.List<string>()
-        modelList.Add(ttModel.Source)
-        let masterBoneDict = TTModel.ResolveFullBoneHeirarchy(XivRace.Hyur_Highlander_Male, modelList, (fun isWarning msg -> printfn $"{msg}" ))
-        let mutable skeleton : List<SkeletonData> = []
-        skeleton <- masterBoneDict.Values |> Seq.sortBy (fun bone -> bone.BoneNumber) |> Seq.toList
-        let masterBoneIndexLookup =
-            skeleton
-            |> List.indexed
-            |> List.map (fun (i, bone) -> (bone.BoneName, i))
-            |> dict
-
-        let calculateBoneTranforms (skeleton: List<SkeletonData>) : Matrix4x4[] =
-            let boneCount = skeleton.Length
-            if boneCount = 0 then
-                [| |]
-            else
-                let worldMatrices = Array.create boneCount Matrix4x4.Identity
-                let finalTransforms = Array.create boneCount Matrix4x4.Identity
-
-                // Build world matrices WITHOUT custom scaling first
-                for i = 0 to boneCount - 1 do
-                    let bone = skeleton.[i]
-                    let parentIndex = bone.BoneParent
-        
-                    let localMatrix = 
-                        Matrix4x4(
-                            bone.PoseMatrix.[0], bone.PoseMatrix.[1], bone.PoseMatrix.[2], bone.PoseMatrix.[3],
-                            bone.PoseMatrix.[4], bone.PoseMatrix.[5], bone.PoseMatrix.[6], bone.PoseMatrix.[7],
-                            bone.PoseMatrix.[8], bone.PoseMatrix.[9], bone.PoseMatrix.[10], bone.PoseMatrix.[11],
-                            bone.PoseMatrix.[12], bone.PoseMatrix.[13], bone.PoseMatrix.[14], bone.PoseMatrix.[15]
-                        ) 
-                        |> Matrix4x4.Transpose
-    
-                    if parentIndex > -1 then
-                        worldMatrices.[i] <- localMatrix * worldMatrices.[parentIndex]
-                    else
-                        worldMatrices.[i] <- localMatrix
-
-                // Apply custom scaling in the final skinning matrix calculation
-                for i = 0 to boneCount - 1 do
-                    let bone = skeleton.[i]
-
-                    let invBindMatrix = new Matrix4x4(
-                        bone.InversePoseMatrix.[0], bone.InversePoseMatrix.[1], bone.InversePoseMatrix.[2], bone.InversePoseMatrix.[3],
-                        bone.InversePoseMatrix.[4], bone.InversePoseMatrix.[5], bone.InversePoseMatrix.[6], bone.InversePoseMatrix.[7],
-                        bone.InversePoseMatrix.[8], bone.InversePoseMatrix.[9], bone.InversePoseMatrix.[10], bone.InversePoseMatrix.[11],
-                        bone.InversePoseMatrix.[12], bone.InversePoseMatrix.[13], bone.InversePoseMatrix.[14], bone.InversePoseMatrix.[15]
-                    )
-
-                    let skinningMatrix = worldMatrices.[i] * invBindMatrix
-
-                    finalTransforms.[i] <- Matrix4x4.Transpose(skinningMatrix)
-
-                finalTransforms
-        
-        for mesh in ttModel.MeshGroups do
-            for part in mesh.Parts do
-                let vOffset = vertList.Count
-                for vertex in part.Vertices do
-                    let mutable boneIndices = Array.create 4 0.0f
-                    let mutable boneWeights = Array.create 4 0.0f
-                    for i=0 to 3 do
-                        let localBoneIndex = int vertex.BoneIds.[i]
-                        if localBoneIndex < mesh.Bones.Count then
-                            let boneName = mesh.Bones.[localBoneIndex]
-                            if masterBoneIndexLookup.ContainsKey(boneName) then
-                                boneIndices.[i] <- float32 masterBoneIndexLookup.[boneName]
-                                boneWeights.[i] <- (float32 vertex.Weights.[i]) / 255.0f
-                    let handednessFloat = if vertex.Handedness then 1.0f else 0.0f
-                    vertList.Add(HCVertex(
-                        SharpToNumerics.vec3 vertex.Position,
-                        SharpToNumerics.vec3 vertex.Normal,
-                        SharpToNumerics.convertColor vertex.VertexColor,
-                        SharpToNumerics.convertColor vertex.VertexColor2,
-                        SharpToNumerics.vec2 vertex.UV1,
-                        SharpToNumerics.vec2 vertex.UV2,
-                        SharpToNumerics.vec2 vertex.UV3,
-                        SharpToNumerics.vec3 vertex.Tangent,
-                        SharpToNumerics.vec3 vertex.Binormal,
-                        SharpToNumerics.vec3 vertex.FlowDirection,
-                        handednessFloat,
-                        Vector4(boneIndices.[0], boneIndices.[1], boneIndices.[2], boneIndices.[3]),
-                        Vector4(boneWeights.[0], boneWeights.[1], boneWeights.[2], boneWeights.[3])
-                    ))
-                for index in part.TriangleIndices do
-                    let test = int16 (vOffset + index)
-                    indList.Add(test)
-
-        // END DUMMY MODEL SECTION
-
-
+        if not isGeometryReady then () else
  
         // Lazily create the Veldrid renderer.
         let r =
             match renderer with
-            | Some r -> r
+            | Some r -> 
+                r
             | None ->
-                let r = new VeldridRenderer(w, h, Some (vertList.ToArray()), Some (indList.ToArray()), Some (calculateBoneTranforms skeleton))
+                printfn "Render doesn't exist yet, creating it but empty."
+                let r = new VeldridRenderer(w, h, None, None, None, camera)
                 renderer <- Some r
                 r
  
@@ -197,6 +109,7 @@ type VeldridControl() as this =
     override _.OnAttachedToVisualTree(e) =
         base.OnAttachedToVisualTree(e)
         if not renderCallbackAttached then
+            printfn "RenderCallbackAttached is false"
             // Hook into the compositor's render tick.
             let topLevel = TopLevel.GetTopLevel(this)
             if topLevel <> null then
@@ -209,6 +122,7 @@ type VeldridControl() as this =
                     )
                 )
                 renderCallbackAttached <- true
+                printfn "But it should now be true"
  
     member private this.ReRegisterRenderCallback() =
         let topLevel = TopLevel.GetTopLevel(this)
@@ -227,6 +141,37 @@ type VeldridControl() as this =
             let dest = Rect(0.0, 0.0, this.Bounds.Width, this.Bounds.Height)
             context.DrawImage(bmp, dest)
         | None -> ()
+
+    member private this.RefreshGeometry(w: int, h: int) = 
+        printfn "Refresh called."
+        let (verts, inds, bones) = 
+            System.Threading.Tasks.Task.Run(fun () ->
+                GetGeometry.getGeometryFromCharacter()
+            ).Result
+        printfn "We should have the lists now."
+        vertList <- verts
+        indList <- inds
+        boneTransforms <- bones
+        match renderer with
+        | Some r -> 
+            printfn "We should be updating the geometry correctly now."
+            do r.UpdateGeometry(vertList.ToArray(), indList.ToArray(), boneTransforms)
+        | None -> 
+            printfn "Somehow it got to the Refresh method but render was none?"
+            let r = new VeldridRenderer(w, h, None, None, None, camera)
+            renderer <- Some r
+            ()
+
+    override this.OnDataContextChanged (e: EventArgs): unit = 
+        base.OnDataContextChanged(e: EventArgs)
+        match this.DataContext with
+        | :? System.ComponentModel.INotifyPropertyChanged as vm ->
+            vm.PropertyChanged.Add(fun args ->
+                if args.PropertyName.StartsWith("GearChange") then
+                    isGeometryDirty <- true
+                    isGeometryReady <- false
+            )
+        | _ -> ()
  
     member _.ClearColor
         with get () = clearColor
@@ -241,3 +186,38 @@ type VeldridControl() as this =
             backBitmap |> Option.iter (fun b -> b.Dispose())
             frontBitmap <- None
             backBitmap <- None
+
+
+    //===============================================================
+    // Input Handlers/Camera Controls
+    //===============================================================
+
+    override this.OnPointerPressed (e: Input.PointerPressedEventArgs): unit = 
+        base.OnPointerPressed(e: Input.PointerPressedEventArgs)
+        let posPoint = e.GetPosition(this)
+        let pos = Vector2(float32 posPoint.X, float32 posPoint.Y)
+        let point = e.GetCurrentPoint(this)
+        if point.Properties.IsLeftButtonPressed then camera.StartOrbit(pos)
+        elif point.Properties.IsRightButtonPressed then camera.StartDolly(pos)
+        elif point.Properties.IsMiddleButtonPressed then camera.StartPan(pos)
+        isDragging <- true
+
+
+    override this.OnPointerReleased (e: Input.PointerReleasedEventArgs): unit =
+        base.OnPointerReleased(e: Input.PointerReleasedEventArgs)
+        isDragging <- false
+        camera.Stop()
+
+
+    override this.OnPointerMoved (e: Input.PointerEventArgs): unit =
+        base.OnPointerMoved(e: Input.PointerEventArgs)
+        if isDragging then
+            let posPoint = e.GetPosition(this)
+            let pos = Vector2(float32 posPoint.X, float32 posPoint.Y)
+            camera.MouseMove(pos)
+
+
+    override this.OnPointerWheelChanged(e: Input.PointerWheelEventArgs): unit =
+        base.OnPointerWheelChanged(e: Input.PointerWheelEventArgs)
+        let scroll = float32 e.Delta.Y
+        camera.Zoom(scroll*0.25f)

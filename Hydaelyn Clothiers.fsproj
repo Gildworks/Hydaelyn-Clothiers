@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="Services\CameraService.fs" />
     <Compile Include="Services\ResourceLoader.fs" />
     <Compile Include="Services\ErrorState.fs" />
     <Compile Include="Services\Constants.fs" />
@@ -20,9 +21,9 @@
     <Compile Include="Services\Materials\ResolveMaterial.fs" />
     <Compile Include="Services\Materials\GetTextures.fs" />
     <Compile Include="Services\Materials\DyeMaterial.fs" />
+    <Compile Include="Services\CharacterService.fs" />
     <Compile Include="Services\Models\ModelLoader.fs" />
     <Compile Include="Services\Models\GetGeometry.fs" />
-    <Compile Include="Services\CharacterService.fs" />
     <Compile Include="Services\InitService.fs" />
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>

@@ -404,27 +404,27 @@ type GlamourViewModel() as this =
     // Head Gear
     member this.SelectedHeadItem
         with get() = this.GetSlotItem(GearItemSlot.Head)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Head (nameof this.SelectedHeadItem) v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Head "GearChangeHead" v
 
     // Body Gear
     member this.SelectedBodyItem
         with get() = this.GetSlotItem(GearItemSlot.Body)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Body (nameof this.SelectedBodyItem) v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Body "GearChangeBody" v
 
     // Hand Gear
     member this.SelectedHandItem
         with get() = this.GetSlotItem(GearItemSlot.Hand)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Hand (nameof this.SelectedHandItem) v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Hand "GearChangeHand" v
 
     // Legs Gear
     member this.SelectedLegsItem
         with get() = this.GetSlotItem(GearItemSlot.Legs)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Legs (nameof this.SelectedLegsItem) v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Legs "GearChangeLegs" v
 
     // Feet Gear
     member this.SelectedFeetItem
         with get() = this.GetSlotItem(GearItemSlot.Feet)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Feet (nameof this.SelectedFeetItem) v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Feet "GearChangeFeet" v
 
 
     //============================
@@ -434,37 +434,37 @@ type GlamourViewModel() as this =
     // Primary Tool
     member this.SelectedPrimaryTool
         with get() = this.GetSlotItem(GearItemSlot.MainHand)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.MainHand (nameof this.SelectedPrimaryTool) v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.MainHand "GearChangeMainHand" v
 
     // Secondary Tool
     member this.SelectedSecondaryTool
         with get() = this.GetSlotItem(GearItemSlot.OffHand)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.OffHand (nameof this.SelectedSecondaryTool) v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.OffHand "GearChangeOffHand" v
 
     // Earring Item
     member this.SelectedEarringItem
         with get() = this.GetSlotItem(GearItemSlot.Ears)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Ears (nameof this.SelectedEarringItem) v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Ears "GearChangeEarring" v
 
     // Necklace Item
     member this.SelectedNecklaceItem
         with get() = this.GetSlotItem(GearItemSlot.Neck)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Neck (nameof this.SelectedNecklaceItem) v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Neck "GearChangeNecklace" v
 
     // Bracelet Item
     member this.SelectedBraceletItem
         with get() = this.GetSlotItem(GearItemSlot.Wrists)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Wrists (nameof this.SelectedBraceletItem) v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Wrists "GearChangeBracelet" v
 
     // Left Ring Item
     member this.SelectedLeftRingItem
         with get() = this.GetSlotItem(GearItemSlot.FingerL)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.FingerL (nameof this.SelectedLeftRingItem) v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.FingerL "GearChangeLRing" v
 
     // Right Ring Item
     member this.SelectedRightRingItem
         with get() = this.GetSlotItem(GearItemSlot.FingerR)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.FingerR (nameof this.SelectedRightRingItem) v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.FingerR "GearChangeRRing" v
 
 
     //===============================================================

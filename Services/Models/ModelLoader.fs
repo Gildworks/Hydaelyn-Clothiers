@@ -39,18 +39,20 @@ module ModelLoader =
         let raceCode = race.GetRaceCode()
         let mdlPath =
             if item.ModelInfo.PrimaryID > 0 then
-                $"chara/equipment/e{item.ModelInfo.PrimaryID:D4}/model/c{raceCode}/e{item.ModelInfo.PrimaryID:D4}_{category}.mdl"
+                $"chara/equipment/e{item.ModelInfo.PrimaryID:D4}/model/c{raceCode}e{item.ModelInfo.PrimaryID:D4}_{category}.mdl"
             else
                 $"chara/equipment/e0279/model/c{raceCode}e0279_{category}.mdl"
 
         task {
-            let! model = 
-                try
-                    Mdl.GetTTModel(mdlPath, true)
-                with ex ->
-                    Log.Error("Failed to load model for {Item}: {Message}", item.Name, ex.Message)
-                    raise ex
-            return model
+            try
+                let! res = Mdl.GetTTModel(mdlPath, true) |> Async.AwaitTask
+                if obj.ReferenceEquals(res, null) then
+                    Log.Debug("Couldn't find a model in this step, trying the next race.")
+                    raise (exn "Couldn't find a model in this step, trying the next race.")
+                return res
+            with ex ->
+                Log.Error("Failed to load model for {Item}: {Message}", item.Name, ex.Message)
+                return raise ex
         }
 
 
@@ -108,5 +110,6 @@ module ModelLoader =
                     return! loadGearItem item race slot |> Async.AwaitTask
                 with _ ->
                     Log.Debug("No model for selected race, walking race tree...")
+                    printfn "No model for selected race, walking race tree..."
                     return! walkRaceTree item raceTree race slot
         }

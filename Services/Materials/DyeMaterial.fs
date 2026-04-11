@@ -8,7 +8,7 @@ open xivModdingFramework.Materials.FileTypes
 open xivModdingFramework.Models.ModelTextures
 
 module DyeMaterial =
-    let addDyeToMaterial (dye1: int) (dye2: int) (colors: CustomModelColors) (inputMtrl: XivMtrl) : Task<XivMtrl> =
+    let addDyeToMaterial (dye1: int) (dye2: int) (inputMtrl: XivMtrl) : Task<XivMtrl> =
         let outputMat = inputMtrl.Clone() :?> XivMtrl
         task {
             let! stainTemplate = STM.GetStainingTemplateFile(STM.EStainingTemplate.Dawntrail)

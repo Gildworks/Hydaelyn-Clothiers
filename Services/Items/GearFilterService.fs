@@ -3,6 +3,7 @@
 open ConfigService
 
 open Hydaelyn_Clothiers.Services
+open Hydaelyn_Clothiers.Services.EquipSlot
 
 open GearItemService
 
@@ -190,3 +191,40 @@ let FilterGear  (allGear: GearItem list)
     // Then we simply return the resulting list
     // The beauty of this is it is pretty easy to add more filter categories, but again, there is probably a better way to do this.
     filteredList
+
+
+let GetDefaultItem (gearSlot: GearItemSlot) =
+    let slot =
+            match gearSlot with
+            | Head -> GearItemService.Head
+            | Body -> GearItemService.Body
+            | Hand -> GearItemService.Gloves
+            | Legs -> GearItemService.Legs
+            | Feet -> GearItemService.Feet
+            | MainHand          -> GearItemService.MainHand
+            | OffHand           -> GearItemService.OffHand
+            | Ears              -> GearItemService.Ears
+            | Neck              -> GearItemService.Neck
+            | Wrists            -> GearItemService.Wrists
+            | FingerL           -> GearItemService.FingerL
+            | FingerR           -> GearItemService.FingerR
+
+    let initialList =
+        async {
+            let! gearList = GetEquipment() |> Async.StartAsTask |> Async.AwaitTask
+            return gearList
+        } |> Async.RunSynchronously
+
+    let tryGetEmperorsGear =
+        initialList
+        |> List.filter(fun i -> i.Item.Name.Contains("Emperor's"))
+        |> List.filter(fun i -> List.contains i.EquipSlot slot)
+        |> List.tryHead
+
+    let tryGetSmallClothes =
+        initialList
+        |> List.filter(fun i -> i.Item.Name.Contains("SmallClothes"))
+        |> List.filter(fun i -> List.contains i.EquipSlot slot)
+        |> List.tryHead
+
+    if tryGetEmperorsGear.IsNone then tryGetSmallClothes.Value else tryGetEmperorsGear.Value

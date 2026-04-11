@@ -125,7 +125,7 @@ module CharacterService =
         {
             Race = XivBaseRace.Hyur
             Tribe = XivSubRace.Hyur_Midlander
-            Gender = XivGender.Male
+            Gender = XivGender.Female
             Hair = None
             Ears = None
             Face = None
@@ -224,11 +224,69 @@ module CharacterService =
             _characterModel <- { _characterModel with Customizations = v }
 
 
+        // Get Full Race
+        member this.GetCharacterFullRace =
+            match _characterModel.Race with
+            | XivBaseRace.Hyur ->
+                match _characterModel.Tribe, _characterModel.Gender with
+                | XivSubRace.Hyur_Midlander, XivGender.Male -> XivRace.Hyur_Midlander_Male
+                | XivSubRace.Hyur_Midlander, XivGender.Female -> XivRace.Hyur_Midlander_Female
+                | XivSubRace.Hyur_Highlander, XivGender.Male -> XivRace.Hyur_Highlander_Male
+                | XivSubRace.Hyur_Highlander, XivGender.Female -> XivRace.Hyur_Highlander_Female
+                | _ -> failwith "Unknown or invalid tribe or gender for base race"
+            | XivBaseRace.Elezen ->
+                match _characterModel.Gender with
+                | XivGender.Male -> XivRace.Elezen_Male
+                | XivGender.Female -> XivRace.Elezen_Female
+                | _ -> failwith "Unknown or invalid gender for base race"
+
+            | XivBaseRace.Lalafell ->
+                match _characterModel.Gender with
+                | XivGender.Male -> XivRace.Lalafell_Male
+                | XivGender.Female -> XivRace.Lalafell_Female
+                | _ -> failwith "Unknown or invalid gender for base race"
+            | XivBaseRace.Miqote ->
+                match _characterModel.Gender with
+                | XivGender.Male -> XivRace.Miqote_Male
+                | XivGender.Female -> XivRace.Miqote_Female
+                | _ -> failwith "Unknown or invalid gender for base race"
+            | XivBaseRace.Roegadyn ->
+                match _characterModel.Gender with
+                | XivGender.Male -> XivRace.Roegadyn_Male
+                | XivGender.Female -> XivRace.Roegadyn_Female
+                | _ -> failwith "Unknown or invalid gender for base race"
+            | XivBaseRace.AuRa ->
+                match _characterModel.Gender with
+                | XivGender.Male -> XivRace.AuRa_Male
+                | XivGender.Female -> XivRace.AuRa_Female
+                | _ -> failwith "Unknown or invalid gender for base race"
+            | XivBaseRace.Hrothgar ->
+                match _characterModel.Gender with
+                | XivGender.Male -> XivRace.Hrothgar_Male
+                | XivGender.Female -> XivRace.Hrothgar_Female
+                | _ -> failwith "Unknown or invalid gender for base race"
+            | XivBaseRace.Viera ->
+                match _characterModel.Gender with
+                | XivGender.Male -> XivRace.Viera_Male
+                | XivGender.Female -> XivRace.Viera_Female
+                | _ -> failwith "Unknown or invalid gender for base race"
+            | _ -> failwith "Unknown base race"
+
+
+        // Get Glamour model
+        member this.GetGlamourModel =
+            _glamourModel
+
+        // Get Character model
+        member this.GetCharacterModel =
+            _characterModel
+
+
         //============================
         // Gear Methods
         //============================
 
-        member this.GetGearSlot (slot: GearItemSlot) : DyedGear option=
+        member this.GetGearSlot (slot: GearItemSlot) : DyedGear option =
                 match slot with
                 // Main Gear
                 | GearItemSlot.Head -> _glamourModel.Head
@@ -266,6 +324,14 @@ module CharacterService =
                 | GearItemSlot.FingerL -> _glamourModel <- { _glamourModel with LeftRing = item }
                 | GearItemSlot.FingerR -> _glamourModel <- { _glamourModel with RightRing = item }
                 | _ -> () //Shouldn't ever hit this, but here just in case.
+
+
+        member this.GetDyedGear (item: GearItem) (dyeSlot1: int option) (dyeSlot2: int option) : DyedGear =
+            {
+                Item = item
+                DyeSlot1 = dyeSlot1
+                DyeSlot2 = dyeSlot2
+            }
 
 module CharacterState =
     let character = CharacterService.GlamourService()
