@@ -426,12 +426,25 @@ type GlamourViewModel() as this =
         if obj.ReferenceEquals(item, null) then
             false
         else
-            item.DyeSlots >= slot
+            item.DyeSlots >= slot       
 
-    member private this.GetDyedGear (item: GearItem) (slot1: int option) (slot2: int option) : CharacterService.DyedGear =
-        { Item = item; DyeSlot1 = slot1; DyeSlot2 = slot2 }
-        
-        
+    member private this.GetDyeIndex (slot: GearItemSlot) (dye: int) : int =
+        match character.GetGearSlot(slot) with
+        | Some dg ->
+            let dyeOpt = if dye = 1 then dg.DyeSlot1 else dg.DyeSlot2 //May need to expand later if additional dye slots are added
+            dyeOpt |> Option.defaultValue -1
+        | None -> -1
+
+    member private this.SetDyeIndex (slot: GearItemSlot) (dyeSlot: int) (dye: int) (prop: string) =
+        match character.GetGearSlot(slot) with
+        | Some dg ->
+            let dyeIdx = if dye < 0 then None else Some dye
+            let updated =
+                if dyeSlot = 1 then { dg with DyeSlot1 = dyeIdx }
+                else { dg with DyeSlot2 = dyeIdx} //May need to expand later if additional dye slots are added.
+            character.SetGearSlot slot (Some updated)
+            this.RaisePropertyChanged(prop)
+        | None -> ()
 
 
     //============================
@@ -442,41 +455,81 @@ type GlamourViewModel() as this =
     member this.SelectedHeadItem
         with get() = this.GetSlotItem(GearItemSlot.Head)
         and set(v: GearItem) = 
-            this.SetSlotItem GearItemSlot.Head "GearChangeHead" v
+            this.SetSlotItem GearItemSlot.Head "GearChangedHead" v
             this.RaisePropertyChanged(nameof(this.EnableHeadDye1))
             this.RaisePropertyChanged(nameof(this.EnableHeadDye2))
+            this.RaisePropertyChanged(nameof(this.SelectedHeadDye1))
+            this.RaisePropertyChanged(nameof(this.SelectedHeadDye2))
+    member this.SelectedHeadDye1
+        with get() = this.GetDyeIndex GearItemSlot.Head 1
+        and set(v) = this.SetDyeIndex GearItemSlot.Head 1 v "DyeChanged_HeadSlot1"
+    member this.SelectedHeadDye2
+        with get() = this.GetDyeIndex GearItemSlot.Head 2
+        and set(v) = this.SetDyeIndex GearItemSlot.Head 2 v "DyeChanged_HeadSlot2"
 
     // Body Gear
     member this.SelectedBodyItem
         with get() = this.GetSlotItem(GearItemSlot.Body)
         and set(v: GearItem) = 
-            this.SetSlotItem GearItemSlot.Body "GearChangeBody" v
+            this.SetSlotItem GearItemSlot.Body "GearChangedBody" v
             this.RaisePropertyChanged(nameof(this.EnableBodyDye1))
             this.RaisePropertyChanged(nameof(this.EnableBodyDye2))
+            this.RaisePropertyChanged(nameof(this.SelectedBodyDye1))
+            this.RaisePropertyChanged(nameof(this.SelectedBodyDye2))
+    member this.SelectedBodyDye1
+        with get() = this.GetDyeIndex GearItemSlot.Body 1
+        and set(v) = this.SetDyeIndex GearItemSlot.Body 1 v "DyeChanged_BodySlot1"
+    member this.SelectedBodyDye2
+        with get() = this.GetDyeIndex GearItemSlot.Body 2
+        and set(v) = this.SetDyeIndex GearItemSlot.Body 2 v "DyeChanged_BodySlot2"
 
     // Hand Gear
     member this.SelectedHandItem
         with get() = this.GetSlotItem(GearItemSlot.Hand)
         and set(v: GearItem) = 
-            this.SetSlotItem GearItemSlot.Hand "GearChangeHand" v
+            this.SetSlotItem GearItemSlot.Hand "GearChangedHand" v
             this.RaisePropertyChanged(nameof(this.EnableHandDye1))
             this.RaisePropertyChanged(nameof(this.EnableHandDye2))
+            this.RaisePropertyChanged(nameof(this.SelectedHandDye1))
+            this.RaisePropertyChanged(nameof(this.SelectedHandDye2))
+    member this.SelectedHandDye1
+        with get() = this.GetDyeIndex GearItemSlot.Hand 1
+        and set(v) = this.SetDyeIndex GearItemSlot.Hand 1 v "DyeChanged_HandSlot1"
+    member this.SelectedHandDye2
+        with get() = this.GetDyeIndex GearItemSlot.Hand 2
+        and set(v) = this.SetDyeIndex GearItemSlot.Hand 2 v "DyeChanged_HandSlot2"
 
     // Legs Gear
     member this.SelectedLegsItem
         with get() = this.GetSlotItem(GearItemSlot.Legs)
         and set(v: GearItem) = 
-            this.SetSlotItem GearItemSlot.Legs "GearChangeLegs" v
+            this.SetSlotItem GearItemSlot.Legs "GearChangedLegs" v
             this.RaisePropertyChanged(nameof(this.EnableLegsDye1))
             this.RaisePropertyChanged(nameof(this.EnableLegsDye2))
+            this.RaisePropertyChanged(nameof(this.SelectedLegsDye1))
+            this.RaisePropertyChanged(nameof(this.SelectedLegsDye2))
+    member this.SelectedLegsDye1
+        with get() = this.GetDyeIndex GearItemSlot.Legs 1
+        and set(v) = this.SetDyeIndex GearItemSlot.Legs 1 v "DyeChanged_LegsSlot1"
+    member this.SelectedLegsDye2
+        with get() = this.GetDyeIndex GearItemSlot.Legs 2
+        and set(v) = this.SetDyeIndex GearItemSlot.Legs 2 v "DyeChanged_LegsSlot2"
 
     // Feet Gear
     member this.SelectedFeetItem
         with get() = this.GetSlotItem(GearItemSlot.Feet)
         and set(v: GearItem) = 
-            this.SetSlotItem GearItemSlot.Feet "GearChangeFeet" v
+            this.SetSlotItem GearItemSlot.Feet "GearChangedFeet" v
             this.RaisePropertyChanged(nameof(this.EnableFeetDye1))
             this.RaisePropertyChanged(nameof(this.EnableFeetDye2))
+            this.RaisePropertyChanged(nameof(this.SelectedFeetDye1))
+            this.RaisePropertyChanged(nameof(this.SelectedFeetDye2))
+    member this.SelectedFeetDye1
+        with get() = this.GetDyeIndex GearItemSlot.Feet 1
+        and set(v) = this.SetDyeIndex GearItemSlot.Feet 1 v "DyeChanged_FeetSlot1"
+    member this.SelectedFeetDye2
+        with get() = this.GetDyeIndex GearItemSlot.Feet 2
+        and set(v) = this.SetDyeIndex GearItemSlot.Feet 2 v "DyeChanged_FeetSlot2"
 
 
     //============================
@@ -486,37 +539,37 @@ type GlamourViewModel() as this =
     // Primary Tool
     member this.SelectedPrimaryTool
         with get() = this.GetSlotItem(GearItemSlot.MainHand)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.MainHand "GearChangeMainHand" v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.MainHand "GearChangedMainHand" v
 
     // Secondary Tool
     member this.SelectedSecondaryTool
         with get() = this.GetSlotItem(GearItemSlot.OffHand)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.OffHand "GearChangeOffHand" v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.OffHand "GearChangedOffHand" v
 
     // Earring Item
     member this.SelectedEarringItem
         with get() = this.GetSlotItem(GearItemSlot.Ears)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Ears "GearChangeEarring" v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Ears "GearChangedEarring" v
 
     // Necklace Item
     member this.SelectedNecklaceItem
         with get() = this.GetSlotItem(GearItemSlot.Neck)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Neck "GearChangeNecklace" v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Neck "GearChangedNecklace" v
 
     // Bracelet Item
     member this.SelectedBraceletItem
         with get() = this.GetSlotItem(GearItemSlot.Wrists)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Wrists "GearChangeBracelet" v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Wrists "GearChangedBracelet" v
 
     // Left Ring Item
     member this.SelectedLeftRingItem
         with get() = this.GetSlotItem(GearItemSlot.FingerL)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.FingerL "GearChangeLRing" v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.FingerL "GearChangedLRing" v
 
     // Right Ring Item
     member this.SelectedRightRingItem
         with get() = this.GetSlotItem(GearItemSlot.FingerR)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.FingerR "GearChangeRRing" v
+        and set(v: GearItem) = this.SetSlotItem GearItemSlot.FingerR "GearChangedRRing" v
 
 
     //===============================================================

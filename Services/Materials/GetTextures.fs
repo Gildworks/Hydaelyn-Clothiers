@@ -63,8 +63,7 @@ module TextureData =
     // This function makes sure that the output texture map dimensions matches the actual dimensions perfectly
     // It also adds an error to the log if a texture doesn't match for some reason, and prompts the user to report the bug in the Discord along with all relevant data
     // Hopefully this will let me know if FFXIV ever changes their texture maps or if XIV Modding Framework ever returns broken data
-    let private getRealDimensions (fWidth: int) (fHeight: int) (data: byte[]) =
-        
+    let private getRealDimensions (fWidth: int) (fHeight: int) (data: byte[]) =        
         let referenceSize = fWidth*fHeight*4
 
         if data.Length = referenceSize then
@@ -72,14 +71,21 @@ module TextureData =
         else
             let totalPixels = data.Length/4
             let side = int (sqrt (float totalPixels))
-            
-            if side*side*4 <> data.Length then
-                Log.Error("Texture does not match reported size and is not square. Please report to Discord, including all gear currently equipped as well as character details.")
-                // TODO: Create an error state and display this error in the UI as well as adding it to the log
-                // Gonna try to make debugging easier by showing the errors in the UI when they happen so I don't have to hunt through massive logs anymore.
-                fWidth, fHeight
-            else
+            if side * side = totalPixels then 
                 side, side
+            else             
+                if fWidth > 0 && totalPixels % fWidth = 0 then
+                    fWidth, totalPixels/fWidth
+                elif fHeight > 0 && totalPixels % fHeight = 0 then
+                    totalPixels/fHeight, fHeight
+                else
+                    let mutable bestW = totalPixels
+                    let mutable bestH = 1
+                    for w in 2 .. int (sqrt (float totalPixels)) do
+                        if totalPixels % w = 0 then
+                            bestW <- w
+                            bestH <- totalPixels / w
+                    bestW, bestH
 
     
     // Quick internal function to map our TextureUsage to XIV Modding Framework's ModelTextureDate Usage field and return the appropriate byte array

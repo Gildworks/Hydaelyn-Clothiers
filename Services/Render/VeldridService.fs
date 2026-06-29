@@ -6,10 +6,60 @@ open Veldrid.SPIRV
 open ResourceLoader
 open CameraService
 
+open Hydaelyn_Clothiers.Services.Materials
+open Hydaelyn_Clothiers.Services.EquipSlot
+
 open System
+open System.Collections.Generic
 open System.IO
 open System.Numerics
 open System.Runtime.InteropServices
+
+open xivModdingFramework.Materials.DataContainers
+open xivModdingFramework.Models.DataContainers
+
+
+type VeldridMaterialSet =
+    {
+        ResourceSet         : ResourceSet
+        Textures            : Texture list
+        ParamBuffer         : DeviceBuffer
+        Sampler             : Sampler
+    }
+    member this.Dispose() =
+        for tex in this.Textures do tex.Dispose()
+        this.ParamBuffer.Dispose()
+        this.Sampler.Dispose()
+        this.ResourceSet.Dispose()
+
+
+type SkeletonState = {
+    Skeleton                : SkeletonData list
+    BoneLookup              : IDictionary<string, int>
+    BoneTransforms          : Matrix4x4[]
+}
+
+
+type RenderBatch =
+    {
+        MaterialPath        : string
+        VertexBuffer        : DeviceBuffer
+        IndexBuffer         : DeviceBuffer
+        IndexCount          : int
+        Material            : VeldridMaterialSet
+    }
+    member this.Dispose() =
+        this.VertexBuffer.Dispose()
+        this.IndexBuffer.Dispose()
+        this.Material.Dispose()
+
+
+type SlotRenderState = {
+    Slot                    : GearItemSlot
+    Batches                 : RenderBatch list
+    MaterialPaths           : string list
+    BaseMaterials           : IDictionary<string, XivMtrl>
+}
 
 [<Struct; StructLayout(LayoutKind.Sequential)>]
 type HCVertex =
@@ -44,39 +94,24 @@ type HCVertex =
             BoneWeights = boneW
         }
 
-
-// If I'm thinking about this correctly, this is where I need to set up logic to take a material/material list and turn it into a buffer for Veldrid.
-// It should probably be its own thing here, with methods that the renderer can call to update the texture buffer, right?
-type VeldridTextureBuffer (inputMaterial) =
-    let test = "Hey there, I'm just writing this so the build errors go away. Thanks for chatting!"
-
 //Okay, so this is the basic render pipeline. Eventually, I'm going to break this up into even more modules, most likely, becauise this file is a bit long.
 // Still, it's a damn sight better than it was before, so cleanup can kinda take a back seat to feature reintegration.
-type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] option, indices: int16[] option, boneTransformations: Matrix4x4[] option, camera: CameraController) =
+type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matrix4x4[] option, camera: CameraController) =
     let mutable width = uint32 (max 1 initWidth)
     let mutable height = uint32 (max 1 initHeight)
 
     let device = GraphicsDevice.CreateVulkan(GraphicsDeviceOptions(PreferStandardClipSpaceYDirection = true, PreferDepthRangeZeroToOne = true, Debug = true))
     let factory = device.ResourceFactory
 
-
-    //Grab vertices, default to array of empty verts if none in input.
-    let verts =
-        vertices
-        |> Option.defaultValue [| Unchecked.defaultof<HCVertex> |]
-
-
-    //Grab indices, default to a single value of 0 if not given any.
-    let inds =
-        indices
-        |> Option.defaultValue [| int16 0 |]
-
-
-    //Grab bone transforms, default to identity matrix if none is provided.
+    let mutable slotBatches = Dictionary<GearItemSlot, SlotRenderState>()
     let boneTransforms =
         boneTransformations
         |> Option.defaultValue [| Matrix4x4.Identity |]
-    
+
+    let mutable bBuff =
+        let buf = factory.CreateBuffer(BufferDescription(uint32 (256*sizeof<Matrix4x4>), BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
+        device.UpdateBuffer(buf, 0u, boneTransforms)
+        buf
 
     let mutable colorTarget : Texture = Unchecked.defaultof<Texture>
     let mutable depthTarget : Texture = Unchecked.defaultof<Texture>
@@ -129,21 +164,6 @@ type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] opti
             SampleCount = TextureSampleCount.Count1
         ))
 
-
-    //Vertex Buffer
-    let mutable vBuff =
-        let buf = factory.CreateBuffer(BufferDescription(uint32 (verts.Length * sizeof<HCVertex>), BufferUsage.VertexBuffer))
-        device.UpdateBuffer(buf, 0u, verts)
-        buf
-
-    //Index Buffer
-    let mutable iBuff =
-        let buf = factory.CreateBuffer(BufferDescription(uint32 (inds.Length * sizeof<uint16>), BufferUsage.IndexBuffer))
-        device.UpdateBuffer(buf, 0u, inds)
-        buf
-
-    let mutable currentIndexCount = inds.Length
-
     //Uniform Buffer
     let uBuff =
         factory.CreateBuffer(BufferDescription(uint32 (sizeof<Matrix4x4> * 2), BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
@@ -173,47 +193,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] opti
             ResourceLayoutElementDescription("MaterialParams", ResourceKind.UniformBuffer, ShaderStages.Fragment)
         ))
 
-    let dummyTexture =
-        let tex = factory.CreateTexture(TextureDescription(
-            1u, 1u, 1u,
-            1u, 1u,
-            PixelFormat.R8_G8_B8_A8_UNorm,
-            TextureUsage.Sampled,
-            TextureType.Texture2D,
-            TextureSampleCount.Count1
-        ))
-        let pixel : byte[] = [| 255uy; 255uy; 255uy; 255uy |]
-        device.UpdateTexture(tex, pixel, 0u, 0u, 0u, 1u, 1u, 1u, 0u, 0u)
-        tex
-
-    let dummySampler = factory.CreateSampler(SamplerDescription.Point)
-
-    let dummyMatBuf = factory.CreateBuffer(BufferDescription(256u, BufferUsage.UniformBuffer))
-
-    let texSet =
-        factory.CreateResourceSet(ResourceSetDescription(
-            texLayout,
-            dummyTexture, //Diffuse
-            dummyTexture, //Normal
-            dummyTexture, //Spec
-            dummyTexture, //Emissive
-            dummyTexture, //Alpha
-            dummyTexture, //Roughness
-            dummyTexture, //Metalness
-            dummyTexture, //Occlusion
-            dummyTexture, //SSS
-            dummySampler, //Sampler
-            dummyMatBuf //Buffer
-        ))
-
-    //Bone Buffer, Layout, and Set
-    let mutable bBuff = 
-        let buf = factory.CreateBuffer(BufferDescription(uint32 (256 * sizeof<Matrix4x4>), BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
-        device.UpdateBuffer(buf, 0u, boneTransforms)
-        buf
-    let boneLayout = factory.CreateResourceLayout(ResourceLayoutDescription(
-        ResourceLayoutElementDescription("BoneTransforms", ResourceKind.UniformBuffer, ShaderStages.Vertex)
-    ))
+    let boneLayout = factory.CreateResourceLayout(ResourceLayoutDescription(ResourceLayoutElementDescription("BoneTransforms", ResourceKind.UniformBuffer, ShaderStages.Vertex)))
     let boneSet = factory.CreateResourceSet(ResourceSetDescription(boneLayout, bBuff))
 
        
@@ -308,6 +288,44 @@ type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] opti
 
     member _.Width = int width
     member _.Height = int height
+    member _.TextureLayout = texLayout
+    member _.Device = device
+    member _.Factory = factory
+    
+    member _.GetSlotState (slot: GearItemSlot) : SlotRenderState option =
+        match slotBatches.TryGetValue slot with
+        | true, st -> Some st
+        | _ -> None
+
+
+    member _.SetSlotBatches (slot: GearItemSlot) (batches: RenderBatch list) (baseMaterials: IDictionary<string, XivMtrl>) =
+        match slotBatches.TryGetValue slot with
+        | true, existing -> for b in existing.Batches do b.Dispose()
+        | _ -> ()
+        slotBatches.[slot] <-
+            {   Slot = slot
+                Batches = batches
+                MaterialPaths = batches |> List.map (fun b -> b.MaterialPath)
+                BaseMaterials = baseMaterials
+            }
+
+
+    member _.UpdateSlotMaterials (slot: GearItemSlot) (newMaterials: VeldridMaterialSet list) =
+        match slotBatches.TryGetValue slot with
+        | true, st when List.length newMaterials = List.length st.Batches ->
+            let updated =
+                List.zip st.Batches newMaterials
+                |> List.map (fun (b, newMat) ->
+                    b.Material.Dispose()
+                    { b with Material = newMat }
+                )
+            slotBatches.[slot] <- { st with Batches = updated }
+        | _ -> ()
+
+
+    member _.UpdateBones (bones: Matrix4x4[]) =
+        device.UpdateBuffer(bBuff, 0u, bones)
+
 
     member _.Resize(w: int, h: int) =
         let w' = uint32 (max 1 w)
@@ -345,14 +363,18 @@ type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] opti
         commandList.SetFramebuffer(framebuffer)
         commandList.ClearColorTarget(0u, RgbaFloat.Grey)
         commandList.ClearDepthStencil(1.0f)
-
+        
         commandList.SetPipeline(pipeline)
-        commandList.SetVertexBuffer(0u, vBuff)
-        commandList.SetIndexBuffer(iBuff, IndexFormat.UInt16)
+
         commandList.SetGraphicsResourceSet(0u, mvpSet)
-        commandList.SetGraphicsResourceSet(1u, texSet)
         commandList.SetGraphicsResourceSet(2u, boneSet)
-        commandList.DrawIndexed(uint32 currentIndexCount)
+
+        for kvp in slotBatches do
+            for batch in kvp.Value.Batches do
+                commandList.SetVertexBuffer(0u, batch.VertexBuffer)
+                commandList.SetIndexBuffer(batch.IndexBuffer, IndexFormat.UInt16)
+                commandList.SetGraphicsResourceSet(1u, batch.Material.ResourceSet)
+                commandList.DrawIndexed(uint32 batch.IndexCount)
 
         //Copy the color target into the staging texture
         commandList.CopyTexture(
@@ -381,42 +403,86 @@ type VeldridRenderer (initWidth: int, initHeight: int, vertices: HCVertex[] opti
         pixels
 
 
-    member _.UpdateGeometry(verts: HCVertex[], indices: int16[], bones: Matrix4x4[]) =
-        let reqVSize = uint32 (verts.Length * sizeof<HCVertex>)
-        vBuff.Dispose()
-        vBuff <- factory.CreateBuffer(BufferDescription(reqVSize, BufferUsage.VertexBuffer))
-        device.UpdateBuffer(vBuff, 0u, verts)
-
-        let reqISize = uint32 (indices.Length * sizeof<uint16>)
-        iBuff.Dispose()
-        iBuff <- factory.CreateBuffer(BufferDescription(reqISize, BufferUsage.IndexBuffer))
-        device.UpdateBuffer(iBuff, 0u, indices)
-
-        device.UpdateBuffer(bBuff, 0u, bones)
-
-        currentIndexCount <- indices.Length
-
     interface IDisposable with
         member _.Dispose() =
+            for kvp in slotBatches do
+                for batch in kvp.Value.Batches do batch.Dispose()
+            slotBatches.Clear()
             pipeline.Dispose()
             for s in shaders do s.Dispose()
             mvpSet.Dispose()
             mvpLayout.Dispose()
             texLayout.Dispose()
-            texSet.Dispose()
             boneLayout.Dispose()
             boneSet.Dispose()
             uBuff.Dispose()
-            iBuff.Dispose()
             bBuff.Dispose()
-            vBuff.Dispose()
             commandList.Dispose()
             fence.Dispose()
             staging.Dispose()
             framebuffer.Dispose()
             depthTarget.Dispose()
             colorTarget.Dispose()
-            dummyMatBuf.Dispose()
-            dummySampler.Dispose()
-            dummyTexture.Dispose()
             device.Dispose()
+
+module VeldridMaterialBuilder =
+    let private createTexture (factory: ResourceFactory) (gd: GraphicsDevice) (map: TextureMap) : Texture =
+        let format =
+            match map.ColorSpace with
+            | ColorSpace.SRgb -> PixelFormat.R8_G8_B8_A8_UNorm_SRgb
+            | ColorSpace.Linear -> PixelFormat.R8_G8_B8_A8_UNorm
+        let desc =
+            TextureDescription(
+                uint32 map.Width, uint32 map.Height,
+                1u, 1u, 1u,
+                format, TextureUsage.Sampled, TextureType.Texture2D,
+                TextureSampleCount.Count1
+            )
+        let tex = factory.CreateTexture(desc)
+        gd.UpdateTexture(tex, map.TextureBytes, 0u, 0u, 0u, uint32 map.Width, uint32 map.Height, 1u, 0u, 0u)
+        tex
+
+    let build (factory: ResourceFactory) (gd: GraphicsDevice) (layout: ResourceLayout) (mat: MaterialTextures) : VeldridMaterialSet =
+        let diffuse = createTexture factory gd mat.Diffuse
+        let normal = createTexture factory gd mat.Normal
+        let specular = createTexture factory gd mat.Specular
+        let emission = createTexture factory gd mat.Emission
+        let alpha = createTexture factory gd mat.Alpha
+        let roughness = createTexture factory gd mat.Roughness
+        let metalness = createTexture factory gd mat.Metalness
+        let occlusion = createTexture factory gd mat.AO
+        let subsurface = createTexture factory gd mat.SSS
+
+        let sampler = factory.CreateSampler(SamplerDescription.Linear)
+
+        let paramBuf = 
+            factory.CreateBuffer(
+                BufferDescription(uint32 (4*sizeof<float32>), BufferUsage.UniformBuffer)
+            )
+        let paramData = [| 0.0f; 0.0f; 0.0f; 16.0f |]
+        gd.UpdateBuffer(paramBuf, 0u, paramData)
+
+        let resourceSet = 
+            factory.CreateResourceSet(
+                ResourceSetDescription(
+                    layout,
+                    diffuse     :> BindableResource,
+                    normal      :> BindableResource,
+                    specular    :> BindableResource,
+                    emission    :> BindableResource,
+                    alpha       :> BindableResource,
+                    roughness   :> BindableResource,
+                    metalness   :> BindableResource,
+                    occlusion   :> BindableResource,
+                    subsurface  :> BindableResource,
+                    sampler     :> BindableResource,
+                    paramBuf    :> BindableResource
+                )
+            )
+
+        {
+            ResourceSet = resourceSet
+            Textures = [diffuse; normal; specular; emission; alpha; roughness; metalness; occlusion; subsurface]
+            ParamBuffer = paramBuf
+            Sampler = sampler
+        }

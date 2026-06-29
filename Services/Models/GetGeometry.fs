@@ -16,17 +16,24 @@ open xivModdingFramework.General.Enums
 
 open xivModdingFramework.Items.Interfaces
 
+open xivModdingFramework.Materials.DataContainers
+
 open xivModdingFramework.Models.DataContainers
 open xivModdingFramework.Models.Helpers
 open xivModdingFramework.Models.ModelTextures
 
 open xivModdingFramework.Mods
 
+type MeshData =
+    {
+        MaterialPath    : string
+        Vertices        : HCVertex[]
+        Indices         : int16[]
+    }
+
 
 module GetGeometry =
 
-    let vertexList = ResizeArray<HCVertex>()
-    let indexList = ResizeArray<int16>()
     let skeleton = List<SkeletonData>()
     
     // Quick internal function to adjust the model to the selected race
@@ -109,15 +116,11 @@ module GetGeometry =
     // With the new modular approach, we need to instead return the actual vertex/index data with the material data attached as well
     // Just gonna take it step by step, starting at the lowest level and making a new function for each level.
     // If any other developers are seeing this later, these notes are mostly for me, so feel free to laugh
-    let private getRawVertices (mesh: TTMeshGroup) (skeleton: IDictionary<string, int>)=
-        //let materialPath = mesh.Material
-        //if not (vArray.ContainsKey(materialPath)) then
-        //    vArray.[materialPath] <- (ResizeArray<TTVertex>(), ResizeArray<uint16>())
-
-        //let (vertList, indList) = vArray.[materialPath]
-
-        //let outVerts = ResizeArray<HCVertex>()
-        //let outInds = ResizeArray<int16>()
+    let private getRawVertices (mesh: TTMeshGroup) (skeleton: IDictionary<string, int>) =
+        
+        let materialPath = mesh.Material
+        let vertexList = ResizeArray<HCVertex>()
+        let indexList = ResizeArray<int16>()
 
         for part in mesh.Parts do
             let vOffset = vertexList.Count
@@ -154,12 +157,7 @@ module GetGeometry =
                 let res = int16 (vOffset + ind)
                 indexList.Add(res)
 
-                // You know....I'm not sure I need like 90% of this right here
-                // To walk through my thought process, I think this is mostly just logic to transform the TTVertex into my previous custom Vertex data
-                // But that vertex data was specific to Veldrid, so for this section, I'm thinking I should just...keep the vertex data as TTVertex
-                // And then convert it into any custom vertex type in the engine-specific modules.
-                // No wait, I understand it now, transform to my custom vertex, which is no longer Veldrid specific. Output the vertex and index list.
-                // Render control/pipeline grabs those lists. Done.
+        (materialPath, vertexList, indexList)
 
     // Okay, now bone transforms, maybe?
     let private calculateBoneTransforms (skel: SkeletonData list) : Matrix4x4[] =
@@ -207,37 +205,49 @@ module GetGeometry =
             finalTransforms
 
 
-    let getGeometryFromCharacter () =
-        vertexList.Clear()
-        indexList.Clear()
-
+    let buildSkeletonState () : SkeletonState =
         let characterState = CharacterState.character
-        let glamState = characterState.GetGlamourModel
         let race = characterState.GetCharacterFullRace
-
-        let slotModels =
+        let slotModels = 
             [ GearItemSlot.Head; GearItemSlot.Body; GearItemSlot.Hand; GearItemSlot.Legs; GearItemSlot.Feet]
             |> List.choose (fun slot ->
                 characterState.GetGearSlot(slot)
-                |> Option.map (fun item ->
-                    let model =
-                        ModelLoader.loadTTModel item.Item.Item race slot
-                        |> Async.AwaitTask
-                        |> Async.RunSynchronously
-                    (slot, model)
+                |> Option.map (fun gear ->
+                    ModelLoader.loadTTModel gear.Item.Item race slot
+                    |> Async.AwaitTask |> Async.RunSynchronously
+                    |> fun m -> fixModel m race
                 )
             )
+        let skel = getSkeleton slotModels race
+        {   
+            Skeleton = skel
+            BoneLookup = boneLookupByIndex skel
+            BoneTransforms = calculateBoneTransforms skel
+        }
 
-        let allModels = slotModels |> List.map snd
 
-        let masterSkeleton = getSkeleton allModels race
-        let boneLookup = boneLookupByIndex masterSkeleton
+    let buildSlotGeometry (slot: GearItemSlot) (gear: CharacterService.DyedGear) (race: XivRace) (tribe: XivSubRace) (boneLookup: IDictionary<string, int>) : (MeshData * MaterialTextures * XivMtrl) list =
+        let model =
+            ModelLoader.loadTTModel gear.Item.Item race slot
+            |> Async.AwaitTask |> Async.RunSynchronously
+            |> fun m -> fixModel m race
 
-        for (_slot, model) in slotModels do
-            fixModel model race |> ignore
-            for mesh in model.MeshGroups do
-                getRawVertices mesh boneLookup
-
-        let boneTransforms = calculateBoneTransforms masterSkeleton
-
-        vertexList, indexList, boneTransforms
+        [ for mesh in model.MeshGroups do
+            let (matPath, verts, inds) = getRawVertices mesh boneLookup
+            let mtrl = ResolveMaterial.resolveMtrl model race tribe matPath gear.Item.Item |> Async.RunSynchronously
+            let dyedMtrl =
+                DyeMaterial.addDyeToMaterial
+                    (gear.DyeSlot1 |> Option.defaultValue -1)
+                    (gear.DyeSlot2 |> Option.defaultValue -1)
+                    mtrl
+                |> Async.AwaitTask |> Async.RunSynchronously
+            let textures =
+                TextureData.getHCMaterial dyedMtrl (CustomModelColors())
+                |> Async.AwaitTask |> Async.RunSynchronously
+            let meshData = {
+                MaterialPath = matPath
+                Vertices = verts.ToArray()
+                Indices = inds.ToArray()
+            }
+            yield (meshData, textures, mtrl)
+        ]

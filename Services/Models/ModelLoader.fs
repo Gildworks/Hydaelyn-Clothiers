@@ -110,6 +110,5 @@ module ModelLoader =
                     return! loadGearItem item race slot |> Async.AwaitTask
                 with _ ->
                     Log.Debug("No model for selected race, walking race tree...")
-                    printfn "No model for selected race, walking race tree..."
                     return! walkRaceTree item raceTree race slot
         }

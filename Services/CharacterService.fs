@@ -333,5 +333,6 @@ module CharacterService =
                 DyeSlot2 = dyeSlot2
             }
 
+
 module CharacterState =
     let character = CharacterService.GlamourService()

@@ -22,6 +22,57 @@ let cEarsSuffix : string = "zer"
 let cFaceSuffix : string = "fac"
 let cTailSuffix : string = "til"
 
+
+// Property Changed Names
+[<Literal>]
+let cGearChangeHeadSlot : string = "GearChangedHead"
+
+[<Literal>]
+let cGearChangeBodySlot : string = "GearChangedBody"
+
+[<Literal>]
+let cGearChangeHandSlot : string = "GearChangedHand"
+
+[<Literal>]
+let cGearChangeLegsSlot : string = "GearChangedLegs"
+
+[<Literal>]
+let cGearChangeFeetSlot : string = "GearChangedFeet"
+
+
+[<Literal>]
+let cDyeChangeHeadSlot1 : string = "DyeChanged_HeadSlot1"
+
+[<Literal>]
+let cDyeChangeBodySlot1 : string = "DyeChanged_BodySlot1"
+
+[<Literal>]
+let cDyeChangeHandSlot1 : string = "DyeChanged_HandSlot1"
+
+[<Literal>]
+let cDyeChangeLegsSlot1 : string = "DyeChanged_LegsSlot1"
+
+[<Literal>]
+let cDyeChangeFeetSlot1 : string = "DyeChanged_FeetSlot1"
+
+
+[<Literal>]
+let cDyeChangeHeadSlot2 : string = "DyeChanged_HeadSlot2"
+
+[<Literal>]
+let cDyeChangeBodySlot2 : string = "DyeChanged_BodySlot2"
+
+[<Literal>]
+let cDyeChangeHandSlot2 : string = "DyeChanged_HandSlot2"
+
+[<Literal>]
+let cDyeChangeLegsSlot2 : string = "DyeChanged_LegsSlot2"
+
+[<Literal>]
+let cDyeChangeFeetSlot2 : string = "DyeChanged_FeetSlot2"
+
+
+
 let cDyeList    : string list =
     let dyeDict = 
         let res =

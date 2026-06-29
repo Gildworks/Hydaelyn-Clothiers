@@ -176,6 +176,7 @@
 									<ComboBox x:Name="HeadDye1"
 											  IsEnabled="{Binding EnableHeadDye1}"
 											  ItemsSource="{Binding DyeStringList}"
+											  SelectedIndex="{Binding SelectedHeadDye1, Mode=TwoWay}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="0" />
@@ -187,6 +188,7 @@
 									<ComboBox x:Name="HeadDye2"
 											  IsEnabled="{Binding EnableHeadDye2}"
 											  ItemsSource="{Binding DyeStringList}"
+											  SelectedIndex="{Binding SelectedHeadDye2, Mode=TwoWay}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="2" />
@@ -248,6 +250,7 @@
 									<ComboBox x:Name="BodyDye1"
 											  IsEnabled="{Binding EnableBodyDye1}"
 											  ItemsSource="{Binding DyeStringList}"
+											  SelectedIndex="{Binding SelectedBodyDye1, Mode=TwoWay}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="0" />
@@ -259,6 +262,7 @@
 									<ComboBox x:Name="BodyDye2"
 											  IsEnabled="{Binding EnableBodyDye2}"
 											  ItemsSource="{Binding DyeStringList}"
+											  SelectedIndex="{Binding SelectedBodyDye2, Mode=TwoWay}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="2" />
@@ -320,6 +324,7 @@
 									<ComboBox x:Name="HandDye1"
 											  IsEnabled="{Binding EnableHandDye1}"
 											  ItemsSource="{Binding DyeStringList}"
+											  SelectedIndex="{Binding SelectedHandDye1, Mode=TwoWay}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="0" />
@@ -331,6 +336,7 @@
 									<ComboBox x:Name="HandDye2"
 											  IsEnabled="{Binding EnableHandDye2}"
 											  ItemsSource="{Binding DyeStringList}"
+											  SelectedIndex="{Binding SelectedHandDye2, Mode=TwoWay}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="2" />
@@ -392,6 +398,7 @@
 									<ComboBox x:Name="LegsDye1"
 											  IsEnabled="{Binding EnableLegsDye1}"
 											  ItemsSource="{Binding DyeStringList}"
+											  SelectedIndex="{Binding SelectedLegsDye1, Mode=TwoWay}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="0" />
@@ -403,6 +410,7 @@
 									<ComboBox x:Name="LegsDye2"
 											  IsEnabled="{Binding EnableLegsDye2}"
 											  ItemsSource="{Binding DyeStringList}"
+											  SelectedIndex="{Binding SelectedLegsDye2, Mode=TwoWay}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="2" />
@@ -464,6 +472,7 @@
 									<ComboBox x:Name="FeetDye1"
 											  IsEnabled="{Binding EnableFeetDye1}"
 											  ItemsSource="{Binding DyeStringList}"
+											  SelectedIndex="{Binding SelectedFeetDye1, Mode=TwoWay}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="0" />
@@ -475,6 +484,7 @@
 									<ComboBox x:Name="FeetDye2"
 											  IsEnabled="{Binding EnableFeetDye2}"
 											  ItemsSource="{Binding DyeStringList}"
+											  SelectedIndex="{Binding SelectedFeetDye2, Mode=TwoWay}"
 											  HorizontalAlignment="Stretch"
 											  Margin="10, 10, 0, 10"
 											  Grid.Column="2" />

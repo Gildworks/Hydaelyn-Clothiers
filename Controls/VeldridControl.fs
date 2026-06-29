@@ -6,15 +6,21 @@ open Avalonia.Media
 open Avalonia.Media.Imaging
 open Avalonia.Platform
 
+open Hydaelyn_Clothiers.Services.CharacterService
+open Hydaelyn_Clothiers.Services.EquipSlot
+open Hydaelyn_Clothiers.Services.Materials
 open Hydaelyn_Clothiers.Services.Models
 open Hydaelyn_Clothiers.Services.Render
 
 open CameraService
 
 open System
+open System.Collections.Generic
 open System.Numerics
 
 open Veldrid
+
+open xivModdingFramework.Materials.DataContainers
 
 
 type VeldridControl() as this =
@@ -25,20 +31,51 @@ type VeldridControl() as this =
     let mutable backBitmap : WriteableBitmap option = None
     let mutable renderCallbackAttached = false
     let mutable isDisposed = false
-    let mutable isGeometryDirty = true
-    let mutable isGeometryReady = false
+    let mutable skeletonState : SkeletonState option = None
 
-    let mutable vertList = ResizeArray<HCVertex>()
-    let mutable indList = ResizeArray<int16>()
-    let mutable boneTransforms : Matrix4x4[] = [| |]
+    let mutable dirtyGeometrySlots  : Set<GearItemSlot> = Set.empty
+    let mutable dirtyMaterialSlots  : Set<GearItemSlot> = Set.empty
+    let mutable firstLoadPending = true
 
     let mutable camera : CameraController = CameraController()
     let mutable isDragging : bool = false
 
- 
-    /// The clear color Veldrid will use.  Cornflower blue by default — a classic.
     let mutable clearColor = RgbaFloat.Grey
- 
+
+    let renderableSlots =
+        [GearItemSlot.Head; GearItemSlot.Body; GearItemSlot.Hand; GearItemSlot.Legs; GearItemSlot.Feet ]
+
+
+    //***
+    // Get Slot From Property name
+    //
+    // Takes a property changed event arg name and returns the appropriate slot.
+    //***
+    let getSlotFromProp (propName: string) : GearItemSlot =
+        match propName with
+        | Constants.cGearChangeHeadSlot
+        | Constants.cDyeChangeHeadSlot1
+        | Constants.cDyeChangeHeadSlot2 -> GearItemSlot.Head
+        
+        | Constants.cGearChangeBodySlot
+        | Constants.cDyeChangeBodySlot1
+        | Constants.cDyeChangeBodySlot2 -> GearItemSlot.Body
+
+        | Constants.cGearChangeHandSlot
+        | Constants.cDyeChangeHandSlot1
+        | Constants.cDyeChangeHandSlot2 -> GearItemSlot.Hand
+
+        | Constants.cGearChangeLegsSlot
+        | Constants.cDyeChangeLegsSlot1
+        | Constants.cDyeChangeLegsSlot2 -> GearItemSlot.Legs
+
+        | Constants.cGearChangeFeetSlot
+        | Constants.cDyeChangeFeetSlot1
+        | Constants.cDyeChangeFeetSlot2 -> GearItemSlot.Feet
+
+        | _ -> GearItemSlot.Head
+
+
     let ensureBitmaps (w: int) (h: int) =
         let needsRecreate =
             match frontBitmap with
@@ -60,24 +97,27 @@ type VeldridControl() as this =
         let h = int bounds.Height
         if w <= 0 || h <= 0 then () else
 
-
-        if isGeometryDirty then
-            isGeometryDirty <- false
-            this.RefreshGeometry(w, h)
-            isGeometryReady <- true
-
-        if not isGeometryReady then () else
- 
-        // Lazily create the Veldrid renderer.
         let r =
             match renderer with
-            | Some r -> 
-                r
+            | Some r -> r
             | None ->
-                printfn "Render doesn't exist yet, creating it but empty."
-                let r = new VeldridRenderer(w, h, None, None, None, camera)
+                let r = new VeldridRenderer(w, h, None, camera)
                 renderer <- Some r
                 r
+
+        if firstLoadPending then
+            let equipped = renderableSlots |> List.filter (fun s -> CharacterState.character.GetGearSlot(s).IsSome)
+            if not (List.isEmpty equipped) then
+                firstLoadPending <- false
+                for s in equipped do dirtyGeometrySlots <- Set.add s dirtyGeometrySlots
+
+        let geometryToProcess = dirtyGeometrySlots
+        let materialsToProcess = dirtyMaterialSlots - dirtyGeometrySlots
+        dirtyGeometrySlots <- Set.empty
+        dirtyMaterialSlots <- Set.empty
+
+        for slot in geometryToProcess do this.RebuildSlotGeometry slot
+        for slot in materialsToProcess do this.RebuildSlotMaterials slot
  
         // Handle resize.
         r.Resize(w, h) |> ignore
@@ -109,7 +149,6 @@ type VeldridControl() as this =
     override _.OnAttachedToVisualTree(e) =
         base.OnAttachedToVisualTree(e)
         if not renderCallbackAttached then
-            printfn "RenderCallbackAttached is false"
             // Hook into the compositor's render tick.
             let topLevel = TopLevel.GetTopLevel(this)
             if topLevel <> null then
@@ -122,7 +161,6 @@ type VeldridControl() as this =
                     )
                 )
                 renderCallbackAttached <- true
-                printfn "But it should now be true"
  
     member private this.ReRegisterRenderCallback() =
         let topLevel = TopLevel.GetTopLevel(this)
@@ -142,34 +180,78 @@ type VeldridControl() as this =
             context.DrawImage(bmp, dest)
         | None -> ()
 
-    member private this.RefreshGeometry(w: int, h: int) = 
-        printfn "Refresh called."
-        let (verts, inds, bones) = 
-            System.Threading.Tasks.Task.Run(fun () ->
-                GetGeometry.getGeometryFromCharacter()
-            ).Result
-        printfn "We should have the lists now."
-        vertList <- verts
-        indList <- inds
-        boneTransforms <- bones
+    member private this.EnsureSkeleton (r: VeldridRenderer) : SkeletonState =
+        match skeletonState with
+        | Some s -> s
+        | None ->
+            let s = GetGeometry.buildSkeletonState ()
+            skeletonState <- Some s
+            r.UpdateBones(s.BoneTransforms)
+            s
+
+    member private this.RebuildSlotGeometry (slot: GearItemSlot) =
+        match renderer, CharacterState.character.GetGearSlot(slot) with
+        | Some r, Some gear ->
+            let skel = this.EnsureSkeleton r
+            let race = CharacterState.character.GetCharacterFullRace
+            let tribe = CharacterState.character.GetCharacterTribe
+            let meshes = GetGeometry.buildSlotGeometry slot gear race tribe skel.BoneLookup
+
+            let baseMats = Dictionary<string, XivMtrl>()
+            let batches =
+                meshes |> List.map (fun (meshData, textures, baseMtrl) ->
+                    let vBuf = r.Factory.CreateBuffer(BufferDescription(uint32 (meshData.Vertices.Length * sizeof<HCVertex>), BufferUsage.VertexBuffer))
+                    r.Device.UpdateBuffer(vBuf, 0u, meshData.Vertices)
+
+                    let iBuf = r.Factory.CreateBuffer(BufferDescription(uint32 (meshData.Indices.Length * sizeof<uint16>), BufferUsage.IndexBuffer))
+                    r.Device.UpdateBuffer(iBuf, 0u, meshData.Indices)
+
+                    let mat = VeldridMaterialBuilder.build r.Factory r.Device r.TextureLayout textures
+                    if not (baseMats.ContainsKey meshData.MaterialPath) then
+                        baseMats.[meshData.MaterialPath] <- baseMtrl
+                    {
+                        MaterialPath = meshData.MaterialPath
+                        VertexBuffer = vBuf
+                        IndexBuffer = iBuf
+                        IndexCount = meshData.Indices.Length
+                        Material = mat
+                    }
+                )
+            r.SetSlotBatches slot batches (baseMats :> IDictionary<_,_>)
+        | _ -> ()
+
+
+    member private this.RebuildSlotMaterials (slot: GearItemSlot) =
         match renderer with
-        | Some r -> 
-            printfn "We should be updating the geometry correctly now."
-            do r.UpdateGeometry(vertList.ToArray(), indList.ToArray(), boneTransforms)
-        | None -> 
-            printfn "Somehow it got to the Refresh method but render was none?"
-            let r = new VeldridRenderer(w, h, None, None, None, camera)
-            renderer <- Some r
-            ()
+        | None -> ()
+        | Some r ->
+            match r.GetSlotState slot, CharacterState.character.GetGearSlot(slot) with
+            | Some st, Some dg ->
+                let dye1 = dg.DyeSlot1 |> Option.defaultValue -1
+                let dye2 = dg.DyeSlot2 |> Option.defaultValue -1
+                let textures = GetMaterials.buildSlotMaterials dye1 dye2 st.BaseMaterials st.MaterialPaths
+                let newSets = textures |> List.map (VeldridMaterialBuilder.build r.Factory r.Device r.TextureLayout)
+                r.UpdateSlotMaterials slot newSets
+            | _ -> ()
+
 
     override this.OnDataContextChanged (e: EventArgs): unit = 
         base.OnDataContextChanged(e: EventArgs)
         match this.DataContext with
         | :? System.ComponentModel.INotifyPropertyChanged as vm ->
             vm.PropertyChanged.Add(fun args ->
-                if args.PropertyName.StartsWith("GearChange") then
-                    isGeometryDirty <- true
-                    isGeometryReady <- false
+                match args.PropertyName with
+                | name when name.StartsWith("GearChange") ->
+                    match getSlotFromProp name with
+                    | slot when List.contains slot renderableSlots ->
+                        dirtyGeometrySlots <- Set.add slot dirtyGeometrySlots
+                    | _ -> ()
+                | name when name.StartsWith("DyeChanged_") ->
+                    match getSlotFromProp name with
+                    | slot when List.contains slot renderableSlots ->
+                        dirtyMaterialSlots <- Set.add slot dirtyMaterialSlots
+                    | _ -> ()
+                | _ -> ()
             )
         | _ -> ()
  
