@@ -43,6 +43,7 @@
     <Compile Include="ViewModels\CharacterViewModel.fs" />
     <Compile Include="ViewModels\HomeViewModel.fs" />
     <Compile Include="ViewModels\MainViewModel.fs" />
+    <Compile Include="views\CharacterView.axaml.fs" />
     <Compile Include="Views\GlamourView.axaml.fs" />
     <Compile Include="Views\HomeView.axaml.fs" />
     <Compile Include="Views\MainWindow.axaml.fs" />

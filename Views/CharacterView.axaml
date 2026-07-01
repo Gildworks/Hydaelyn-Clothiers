@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+			 xmlns:i="using:Avalonia.Xaml.Interactivity"
+			 xmlns:ia="using:Avalonia.Xaml.Interactions.Core"
+			 xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+			 xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+			 xmlns:slot="clr-namespace:Hydaelyn_Clothiers.Services.EquipSlot;assembly=Hydaelyn Clothiers"
+			 xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers"
+             mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
+             x:Class="Hydaelyn_Clothiers.Views.CharacterView"
+			 x:DataType="vm:CharacterViewModel">
+	<UserControl.Styles>
+		<mi:MaterialIconStyles />
+	</UserControl.Styles>
+	
+</UserControl>

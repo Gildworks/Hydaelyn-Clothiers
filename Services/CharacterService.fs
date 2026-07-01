@@ -123,8 +123,8 @@ module CharacterService =
 
     let _defaultCharacter : CharacterModel =
         {
-            Race = XivBaseRace.Hyur
-            Tribe = XivSubRace.Hyur_Midlander
+            Race = XivBaseRace.AuRa
+            Tribe = XivSubRace.AuRa_Xaela
             Gender = XivGender.Female
             Hair = None
             Ears = None

@@ -184,7 +184,10 @@ type VeldridControl() as this =
         match skeletonState with
         | Some s -> s
         | None ->
-            let s = GetGeometry.buildSkeletonState ()
+            let s = 
+                System.Threading.Tasks.Task.Run(fun () ->
+                    GetGeometry.buildSkeletonState ()
+                ).Result
             skeletonState <- Some s
             r.UpdateBones(s.BoneTransforms)
             s
@@ -195,7 +198,10 @@ type VeldridControl() as this =
             let skel = this.EnsureSkeleton r
             let race = CharacterState.character.GetCharacterFullRace
             let tribe = CharacterState.character.GetCharacterTribe
-            let meshes = GetGeometry.buildSlotGeometry slot gear race tribe skel.BoneLookup
+            let meshes = 
+                System.Threading.Tasks.Task.Run(fun () ->
+                    GetGeometry.buildSlotGeometry slot gear race tribe skel.BoneLookup
+                ).Result
 
             let baseMats = Dictionary<string, XivMtrl>()
             let batches =
@@ -229,7 +235,10 @@ type VeldridControl() as this =
             | Some st, Some dg ->
                 let dye1 = dg.DyeSlot1 |> Option.defaultValue -1
                 let dye2 = dg.DyeSlot2 |> Option.defaultValue -1
-                let textures = GetMaterials.buildSlotMaterials dye1 dye2 st.BaseMaterials st.MaterialPaths
+                let textures = 
+                    System.Threading.Tasks.Task.Run(fun () -> 
+                        GetMaterials.buildSlotMaterials dye1 dye2 st.BaseMaterials st.MaterialPaths
+                    ).Result
                 let newSets = textures |> List.map (VeldridMaterialBuilder.build r.Factory r.Device r.TextureLayout)
                 r.UpdateSlotMaterials slot newSets
             | _ -> ()
