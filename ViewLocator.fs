@@ -13,7 +13,7 @@ type ViewLocator() =
         member _.Build(data) : Control =
             match data with
             | :? HomeViewModel -> HomeView()
-            //| :? CharacterViewModel -> CharacterView()
+            | :? CharacterViewModel -> CharacterView()
             | :? GlamourViewModel -> GlamourView()
             | _ ->
                 TextBlock(Text = $"No view for {data.GetType().FullName}")

@@ -10,27 +10,54 @@ open Hydaelyn_Clothiers.Services.Materials
 open Hydaelyn_Clothiers.Services.EquipSlot
 
 open System
+open System.Collections.Concurrent
 open System.Collections.Generic
 open System.IO
 open System.Numerics
 open System.Runtime.InteropServices
+open System.Text
 
 open xivModdingFramework.Materials.DataContainers
 open xivModdingFramework.Models.DataContainers
 
 
-type VeldridMaterialSet =
+type LiveMaterialSet =
+    {
+        ResourceSet         : ResourceSet
+        Textures            : Texture list
+        ColorSetBuffer      : DeviceBuffer
+        ParamBuffer         : DeviceBuffer
+    }
+    member this.Dispose() =
+        for tex in this.Textures do tex.Dispose()
+        this.ColorSetBuffer.Dispose()
+        this.ParamBuffer.Dispose()
+        this.ResourceSet.Dispose()
+
+
+type LiveCharacterSet =
     {
         ResourceSet         : ResourceSet
         Textures            : Texture list
         ParamBuffer         : DeviceBuffer
-        Sampler             : Sampler
     }
     member this.Dispose() =
         for tex in this.Textures do tex.Dispose()
         this.ParamBuffer.Dispose()
-        this.Sampler.Dispose()
         this.ResourceSet.Dispose()
+
+
+type BatchMaterial =
+    | Live of LiveMaterialSet
+    | Colored of LiveCharacterSet
+    member this.ResourceSet =
+        match this with
+        | Live set -> set.ResourceSet
+        | Colored set -> set.ResourceSet
+    member this.Dispose() =
+        match this with
+        | Live set -> set.Dispose()
+        | Colored set -> set.Dispose()
 
 
 type SkeletonState = {
@@ -43,10 +70,11 @@ type SkeletonState = {
 type RenderBatch =
     {
         MaterialPath        : string
+        ShaderPack          : ShaderHelpers.EShaderPack
         VertexBuffer        : DeviceBuffer
         IndexBuffer         : DeviceBuffer
         IndexCount          : int
-        Material            : VeldridMaterialSet
+        Material            : BatchMaterial
     }
     member this.Dispose() =
         this.VertexBuffer.Dispose()
@@ -54,12 +82,13 @@ type RenderBatch =
         this.Material.Dispose()
 
 
-type SlotRenderState = {
-    Slot                    : GearItemSlot
-    Batches                 : RenderBatch list
-    MaterialPaths           : string list
-    BaseMaterials           : IDictionary<string, XivMtrl>
-}
+type SlotRenderState =
+    {
+        Slot            : GearItemSlot
+        Batches         : RenderBatch list
+        MaterialPaths   : string list
+        BaseMaterials   : IDictionary<string, XivMtrl>
+    }
 
 [<Struct; StructLayout(LayoutKind.Sequential)>]
 type HCVertex =
@@ -100,7 +129,21 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
     let mutable width = uint32 (max 1 initWidth)
     let mutable height = uint32 (max 1 initHeight)
 
-    let device = GraphicsDevice.CreateVulkan(GraphicsDeviceOptions(PreferStandardClipSpaceYDirection = true, PreferDepthRangeZeroToOne = true, Debug = true))
+    let ssaaFactor = 2u
+
+    let enableValidation =
+#if DEBUG
+        true
+#else
+        false
+#endif
+
+    let device = 
+        GraphicsDevice.CreateVulkan(
+            GraphicsDeviceOptions(
+                PreferStandardClipSpaceYDirection = true, 
+                PreferDepthRangeZeroToOne = true, 
+                Debug = enableValidation))
     let factory = device.ResourceFactory
 
     let mutable slotBatches = Dictionary<GearItemSlot, SlotRenderState>()
@@ -117,31 +160,104 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
     let mutable depthTarget : Texture = Unchecked.defaultof<Texture>
     let mutable framebuffer : Framebuffer = Unchecked.defaultof<Framebuffer>
     let mutable staging : Texture = Unchecked.defaultof<Texture>
+
+    //Weighted Blended OIT for nicer hair
+    let mutable accumTarget : Texture = Unchecked.defaultof<Texture>
+    let mutable revealTarget : Texture = Unchecked.defaultof<Texture>
+    let mutable oitFramebuffer : Framebuffer = Unchecked.defaultof<Framebuffer>
+    let mutable compositeSet : ResourceSet = Unchecked.defaultof<ResourceSet>
+
+    let mutable presentTarget : Texture = Unchecked.defaultof<Texture>
+    let mutable presentFramebuffer : Framebuffer = Unchecked.defaultof<Framebuffer>
+    let mutable downsampleSet : ResourceSet = Unchecked.defaultof<ResourceSet>
+
+    let mutable tileNormArray : Texture option = None
+    let mutable tileOrbArray : Texture option = None
+
     let fence : Fence = factory.CreateFence(true)
     let commandList : CommandList = factory.CreateCommandList()
+    
+    let compositeLayout =
+        factory.CreateResourceLayout(ResourceLayoutDescription(
+            ResourceLayoutElementDescription("tex_Accum", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("tex_Revealage", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("PointSampler", ResourceKind.Sampler, ShaderStages.Fragment)
+        ))
 
+    let downsampleLayout =
+        factory.CreateResourceLayout(ResourceLayoutDescription(
+            ResourceLayoutElementDescription("tex_Scene", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("PointSampler", ResourceKind.Sampler, ShaderStages.Fragment)
+        ))
+
+    let liveGearTexLayout =
+        factory.CreateResourceLayout(ResourceLayoutDescription(
+            ResourceLayoutElementDescription("tex_Diffuse", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("tex_Normal", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("tex_Mask", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("tex_Index", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("tex_TileNorm", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("tex_TileOrb", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("SharedSampler", ResourceKind.Sampler, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("IndexSampler", ResourceKind.Sampler, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("LiveParams", ResourceKind.UniformBuffer, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("ColorSetRows", ResourceKind.UniformBuffer, ShaderStages.Fragment)
+        ))
+
+    let liveCharTexLayout =
+        factory.CreateResourceLayout(ResourceLayoutDescription(
+            ResourceLayoutElementDescription("tex_Diffuse", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("tex_Normal", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("tex_Mask", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("SharedSampler", ResourceKind.Sampler, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("CharParams", ResourceKind.UniformBuffer, ShaderStages.Fragment)
+        ))
+
+    let paletteLayout =
+        factory.CreateResourceLayout(ResourceLayoutDescription(
+            ResourceLayoutElementDescription("CharacterPalette", ResourceKind.UniformBuffer, ShaderStages.Fragment)
+        ))
+
+    let paletteBuffer =
+        factory.CreateBuffer(BufferDescription(96u, BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
+
+    let paletteSet = factory.CreateResourceSet(ResourceSetDescription(paletteLayout, paletteBuffer))
+
+    let compositeSampler = factory.CreateSampler(SamplerDescription.Point)
+
+    let anisoSampler = factory.CreateSampler(SamplerDescription.Aniso4x)
 
     let createSizeDependantResources () =
         //Dispose previous resources if they exist
+        if framebuffer <> Unchecked.defaultof<Framebuffer> then framebuffer.Dispose()
+        if oitFramebuffer <> Unchecked.defaultof<Framebuffer> then oitFramebuffer.Dispose()
+        if presentFramebuffer <> Unchecked.defaultof<Framebuffer> then presentFramebuffer.Dispose()
+        if compositeSet <> Unchecked.defaultof<ResourceSet> then compositeSet.Dispose()
+        if downsampleSet <> Unchecked.defaultof<ResourceSet> then downsampleSet.Dispose()
         if colorTarget <> Unchecked.defaultof<Texture> then colorTarget.Dispose()
         if depthTarget <> Unchecked.defaultof<Texture> then depthTarget.Dispose()
-        if framebuffer <> Unchecked.defaultof<Framebuffer> then framebuffer.Dispose()
         if staging <> Unchecked.defaultof<Texture> then staging.Dispose()
+        if accumTarget <> Unchecked.defaultof<Texture> then accumTarget.Dispose()
+        if revealTarget <> Unchecked.defaultof<Texture> then revealTarget.Dispose()
+        if presentTarget <> Unchecked.defaultof<Texture> then presentTarget.Dispose()
+
+        let renderWidth = width * ssaaFactor
+        let renderHeight = height * ssaaFactor
             
         colorTarget <- factory.CreateTexture(TextureDescription(
-            Width = width,
-            Height = height,
+            Width = renderWidth,
+            Height = renderHeight,
             Depth = 1u,
             MipLevels = 1u,
             ArrayLayers = 1u,
             Format = PixelFormat.R8_G8_B8_A8_UNorm,
-            Usage = TextureUsage.RenderTarget,
+            Usage = (TextureUsage.RenderTarget ||| TextureUsage.Sampled),
             Type = TextureType.Texture2D,
             SampleCount = TextureSampleCount.Count1
         ))
 
         depthTarget <- factory.CreateTexture(TextureDescription(
-            Width = width, Height = height, Depth = 1u,
+            Width = renderWidth, Height = renderHeight, Depth = 1u,
             MipLevels = 1u, ArrayLayers = 1u,
             Format = PixelFormat.D32_Float_S8_UInt,
             Usage = TextureUsage.DepthStencil,
@@ -164,6 +280,59 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             SampleCount = TextureSampleCount.Count1
         ))
 
+        //OIT Stuff
+        accumTarget <- factory.CreateTexture(TextureDescription(
+            Width = renderWidth, Height = renderHeight, Depth = 1u,
+            MipLevels = 1u, ArrayLayers = 1u,
+            Format = PixelFormat.R16_G16_B16_A16_Float,
+            Usage = (TextureUsage.RenderTarget ||| TextureUsage.Sampled),
+            Type = TextureType.Texture2D,
+            SampleCount = TextureSampleCount.Count1
+        ))
+
+        revealTarget <- factory.CreateTexture(TextureDescription(
+            Width = renderWidth, Height = renderHeight, Depth = 1u,
+            MipLevels = 1u, ArrayLayers = 1u,
+            Format = PixelFormat.R16_Float,
+            Usage = (TextureUsage.RenderTarget ||| TextureUsage.Sampled),
+            Type = TextureType.Texture2D,
+            SampleCount = TextureSampleCount.Count1
+        ))
+        
+        oitFramebuffer <- factory.CreateFramebuffer(
+            FramebufferDescription(
+                FramebufferAttachmentDescription(depthTarget, 0u),
+                [| FramebufferAttachmentDescription(accumTarget, 0u); FramebufferAttachmentDescription(revealTarget, 0u) |]
+            ))
+
+        compositeSet <- factory.CreateResourceSet(
+            ResourceSetDescription(
+                compositeLayout,
+                accumTarget :> BindableResource,
+                revealTarget :> BindableResource,
+                compositeSampler :> BindableResource
+            ))
+
+        presentTarget <- factory.CreateTexture(TextureDescription(
+            Width = width, Height = height, Depth = 1u,
+            MipLevels = 1u, ArrayLayers = 1u,
+            Format = PixelFormat.R8_G8_B8_A8_UNorm,
+            Usage = TextureUsage.RenderTarget,
+            Type = TextureType.Texture2D,
+            SampleCount = TextureSampleCount.Count1
+        ))
+
+        presentFramebuffer <- factory.CreateFramebuffer(
+            FramebufferDescription((null: Texture), [| presentTarget |])
+        )
+
+        downsampleSet <- factory.CreateResourceSet(
+            ResourceSetDescription(
+                downsampleLayout,
+                colorTarget :> BindableResource,
+                compositeSampler :> BindableResource
+            ))
+
     //Uniform Buffer
     let uBuff =
         factory.CreateBuffer(BufferDescription(uint32 (sizeof<Matrix4x4> * 2), BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
@@ -177,47 +346,53 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
     let mvpSet =
         factory.CreateResourceSet(ResourceSetDescription(mvpLayout, uBuff))
 
-    //Texture layout and set (dummy)
-    let texLayout =
-        factory.CreateResourceLayout(ResourceLayoutDescription(
-            ResourceLayoutElementDescription("tex_Diffuse", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
-            ResourceLayoutElementDescription("tex_Normal", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
-            ResourceLayoutElementDescription("tex_Specular", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
-            ResourceLayoutElementDescription("tex_Emissive", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
-            ResourceLayoutElementDescription("tex_Alpha", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
-            ResourceLayoutElementDescription("tex_Roughness", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
-            ResourceLayoutElementDescription("tex_Metalness", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
-            ResourceLayoutElementDescription("tex_Occlusion", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
-            ResourceLayoutElementDescription("tex_Subsurface", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
-            ResourceLayoutElementDescription("SharedSampler", ResourceKind.Sampler, ShaderStages.Fragment),
-            ResourceLayoutElementDescription("MaterialParams", ResourceKind.UniformBuffer, ShaderStages.Fragment)
-        ))
-
     let boneLayout = factory.CreateResourceLayout(ResourceLayoutDescription(ResourceLayoutElementDescription("BoneTransforms", ResourceKind.UniformBuffer, ShaderStages.Vertex)))
     let boneSet = factory.CreateResourceSet(ResourceSetDescription(boneLayout, bBuff))
 
        
-    //Shader file loader (Technically backend agnostic, in case I want to support others later)
-    let shaders : Shader[] =
-        let vertSpv = LoadResourceBytes "Shaders/vertex.spv"
-        let fragSpv = LoadResourceBytes "Shaders/fragment.spv"
-        let xOutput = CrossCompileOptions(false, true)
+    let characterShaders (fragPath: string) (defines: (string * string) list) : Shader[] =
+        let vertSpv = ShaderCompiler.compileGLSL "Shaders/character.vert" ShaderStages.Vertex []
+        let fragSpv = ShaderCompiler.compileGLSL fragPath ShaderStages.Fragment defines
         factory.CreateFromSpirv(
             ShaderDescription(ShaderStages.Vertex, vertSpv, "main"),
             ShaderDescription(ShaderStages.Fragment, fragSpv, "main"),
-            xOutput
+            CrossCompileOptions(false, true)
         )
-    
-    //Pipeline generation. Frambuffer *must* exist first.
-    let mutable pipeline : Pipeline = Unchecked.defaultof<Pipeline>
-    
-    let createPipeline () =
-        if pipeline <> Unchecked.defaultof<Pipeline> then pipeline.Dispose()
 
-        //First, let's set up all the descriptions we'll need. Eventually, it might be worth it to break these out into their own modules.
-        //Especially if I'm going to reuse the multiple pipelines (Opaque, Cutout, and Transparent) from the original code.
-        //But for now, it's fine to just do it all in one here.
-        //Anyway, first the vertex layout
+    let fullscreenShaders (fragPath: string) : Shader[] =
+        let vertSpv = ShaderCompiler.compileGLSL "Shaders/composite.vert" ShaderStages.Vertex []
+        let fragSpv = ShaderCompiler.compileGLSL fragPath ShaderStages.Fragment []
+        factory.CreateFromSpirv(
+            ShaderDescription(ShaderStages.Vertex, vertSpv, "main"),
+            ShaderDescription(ShaderStages.Fragment, fragSpv, "main"),
+            CrossCompileOptions(false, true)
+        )
+
+    let hairCoreShaders : Shader[] = characterShaders "Shaders/hair.frag" [ "HAIR_CORE", "1" ]
+    let hairOitShaders : Shader[] = characterShaders "Shaders/hair.frag" [ "OIT_PASS", "1" ]
+    let liveShaders : Shader[] = characterShaders "Shaders/character_live.frag" []
+    let coloredShaders : Shader[] = characterShaders "Shaders/character_colored.frag" []
+    let compositeShaders : Shader[] = fullscreenShaders "Shaders/composite.frag"
+    let downsampleShaders : Shader[] = fullscreenShaders "Shaders/downsample.frag"
+
+
+    let livePipelines = Dictionary<int, Pipeline>()
+    let coloredPipelines = Dictionary<int, Pipeline>()
+    let mutable hairCorePipeline    : Pipeline = Unchecked.defaultof<Pipeline>
+    let mutable hairOitPipeline     : Pipeline = Unchecked.defaultof<Pipeline>
+    let mutable compositePipeline   : Pipeline = Unchecked.defaultof<Pipeline>
+    let mutable downsamplePipeline  : Pipeline = Unchecked.defaultof<Pipeline>
+    
+    let createPipelines () =
+        for kvp in livePipelines do kvp.Value.Dispose()
+        livePipelines.Clear()
+        for kvp in coloredPipelines do kvp.Value.Dispose()
+        coloredPipelines.Clear()
+        if hairCorePipeline <> Unchecked.defaultof<Pipeline> then hairCorePipeline.Dispose()
+        if hairOitPipeline <> Unchecked.defaultof<Pipeline> then hairOitPipeline.Dispose()
+        if compositePipeline <> Unchecked.defaultof<Pipeline> then compositePipeline.Dispose()
+        if downsamplePipeline <> Unchecked.defaultof<Pipeline> then downsamplePipeline.Dispose()
+
         let vertexLayout =
             VertexLayoutDescription(
                 [|
@@ -236,14 +411,45 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
                     VertexElementDescription("BoneWeights", VertexElementSemantic.TextureCoordinate, VertexElementFormat.Float4)
                 |]
             )
-        
-        //Now all the various pipeline descriptors, starting with blend state
-        let blendStateDesc = BlendStateDescription(
+
+        let standardRasterizer =
+            RasterizerStateDescription(
+                cullMode = FaceCullMode.Back,
+                fillMode = PolygonFillMode.Solid,
+                frontFace = FrontFace.CounterClockwise,
+                depthClipEnabled = false,
+                scissorTestEnabled = false
+            )
+
+        let hairRasterizer =
+            RasterizerStateDescription(
+                cullMode = FaceCullMode.None,
+                fillMode = PolygonFillMode.Solid,
+                frontFace = FrontFace.CounterClockwise,
+                depthClipEnabled = false,
+                scissorTestEnabled = false
+            )
+
+        let depthReadWrite =
+            DepthStencilStateDescription(
+                depthTestEnabled = true,
+                depthWriteEnabled = true,
+                comparisonKind = ComparisonKind.LessEqual
+            )
+
+        let depthReadOnly =
+            DepthStencilStateDescription(
+                depthTestEnabled = true,
+                depthWriteEnabled = false,
+                comparisonKind = ComparisonKind.LessEqual
+            )
+
+        let opaqueBlend = BlendStateDescription(
             RgbaFloat(0.0f, 0.0f, 0.0f, 0.0f),
             true,
             BlendAttachmentDescription(
                 true,
-                BlendFactor.SourceAlpha,
+                BlendFactor.One,
                 BlendFactor.InverseSourceAlpha,
                 BlendFunction.Add,
                 BlendFactor.One,
@@ -252,43 +458,173 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             )
         )
 
-        //Now the shader set
-        let shaderSetDesc = ShaderSetDescription([| vertexLayout|], shaders)
+        let oitBlend = BlendStateDescription(
+            RgbaFloat(0.0f, 0.0f, 0.0f, 0.0f),
+            false,
+            BlendAttachmentDescription(
+                true,
+                BlendFactor.One,
+                BlendFactor.One,
+                BlendFunction.Add,
+                BlendFactor.One,
+                BlendFactor.One,
+                BlendFunction.Add
+            ),
+            BlendAttachmentDescription(
+                true,
+                BlendFactor.Zero,
+                BlendFactor.InverseSourceColor,
+                BlendFunction.Add,
+                BlendFactor.Zero,
+                BlendFactor.InverseSourceColor,
+                BlendFunction.Add
+            )
+        )
 
-        //And finally the actual pipeline
-        let pipelineDesc =
-            GraphicsPipelineDescription(
-                blendStateDesc,
-                DepthStencilStateDescription(
-                    depthTestEnabled = true,
-                    depthWriteEnabled = true,
-                    comparisonKind = ComparisonKind.LessEqual
-                ),
-                RasterizerStateDescription(
-                    cullMode = FaceCullMode.None,
-                    fillMode = PolygonFillMode.Solid,
-                    frontFace = FrontFace.CounterClockwise,
-                    depthClipEnabled = false,
-                    scissorTestEnabled = false
-                ),
-                PrimitiveTopology.TriangleList,
-                shaderSetDesc,
-                [| mvpLayout; texLayout; boneLayout |],
-                framebuffer.OutputDescription
+        let compositeBlend = BlendStateDescription(
+            RgbaFloat(0.0f, 0.0f, 0.0f, 0.0f),
+            false,
+            BlendAttachmentDescription(
+                true,
+                BlendFactor.SourceAlpha,
+                BlendFactor.InverseSourceAlpha,
+                BlendFunction.Add,
+                BlendFactor.SourceAlpha,
+                BlendFactor.InverseSourceAlpha,
+                BlendFunction.Add
+            )
+        )
+
+        for variant in MaterialParams.colorsetVariants do
+            livePipelines.[variant] <-
+                factory.CreateGraphicsPipeline(
+                    GraphicsPipelineDescription(
+                        opaqueBlend,
+                        depthReadWrite,
+                        standardRasterizer,
+                        PrimitiveTopology.TriangleList,
+                        ShaderSetDescription(
+                            [| vertexLayout |],
+                            liveShaders,
+                            [| SpecializationConstant(0u, variant) |]),
+                        [| mvpLayout; liveGearTexLayout; boneLayout |],
+                        framebuffer.OutputDescription
+                    ))
+
+        for packId in MaterialParams.coloredPackIds do
+            coloredPipelines.[packId] <-
+                factory.CreateGraphicsPipeline(
+                    GraphicsPipelineDescription(
+                        opaqueBlend,
+                        depthReadWrite,
+                        standardRasterizer,
+                        PrimitiveTopology.TriangleList,
+                        ShaderSetDescription(
+                            [| vertexLayout |],
+                            coloredShaders,
+                            [| SpecializationConstant(0u, packId) |]),
+                        [| mvpLayout; liveCharTexLayout; boneLayout; paletteLayout |],
+                        framebuffer.OutputDescription
+                    ))
+
+        hairCorePipeline <-
+            factory.CreateGraphicsPipeline(
+                GraphicsPipelineDescription(
+                    BlendStateDescription.SingleDisabled,
+                    depthReadWrite,
+                    hairRasterizer,
+                    PrimitiveTopology.TriangleList,
+                    ShaderSetDescription([| vertexLayout |], hairCoreShaders),
+                    [| mvpLayout; liveCharTexLayout; boneLayout; paletteLayout |],
+                    framebuffer.OutputDescription
+                ))
+
+        hairOitPipeline <-
+            factory.CreateGraphicsPipeline(
+                GraphicsPipelineDescription(
+                    oitBlend,
+                    depthReadOnly,
+                    hairRasterizer,
+                    PrimitiveTopology.TriangleList,
+                    ShaderSetDescription([| vertexLayout |], hairOitShaders),
+                    [| mvpLayout; liveCharTexLayout; boneLayout; paletteLayout |],
+                    oitFramebuffer.OutputDescription
+                ))
+
+        let fullscreenRasterizer =
+            RasterizerStateDescription(
+                cullMode = FaceCullMode.None,
+                fillMode = PolygonFillMode.Solid,
+                frontFace = FrontFace.CounterClockwise,
+                depthClipEnabled = false,
+                scissorTestEnabled = false
             )
 
-        //Now to set the actual pipeline itself
-        pipeline <- factory.CreateGraphicsPipeline(pipelineDesc)
+        compositePipeline <-
+            factory.CreateGraphicsPipeline(
+                GraphicsPipelineDescription(
+                    compositeBlend,
+                    DepthStencilStateDescription.Disabled,
+                    fullscreenRasterizer,
+                    PrimitiveTopology.TriangleList,
+                    ShaderSetDescription(Array.empty<VertexLayoutDescription>, compositeShaders),
+                    [| compositeLayout |],
+                    framebuffer.OutputDescription
+                ))
 
+        downsamplePipeline <-
+            factory.CreateGraphicsPipeline(
+                GraphicsPipelineDescription(
+                    BlendStateDescription.SingleOverrideBlend,
+                    DepthStencilStateDescription.Disabled,
+                    fullscreenRasterizer,
+                    PrimitiveTopology.TriangleList,
+                    ShaderSetDescription(Array.empty<VertexLayoutDescription>, downsampleShaders),
+                    [| downsampleLayout |],
+                    presentFramebuffer.OutputDescription
+                ))
+
+    let uploadPreparedTexture (prepared: PreparedTexture) : Texture =
+        let format = if prepared.SRgb then PixelFormat.R8_G8_B8_A8_UNorm_SRgb else PixelFormat.R8_G8_B8_A8_UNorm
+        let (w0, h0, _) = List.head prepared.Levels
+        let tex = factory.CreateTexture(TextureDescription(
+                    Width = uint32 w0, Height = uint32 h0, Depth = 1u,
+                    MipLevels = uint32 (List.length prepared.Levels), ArrayLayers = 1u,
+                    Format = format, Usage = TextureUsage.Sampled,
+                    Type = TextureType.Texture2D,
+                    SampleCount = TextureSampleCount.Count1))
+        prepared.Levels
+        |> List.iteri (fun level (w, h, pixels) ->
+            device.UpdateTexture(tex, pixels, 0u, 0u, 0u, uint32 w, uint32 h, 1u, uint32 level, 0u))
+        tex
+
+    let createSolidTexture (rgba: byte[]) (srgb: bool) : Texture =
+        uploadPreparedTexture { Levels = [ (1, 1, rgba) ]; SRgb = srgb }
+
+    let createTileArray (layers: RawTexture[]) : Texture =
+        let w = layers.[0].Width
+        let h = layers.[0].Height
+        let tex = factory.CreateTexture(TextureDescription(
+                    Width = uint32 w, Height = uint32 h, Depth = 1u,
+                    MipLevels = uint32 (MipMapBuilder.mipLevelCount w h),
+                    ArrayLayers = uint32 layers.Length,
+                    Format = PixelFormat.R8_G8_B8_A8_UNorm,
+                    Usage = TextureUsage.Sampled,
+                    Type = TextureType.Texture2D,
+                    SampleCount = TextureSampleCount.Count1))
+        layers |> Array.iteri (fun layer raw ->
+            MipMapBuilder.buildChain raw.Width raw.Height raw.Pixels
+            |> List.iteri (fun level (lw, lh, pixels) ->
+                device.UpdateTexture(tex, pixels, 0u, 0u, 0u, uint32 lw, uint32 lh, 1u, uint32 level, uint32 layer)))
+        tex
 
     // Initialize the render
     do
         createSizeDependantResources ()
-        createPipeline ()
+        createPipelines ()
 
     member _.Width = int width
     member _.Height = int height
-    member _.TextureLayout = texLayout
     member _.Device = device
     member _.Factory = factory
     
@@ -309,19 +645,143 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
                 BaseMaterials = baseMaterials
             }
 
-
-    member _.UpdateSlotMaterials (slot: GearItemSlot) (newMaterials: VeldridMaterialSet list) =
+    member _.ClearSlot (slot: GearItemSlot) =
         match slotBatches.TryGetValue slot with
-        | true, st when List.length newMaterials = List.length st.Batches ->
-            let updated =
-                List.zip st.Batches newMaterials
-                |> List.map (fun (b, newMat) ->
-                    b.Material.Dispose()
-                    { b with Material = newMat }
-                )
-            slotBatches.[slot] <- { st with Batches = updated }
+        | true, existing ->
+            for b in existing.Batches do b.Dispose()
+            slotBatches.Remove(slot) |> ignore
         | _ -> ()
 
+    // Live material construction section
+    member _.EnsureTileArrays (tiles: TileSet) =
+        if tileNormArray.IsNone then
+            tileNormArray <- Some (createTileArray tiles.NormalLayers)
+            tileOrbArray <- Some (createTileArray tiles.OrbLayers)
+
+    member _.HasTileArrays = tileNormArray.IsSome
+
+    member _.BuildLiveMaterial (data: PreparedLiveGearMaterial) : LiveMaterialSet =
+        match tileNormArray, tileOrbArray with
+        | Some tileNorm, Some tileOrb ->
+            let diffuse =
+                match data.Diffuse with
+                | Some prepared -> uploadPreparedTexture prepared
+                | None -> createSolidTexture [| 255uy; 255uy; 255uy; 255uy |] true
+            let normal = uploadPreparedTexture data.Normal
+            let mask =
+                match data.Mask with
+                | Some prepared -> uploadPreparedTexture prepared
+                | None -> createSolidTexture [| 255uy; 255uy; 255uy; 255uy |] true
+            let index =
+                match data.Index with
+                | Some prepared -> uploadPreparedTexture prepared
+                | None -> createSolidTexture [| 255uy; 255uy; 0uy; 255uy |] false
+
+            let paramData = [|
+                data.EmissiveMultiplier.[0]; data.EmissiveMultiplier.[1]; data.EmissiveMultiplier.[2]; 0.0f
+                data.AlphaMultiplier
+                (if data.AllowTranslucency then 1.0f else 0.0f)
+                (if data.Diffuse.IsSome then 1.0f else 0.0f)
+                16.0f
+            |]
+            let paramBuf = factory.CreateBuffer(BufferDescription(uint32 (paramData.Length * sizeof<float32>), BufferUsage.UniformBuffer))
+            device.UpdateBuffer(paramBuf, 0u, paramData)
+
+            let colorSetBuf = factory.CreateBuffer(BufferDescription(uint32 (data.ColorSet.Length * sizeof<float32>), BufferUsage.UniformBuffer))
+            device.UpdateBuffer(colorSetBuf, 0u, data.ColorSet)
+
+            let resourceSet =
+                factory.CreateResourceSet(
+                    ResourceSetDescription(
+                        liveGearTexLayout,
+                        diffuse     :> BindableResource,
+                        normal      :> BindableResource,
+                        mask        :> BindableResource,
+                        index       :> BindableResource,
+                        tileNorm    :> BindableResource,
+                        tileOrb     :> BindableResource,
+                        anisoSampler :> BindableResource,
+                        compositeSampler :> BindableResource,
+                        paramBuf    :> BindableResource,
+                        colorSetBuf :> BindableResource
+                    ))
+
+            {
+                ResourceSet = resourceSet
+                Textures = [ diffuse; normal; mask; index ]
+                ColorSetBuffer = colorSetBuf
+                ParamBuffer = paramBuf
+            }
+        | _ ->
+            failwith "Tile arrays are not initialized; call EnsureTileArrays before building live materials"
+
+    member _.BuildCharacterMaterial (prepared: PreparedLiveCharacterMaterial) : LiveCharacterSet =
+        let diffuse =
+            match prepared.Diffuse with
+            | Some p -> uploadPreparedTexture p
+            | None -> createSolidTexture [| 255uy; 255uy; 255uy; 255uy |] true
+        let normal = uploadPreparedTexture prepared.Normal
+        let mask =
+            match prepared.Mask with
+            | Some p -> uploadPreparedTexture p
+            | None -> createSolidTexture [| 255uy; 128uy; 128uy; 255uy |] false
+
+        let paramData = [|
+            prepared.DiffuseMultiplier.[0]; prepared.DiffuseMultiplier.[1]; prepared.DiffuseMultiplier.[2]; 0.0f
+            prepared.EmissiveMultiplier.[0]; prepared.EmissiveMultiplier.[1]; prepared.EmissiveMultiplier.[2]; 0.0f
+            prepared.SecondaryColor.[0]; prepared.SecondaryColor.[1]; prepared.SecondaryColor.[2]; 0.0f
+            prepared.AlphaMultiplier
+            (if prepared.AllowTranslucency then 1.0f else 0.0f)
+            (if prepared.Diffuse.IsSome then 1.0f else 0.0f)
+            prepared.MetalnessConstant
+            float32 prepared.BonusRole
+            (if prepared.BonusBlends then 1.0f else 0.0f)
+            float32 prepared.SecondBonusRole
+            (if prepared.IsHrothgar then 1.0f else 0.0f)
+            (if prepared.AlphaFromUv2 then 1.0f else 0.0f); 0.0f; 0.0f; 0.0f
+        |]
+        let paramBuf =
+            factory.CreateBuffer(
+                BufferDescription(uint32 (paramData.Length * sizeof<float32>), BufferUsage.UniformBuffer))
+        device.UpdateBuffer(paramBuf, 0u, paramData)
+
+        let resourceSet =
+            factory.CreateResourceSet(
+                ResourceSetDescription(
+                    liveCharTexLayout,
+                    diffuse      :> BindableResource,
+                    normal       :> BindableResource,
+                    mask         :> BindableResource,
+                    anisoSampler :> BindableResource,
+                    paramBuf     :> BindableResource
+                ))
+
+        {
+            ResourceSet = resourceSet
+            Textures = [ diffuse; normal; mask ]
+            ParamBuffer = paramBuf
+        }
+
+    member this.RealizeMaterial (prepared: PreparedMaterial) : BatchMaterial =
+        match prepared with
+        | PreparedLive live -> Live (this.BuildLiveMaterial live)
+        | PreparedColored colored -> Colored (this.BuildCharacterMaterial colored)
+
+
+    member _.UpdateLiveColorSets (slot: GearItemSlot) (colorSetForPath: string -> float32[] option) =
+        match slotBatches.TryGetValue slot with
+        | true, st ->
+            for batch in st.Batches do
+                match batch.Material with
+                | Live set ->
+                    colorSetForPath batch.MaterialPath
+                    |> Option.iter (fun floats -> device.UpdateBuffer(set.ColorSetBuffer, 0u, floats))
+                | Colored _ -> ()
+        | _ -> ()
+
+
+    member _.UpdateCharacterPalette (colors: float32[]) =
+        if colors.Length = 24 then device.UpdateBuffer(paletteBuffer, 0u, colors)
 
     member _.UpdateBones (bones: Matrix4x4[]) =
         device.UpdateBuffer(bBuff, 0u, bones)
@@ -334,7 +794,6 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             width <- w'
             height <- h'
             createSizeDependantResources ()
-            createPipeline ()
             true
         else
             false
@@ -343,7 +802,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
     //Render offscreen to a texture that can be displayed in Avalonia
     member _.RenderAndReadback () : byte[] =
         //Build the MVP (I can't stand matrix math, please let this work)
-        let model = Matrix4x4.CreateScale(-2.5f, 2.5f, 2.5f)
+        let model = Matrix4x4.CreateScale(2.5f, 2.5f, 2.5f)
         let aspect = float32 width / float32 (max 1u height)
         let view = camera.GetViewMatrix()
         let proj = camera.GetProjectionMatrix(aspect)
@@ -363,22 +822,70 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         commandList.SetFramebuffer(framebuffer)
         commandList.ClearColorTarget(0u, RgbaFloat.Grey)
         commandList.ClearDepthStencil(1.0f)
-        
-        commandList.SetPipeline(pipeline)
 
-        commandList.SetGraphicsResourceSet(0u, mvpSet)
-        commandList.SetGraphicsResourceSet(2u, boneSet)
+        let allBatches =
+            slotBatches
+            |> Seq.collect (fun kvp -> kvp.Value.Batches)
+            |> List.ofSeq
 
-        for kvp in slotBatches do
-            for batch in kvp.Value.Batches do
-                commandList.SetVertexBuffer(0u, batch.VertexBuffer)
-                commandList.SetIndexBuffer(batch.IndexBuffer, IndexFormat.UInt16)
-                commandList.SetGraphicsResourceSet(1u, batch.Material.ResourceSet)
-                commandList.DrawIndexed(uint32 batch.IndexCount)
+        let allHairBatches, nonHairBatches =
+            allBatches
+            |> List.partition (fun batch -> batch.ShaderPack = ShaderHelpers.EShaderPack.Hair)
 
-        //Copy the color target into the staging texture
+        let hairBatches = allHairBatches
+
+        let coloredBatches, liveBatches =
+            nonHairBatches
+            |> List.partition (fun batch -> match batch.Material with Colored _ -> true | Live _ -> false)
+
+        let drawBatch (pipeline: Pipeline) (batch: RenderBatch) =
+            commandList.SetPipeline(pipeline)
+            commandList.SetGraphicsResourceSet(0u, mvpSet)
+            commandList.SetGraphicsResourceSet(1u, batch.Material.ResourceSet)
+            commandList.SetGraphicsResourceSet(2u, boneSet)
+            commandList.SetVertexBuffer(0u, batch.VertexBuffer)
+            commandList.SetIndexBuffer(batch.IndexBuffer, IndexFormat.UInt16)
+            commandList.DrawIndexed(uint32 batch.IndexCount)
+
+        let drawColored (pipeline: Pipeline) (batch: RenderBatch) =
+            commandList.SetPipeline(pipeline)
+            commandList.SetGraphicsResourceSet(0u, mvpSet)
+            commandList.SetGraphicsResourceSet(1u, batch.Material.ResourceSet)
+            commandList.SetGraphicsResourceSet(2u, boneSet)
+            commandList.SetGraphicsResourceSet(3u, paletteSet)
+            commandList.SetVertexBuffer(0u, batch.VertexBuffer)
+            commandList.SetIndexBuffer(batch.IndexBuffer, IndexFormat.UInt16)
+            commandList.DrawIndexed(uint32 batch.IndexCount)
+
+        for packId, batches in coloredBatches |> List.groupBy (fun b -> MaterialParams.shaderPackId b.ShaderPack) do
+            match coloredPipelines.TryGetValue packId with
+            | true, pipeline -> for batch in batches do drawColored pipeline batch
+            | _ -> ()
+        for variant, batches in liveBatches |> List.groupBy (fun b -> MaterialParams.colorsetVariant b.ShaderPack) do
+            match livePipelines.TryGetValue variant with
+            | true, pipeline -> for batch in batches do drawBatch pipeline batch
+            | _ -> ()
+        for batch in hairBatches do drawColored hairCorePipeline batch
+
+        if not (List.isEmpty hairBatches) then
+            commandList.SetFramebuffer(oitFramebuffer)
+            commandList.ClearColorTarget(0u, RgbaFloat(0.0f, 0.0f, 0.0f, 0.0f))
+            commandList.ClearColorTarget(1u, RgbaFloat(1.0f, 0.0f, 0.0f, 0.0f))
+            for batch in hairBatches do drawColored hairOitPipeline batch
+
+            commandList.SetFramebuffer(framebuffer)
+            commandList.SetPipeline(compositePipeline)
+            commandList.SetGraphicsResourceSet(0u, compositeSet)
+            commandList.Draw(3u)
+
+        commandList.SetFramebuffer(presentFramebuffer)
+        commandList.ClearColorTarget(0u, RgbaFloat.Grey)
+        commandList.SetPipeline(downsamplePipeline)
+        commandList.SetGraphicsResourceSet(0u, downsampleSet)
+        commandList.Draw(3u)
+
         commandList.CopyTexture(
-            colorTarget, 0u, 0u, 0u, 0u, 0u,
+            presentTarget, 0u, 0u, 0u, 0u, 0u,
             staging, 0u, 0u, 0u, 0u, 0u,
             width, height, 1u, 1u
         )
@@ -387,14 +894,12 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         device.SubmitCommands(commandList, fence)
         device.WaitForFence(fence)
 
-        //Read the rendered image back
         let map = device.Map(staging, MapMode.Read)
         let rowPitch = int map.RowPitch
         let pixelWidth = int width * 4
         let totalBytes = int height * pixelWidth
         let pixels : byte[] = Array.zeroCreate<byte> totalBytes
 
-        //Copy row-by-row to handle row pitch padding
         for row in 0 .. int height - 1 do
             let src = nativeint map.Data + nativeint (row * rowPitch)
             Marshal.Copy(src, pixels, row * pixelWidth, pixelWidth)
@@ -408,81 +913,48 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             for kvp in slotBatches do
                 for batch in kvp.Value.Batches do batch.Dispose()
             slotBatches.Clear()
-            pipeline.Dispose()
-            for s in shaders do s.Dispose()
+            for kvp in livePipelines do kvp.Value.Dispose()
+            livePipelines.Clear()
+            for kvp in coloredPipelines do kvp.Value.Dispose()
+            coloredPipelines.Clear()
+            hairCorePipeline.Dispose()
+            hairOitPipeline.Dispose()
+            compositePipeline.Dispose()
+            downsamplePipeline.Dispose()
+            for s in liveShaders do s.Dispose()
+            for s in coloredShaders do s.Dispose()
+            for s in hairCoreShaders do s.Dispose()
+            for s in hairOitShaders do s.Dispose()
+            for s in compositeShaders do s.Dispose()
+            for s in downsampleShaders do s.Dispose()
             mvpSet.Dispose()
             mvpLayout.Dispose()
-            texLayout.Dispose()
+            liveGearTexLayout.Dispose()
+            liveCharTexLayout.Dispose()
+            paletteSet.Dispose()
+            paletteLayout.Dispose()
+            paletteBuffer.Dispose()
             boneLayout.Dispose()
             boneSet.Dispose()
+            compositeSet.Dispose()
+            compositeLayout.Dispose()
+            compositeSampler.Dispose()
+            downsampleSet.Dispose()
+            downsampleLayout.Dispose()
+            anisoSampler.Dispose()
+            tileNormArray |> Option.iter (fun t -> t.Dispose())
+            tileOrbArray |> Option.iter (fun t -> t.Dispose())
             uBuff.Dispose()
             bBuff.Dispose()
             commandList.Dispose()
             fence.Dispose()
             staging.Dispose()
+            oitFramebuffer.Dispose()
+            presentFramebuffer.Dispose()
             framebuffer.Dispose()
+            revealTarget.Dispose()
+            accumTarget.Dispose()
+            presentTarget.Dispose()
             depthTarget.Dispose()
             colorTarget.Dispose()
             device.Dispose()
-
-module VeldridMaterialBuilder =
-    let private createTexture (factory: ResourceFactory) (gd: GraphicsDevice) (map: TextureMap) : Texture =
-        let format =
-            match map.ColorSpace with
-            | ColorSpace.SRgb -> PixelFormat.R8_G8_B8_A8_UNorm_SRgb
-            | ColorSpace.Linear -> PixelFormat.R8_G8_B8_A8_UNorm
-        let desc =
-            TextureDescription(
-                uint32 map.Width, uint32 map.Height,
-                1u, 1u, 1u,
-                format, TextureUsage.Sampled, TextureType.Texture2D,
-                TextureSampleCount.Count1
-            )
-        let tex = factory.CreateTexture(desc)
-        gd.UpdateTexture(tex, map.TextureBytes, 0u, 0u, 0u, uint32 map.Width, uint32 map.Height, 1u, 0u, 0u)
-        tex
-
-    let build (factory: ResourceFactory) (gd: GraphicsDevice) (layout: ResourceLayout) (mat: MaterialTextures) : VeldridMaterialSet =
-        let diffuse = createTexture factory gd mat.Diffuse
-        let normal = createTexture factory gd mat.Normal
-        let specular = createTexture factory gd mat.Specular
-        let emission = createTexture factory gd mat.Emission
-        let alpha = createTexture factory gd mat.Alpha
-        let roughness = createTexture factory gd mat.Roughness
-        let metalness = createTexture factory gd mat.Metalness
-        let occlusion = createTexture factory gd mat.AO
-        let subsurface = createTexture factory gd mat.SSS
-
-        let sampler = factory.CreateSampler(SamplerDescription.Linear)
-
-        let paramBuf = 
-            factory.CreateBuffer(
-                BufferDescription(uint32 (4*sizeof<float32>), BufferUsage.UniformBuffer)
-            )
-        let paramData = [| 0.0f; 0.0f; 0.0f; 16.0f |]
-        gd.UpdateBuffer(paramBuf, 0u, paramData)
-
-        let resourceSet = 
-            factory.CreateResourceSet(
-                ResourceSetDescription(
-                    layout,
-                    diffuse     :> BindableResource,
-                    normal      :> BindableResource,
-                    specular    :> BindableResource,
-                    emission    :> BindableResource,
-                    alpha       :> BindableResource,
-                    roughness   :> BindableResource,
-                    metalness   :> BindableResource,
-                    occlusion   :> BindableResource,
-                    subsurface  :> BindableResource,
-                    sampler     :> BindableResource,
-                    paramBuf    :> BindableResource
-                )
-            )
-
-        {
-            ResourceSet = resourceSet
-            Textures = [diffuse; normal; specular; emission; alpha; roughness; metalness; occlusion; subsurface]
-            ParamBuffer = paramBuf
-            Sampler = sampler
-        }

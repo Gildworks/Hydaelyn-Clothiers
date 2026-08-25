@@ -31,6 +31,10 @@ type MeshData =
         Indices         : int16[]
     }
 
+type SlotMaterialData =
+    | LiveData of LiveMaterialData
+    | ColoredData of LiveCharacterData
+
 
 module GetGeometry =
 
@@ -78,49 +82,32 @@ module GetGeometry =
             |> dict
 
 
-    // Internal function to get all of the required materials
-    let private getAllMaterials 
-        (models: TTModel list) 
-        (race: XivRace)
-        (tribe: XivSubRace) 
-        (item: IItemModel) 
-        (tx: ModTransaction) : Async<IDictionary<string, MaterialTextures>> =
-        let uniqueMaterals =
-            models
-                |> List.collect (fun model ->
-                    model.Materials
-                    |> Seq.toList
-                )
-                |> Set.ofList
-
-        async {
-            let! finalMaterials =
-                uniqueMaterals
-                |> Set.toList
-                |> List.map (fun path -> async {
-                    let customColors = new CustomModelColors()
-                    let ownerModel = models |> List.find (fun input -> input.Materials.Contains(path))
-                    let! mtrl = ResolveMaterial.resolveMtrl ownerModel race tribe path item
-                    let! prepared = TextureData.getHCMaterial mtrl customColors |> Async.AwaitTask
-                    return (path, prepared)
-                })
-                |> Async.Parallel
-            let matDictionary = dict finalMaterials
-            
-            return matDictionary
-        }
-
-
     // Alright, here's where things get a little hinky.
     // The following internal functions were originally designed to produce a GPU buffer specific to Veldrid
     // With the new modular approach, we need to instead return the actual vertex/index data with the material data attached as well
     // Just gonna take it step by step, starting at the lowest level and making a new function for each level.
     // If any other developers are seeing this later, these notes are mostly for me, so feel free to laugh
-    let private getRawVertices (mesh: TTMeshGroup) (skeleton: IDictionary<string, int>) =
+
+    let private boneInfluence (mesh: TTMeshGroup) (vert: TTVertex) (boneName: string) : float32 =
+        let mutable influence = 0.0f
+        for i = 0 to vert.BoneIds.Length - 1 do
+            let localBoneIndex = int vert.BoneIds.[i]
+            if localBoneIndex < mesh.Bones.Count && mesh.Bones.[localBoneIndex].Contains(boneName) then
+                influence <- influence + (float32 vert.Weights.[i]) / 255.0f
+        influence
+
+    let private getRawVertices 
+        (mesh: TTMeshGroup) 
+        (skeleton: IDictionary<string, int>)
+        (bustCenter: SharpDX.Vector3)
+        (customizations: CharacterService.CharacterCustomizations) =
         
         let materialPath = mesh.Material
         let vertexList = ResizeArray<HCVertex>()
         let indexList = ResizeArray<int16>()
+
+        let bustPercent = customizations.Bust |> Option.defaultValue 50 |> float32
+        let heightFactor = BodyScaling.heightScale (float32 customizations.Height)
 
         for part in mesh.Parts do
             let vOffset = vertexList.Count
@@ -137,6 +124,16 @@ module GetGeometry =
                             boneWeights.[i] <- (float32 vert.Weights.[i])/255.0f
 
                 let handednessFloat = if vert.Handedness then 1.0f else 0.0f
+
+                let mutable scaledPosition = vert.Position
+
+                let bustInfluence = boneInfluence mesh vert Constants.cBustBoneName
+                if bustInfluence > 0.0f then
+                    let scale = BodyScaling.bustScale bustPercent
+                    let effectiveScale = 1.0f + (scale - 1.0f) * bustInfluence
+                    scaledPosition <- bustCenter + (scaledPosition - bustCenter) * effectiveScale
+
+                scaledPosition <- scaledPosition * heightFactor
 
                 vertexList.Add(HCVertex(
                     SharpToNumerics.vec3 vert.Position,
@@ -205,18 +202,38 @@ module GetGeometry =
             finalTransforms
 
 
+    //Now gathering everything that contributes to the bones (which is pretty much everything, I think?)
+    let private allEquippedItems () : (GearItemSlot * IItemModel) list =
+        let characterState = CharacterState.character
+        let gearItems =
+            [ GearItemSlot.Head; GearItemSlot.Body; GearItemSlot.Hand; GearItemSlot.Legs; GearItemSlot.Feet ]
+            |> List.choose (fun slot ->
+                characterState.GetGearSlot(slot)
+                |> Option.map (fun gear -> slot, gear.Item.Item :> IItemModel)
+            )
+        let charaItems =
+            [ GearItemSlot.Hair; GearItemSlot.Face; GearItemSlot.Ear; GearItemSlot.Tail ]
+            |> List.choose (fun slot ->
+                characterState.GetCharacterPart(slot)
+                |> Option.map (fun part -> slot, part :> IItemModel)
+            )
+        gearItems @ charaItems
+
+
     let buildSkeletonState () : SkeletonState =
         let characterState = CharacterState.character
         let race = characterState.GetCharacterFullRace
         let slotModels = 
-            [ GearItemSlot.Head; GearItemSlot.Body; GearItemSlot.Hand; GearItemSlot.Legs; GearItemSlot.Feet]
-            |> List.choose (fun slot ->
-                characterState.GetGearSlot(slot)
-                |> Option.map (fun gear ->
-                    ModelLoader.loadTTModel gear.Item.Item race slot
+            allEquippedItems ()
+            |> List.choose (fun (slot, item) ->
+                try
+                    ModelLoader.loadTTModel item race slot
                     |> Async.AwaitTask |> Async.RunSynchronously
                     |> fun m -> fixModel m race
-                )
+                    |> Some
+                with ex ->
+                    Log.Error("Part for {Slot} didn't have a model. Skipping. {Message}", slot, ex.Message)
+                    None
             )
         let skel = getSkeleton slotModels race
         {   
@@ -225,29 +242,63 @@ module GetGeometry =
             BoneTransforms = calculateBoneTransforms skel
         }
 
+    let private modelCenter (model: TTModel) : SharpDX.Vector3 =
+        let mutable sum = SharpDX.Vector3.Zero
+        let mutable count = 0
+        for mesh in model.MeshGroups do
+            for part in mesh.Parts do
+                for vert in part.Vertices do
+                    sum <- sum + vert.Position
+                    count <- count + 1
+        if count = 0 then SharpDX.Vector3.Zero else sum / float32 count
 
-    let buildSlotGeometry (slot: GearItemSlot) (gear: CharacterService.DyedGear) (race: XivRace) (tribe: XivSubRace) (boneLookup: IDictionary<string, int>) : (MeshData * MaterialTextures * XivMtrl) list =
+
+    let buildSlotGeometry
+        (slot: GearItemSlot)
+        (item: IItemModel)
+        (dye1: int) (dye2: int)
+        (colors: CustomModelColors)
+        (visibility: VisibilityFlags.ActiveFlags)
+        (race: XivRace) (tribe: XivSubRace)
+        (boneLookup: IDictionary<string, int>) : (MeshData * SlotMaterialData * XivMtrl) list =
+
+        let customizations = CharacterState.character.GetCharacterCustomizations
+
         let model =
-            ModelLoader.loadTTModel gear.Item.Item race slot
+            ModelLoader.loadTTModel item race slot
             |> Async.AwaitTask |> Async.RunSynchronously
             |> fun m -> fixModel m race
+            |> VisibilityFlags.applyMeshFlags visibility
+
+        let bustCenter = modelCenter model
 
         [ for mesh in model.MeshGroups do
-            let (matPath, verts, inds) = getRawVertices mesh boneLookup
-            let mtrl = ResolveMaterial.resolveMtrl model race tribe matPath gear.Item.Item |> Async.RunSynchronously
-            let dyedMtrl =
-                DyeMaterial.addDyeToMaterial
-                    (gear.DyeSlot1 |> Option.defaultValue -1)
-                    (gear.DyeSlot2 |> Option.defaultValue -1)
-                    mtrl
-                |> Async.AwaitTask |> Async.RunSynchronously
-            let textures =
-                TextureData.getHCMaterial dyedMtrl (CustomModelColors())
-                |> Async.AwaitTask |> Async.RunSynchronously
-            let meshData = {
-                MaterialPath = matPath
-                Vertices = verts.ToArray()
-                Indices = inds.ToArray()
-            }
-            yield (meshData, textures, mtrl)
+            let (matPath, verts, inds) = getRawVertices mesh boneLookup bustCenter customizations
+            let mtrl = ResolveMaterial.resolveMtrl model race tribe matPath item |> Async.RunSynchronously
+            if mtrl.ShaderPack <> ShaderHelpers.EShaderPack.CharacterOcclusion then
+                let materialData =
+                    if RawMaterials.isEligible mtrl then
+                        RawMaterials.loadRawMaterial mtrl dye1 dye2
+                        |> Async.RunSynchronously
+                        |> Option.map LiveData
+                    elif RawMaterials.isColorEligible mtrl then
+                        let hasUv2 = verts |> Seq.exists (fun v -> v.UV2.X <> 0.0f)
+                        RawMaterials.loadCharacterMaterial mtrl
+                        |> Async.RunSynchronously
+                        |> Option.map ColoredData
+                    else
+                        None
+
+                match materialData with
+                | Some material ->
+                    let meshData = {
+                        MaterialPath = matPath
+                        Vertices = verts.ToArray()
+                        Indices = inds.ToArray()
+                    }
+                    yield (meshData, material, mtrl)
+                | None ->
+                    Log.Warning(
+                        "[Render] Skipping mesh: no live path for {Pack} material {Path}",
+                        mtrl.ShaderPack, matPath)
         ]

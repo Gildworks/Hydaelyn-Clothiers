@@ -265,3 +265,10 @@ let GetEquipment() : Async<GearItem list> =
             )
         return gearItems
     }
+
+
+//Caching the gear list app-wide so it only loads the one time.
+let private equipmentCache = Hydaelyn_Clothiers.Services.AsyncCache<GearItem list>(GetEquipment)
+
+let GetCachedEquipment() : Async<GearItem list> =
+    equipmentCache.Get()

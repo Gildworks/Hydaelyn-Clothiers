@@ -193,7 +193,7 @@ let FilterGear  (allGear: GearItem list)
     filteredList
 
 
-let GetDefaultItem (gearSlot: GearItemSlot) =
+let GetDefaultItem (gearList: GearItem list) (gearSlot: GearItemSlot) =
     let slot =
             match gearSlot with
             | Head -> GearItemService.Head
@@ -209,22 +209,12 @@ let GetDefaultItem (gearSlot: GearItemSlot) =
             | FingerL           -> GearItemService.FingerL
             | FingerR           -> GearItemService.FingerR
 
-    let initialList =
-        async {
-            let! gearList = GetEquipment() |> Async.StartAsTask |> Async.AwaitTask
-            return gearList
-        } |> Async.RunSynchronously
-
-    let tryGetEmperorsGear =
-        initialList
-        |> List.filter(fun i -> i.Item.Name.Contains("Emperor's"))
+    let tryFindByName (fragment: string) =
+        gearList
+        |> List.filter(fun i -> i.Item.Name.Contains(fragment))
         |> List.filter(fun i -> List.contains i.EquipSlot slot)
         |> List.tryHead
 
-    let tryGetSmallClothes =
-        initialList
-        |> List.filter(fun i -> i.Item.Name.Contains("SmallClothes"))
-        |> List.filter(fun i -> List.contains i.EquipSlot slot)
-        |> List.tryHead
-
-    if tryGetEmperorsGear.IsNone then tryGetSmallClothes.Value else tryGetEmperorsGear.Value
+    match tryFindByName "Emperor's" with
+    | Some item -> Some item
+    | None -> tryFindByName "SmallClothes"

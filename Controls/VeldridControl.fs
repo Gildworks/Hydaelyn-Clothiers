@@ -6,6 +6,7 @@ open Avalonia.Media
 open Avalonia.Media.Imaging
 open Avalonia.Platform
 
+open Hydaelyn_Clothiers.Services.CharacterItem
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.EquipSlot
 open Hydaelyn_Clothiers.Services.Materials
@@ -13,68 +14,124 @@ open Hydaelyn_Clothiers.Services.Models
 open Hydaelyn_Clothiers.Services.Render
 
 open CameraService
+open Constants
 
 open System
 open System.Collections.Generic
 open System.Numerics
+open System.Threading
 
 open Veldrid
 
 open xivModdingFramework.Materials.DataContainers
+open xivModdingFramework.Items.Interfaces
+
+
+type RenderSurfaceHost() as this =
+    inherit Panel()
+
+    let publish () =
+        if not this.IsEffectivelyVisible then () else
+        match RenderPane.referenceVisual with
+        | Some reference when reference.Bounds.Width > 0.0 ->
+            let translated = this.TranslatePoint(Point(0.0, 0.0), reference)
+            if translated.HasValue then
+                let origin = translated.Value
+                let size = this.Bounds.Size
+                let available = reference.Bounds.Size
+                RenderPane.setMargin (
+                    Thickness(
+                        origin.X,
+                        origin.Y,
+                        max 0.0 (available.Width - (origin.X + size.Width)),
+                        max 0.0 (available.Height - (origin.Y + size.Height))))
+        | _ -> ()
+
+    do
+        this.IsHitTestVisible <- false
+        this.LayoutUpdated.Add(fun _ -> publish ())
+
+    override this.OnAttachedToVisualTree(e) =
+        base.OnAttachedToVisualTree(e)
+        RenderPane.addHost ()
+        publish ()
+
+    override this.OnDetachedFromVisualTree(e) =
+        base.OnDetachedFromVisualTree(e)
+        RenderPane.removeHost ()
 
 
 type VeldridControl() as this =
     inherit Control()
- 
+
     let mutable renderer : VeldridRenderer option = None
     let mutable frontBitmap : WriteableBitmap option = None
     let mutable backBitmap : WriteableBitmap option = None
     let mutable renderCallbackAttached = false
     let mutable isDisposed = false
-    let mutable skeletonState : SkeletonState option = None
+    let mutable isAttached = false
 
     let mutable dirtyGeometrySlots  : Set<GearItemSlot> = Set.empty
     let mutable dirtyMaterialSlots  : Set<GearItemSlot> = Set.empty
+    let mutable skeletonInvalidated = false
     let mutable firstLoadPending = true
+    let mutable currentSkeleton : SkeletonState option = None
+    let mutable activeFlags : VisibilityFlags.ActiveFlags = VisibilityFlags.empty
 
-    let mutable camera : CameraController = CameraController()
+    let mutable paletteDirty = true
+    let mutable buildRunning = false
+    let mutable buildCts : CancellationTokenSource option = None
+    let mutable pendingResult : BuildResult option = None
+
+    let camera : CameraController = CameraState.camera
+    let mutable uiEventsAttached = false
     let mutable isDragging : bool = false
 
-    let mutable clearColor = RgbaFloat.Grey
-
-    let renderableSlots =
-        [GearItemSlot.Head; GearItemSlot.Body; GearItemSlot.Hand; GearItemSlot.Legs; GearItemSlot.Feet ]
-
-
-    //***
-    // Get Slot From Property name
-    //
-    // Takes a property changed event arg name and returns the appropriate slot.
-    //***
-    let getSlotFromProp (propName: string) : GearItemSlot =
+    let getSlotFromProp (propName: string) : GearItemSlot option =
         match propName with
         | Constants.cGearChangeHeadSlot
         | Constants.cDyeChangeHeadSlot1
-        | Constants.cDyeChangeHeadSlot2 -> GearItemSlot.Head
-        
+        | Constants.cDyeChangeHeadSlot2 -> Some GearItemSlot.Head
+
         | Constants.cGearChangeBodySlot
         | Constants.cDyeChangeBodySlot1
-        | Constants.cDyeChangeBodySlot2 -> GearItemSlot.Body
+        | Constants.cDyeChangeBodySlot2 -> Some GearItemSlot.Body
 
         | Constants.cGearChangeHandSlot
         | Constants.cDyeChangeHandSlot1
-        | Constants.cDyeChangeHandSlot2 -> GearItemSlot.Hand
+        | Constants.cDyeChangeHandSlot2 -> Some GearItemSlot.Hand
 
         | Constants.cGearChangeLegsSlot
         | Constants.cDyeChangeLegsSlot1
-        | Constants.cDyeChangeLegsSlot2 -> GearItemSlot.Legs
+        | Constants.cDyeChangeLegsSlot2 -> Some GearItemSlot.Legs
 
         | Constants.cGearChangeFeetSlot
         | Constants.cDyeChangeFeetSlot1
-        | Constants.cDyeChangeFeetSlot2 -> GearItemSlot.Feet
+        | Constants.cDyeChangeFeetSlot2 -> Some GearItemSlot.Feet
 
-        | _ -> GearItemSlot.Head
+        | _ -> None
 
+    let colorAffectedPacks (propName: string) : ShaderHelpers.EShaderPack list option =
+        match propName with
+        | Constants.cCharacterColorChangedSkin -> Some [ ShaderHelpers.EShaderPack.Skin ]
+        | Constants.cCharacterColorChangedHair
+        | Constants.cCharacterColorChangedHighlight -> Some [ ShaderHelpers.EShaderPack.Hair ]
+        | Constants.cCharacterColorChangedEye -> Some [ ShaderHelpers.EShaderPack.Iris ]
+        | Constants.cCharacterColorChangedLip -> Some [ ShaderHelpers.EShaderPack.Skin ]
+        | Constants.cCharacterColorChangedTattoo ->
+            Some [ ShaderHelpers.EShaderPack.Skin; ShaderHelpers.EShaderPack.CharacterTattoo ]
+        | _ -> None
+
+    let slotsWithPacks (packs: ShaderHelpers.EShaderPack list) : Set<GearItemSlot> =
+        match renderer with
+        | None -> Set.empty
+        | Some r ->
+            SceneBuilder.renderableSlots
+            |> List.filter (fun slot ->
+                match r.GetSlotState slot with
+                | Some state -> state.Batches |> List.exists (fun b -> List.contains b.ShaderPack packs)
+                | None -> false)
+            |> Set.ofList
 
     let ensureBitmaps (w: int) (h: int) =
         let needsRecreate =
@@ -88,10 +145,10 @@ type VeldridControl() as this =
             let dpi = Vector(96.0, 96.0)
             frontBitmap <- Some(new WriteableBitmap(size, dpi, Avalonia.Platform.PixelFormat.Rgba8888, AlphaFormat.Unpremul))
             backBitmap <- Some(new WriteableBitmap(size, dpi, Avalonia.Platform.PixelFormat.Rgba8888, AlphaFormat.Unpremul))
- 
+
     let renderFrame () =
-        if isDisposed then () else
- 
+        if isDisposed || not isAttached then () else
+
         let bounds = this.Bounds
         let w = int bounds.Width
         let h = int bounds.Height
@@ -105,29 +162,43 @@ type VeldridControl() as this =
                 renderer <- Some r
                 r
 
+        if paletteDirty then
+            paletteDirty <- false
+            r.UpdateCharacterPalette(
+                CharacterColors.toPalette (
+                    CharacterColors.toCustomModelColors
+                        CharacterState.character.GetCharacterCustomizations.Colors))
+
         if firstLoadPending then
-            let equipped = renderableSlots |> List.filter (fun s -> CharacterState.character.GetGearSlot(s).IsSome)
+            let equipped =
+                SceneBuilder.renderableSlots
+                |> List.filter (fun s -> (SceneBuilder.slotItem s).IsSome)
             if not (List.isEmpty equipped) then
                 firstLoadPending <- false
                 for s in equipped do dirtyGeometrySlots <- Set.add s dirtyGeometrySlots
 
-        let geometryToProcess = dirtyGeometrySlots
-        let materialsToProcess = dirtyMaterialSlots - dirtyGeometrySlots
-        dirtyGeometrySlots <- Set.empty
-        dirtyMaterialSlots <- Set.empty
+        match pendingResult with
+        | Some result ->
+            pendingResult <- None
+            this.ApplyResult r result
+        | None -> ()
 
-        for slot in geometryToProcess do this.RebuildSlotGeometry slot
-        for slot in materialsToProcess do this.RebuildSlotMaterials slot
- 
-        // Handle resize.
+        let anyDirty =
+            not (Set.isEmpty dirtyGeometrySlots) || not (Set.isEmpty dirtyMaterialSlots)
+        if anyDirty then
+            if buildRunning then
+                buildCts |> Option.iter (fun cts -> cts.Cancel())
+            else
+                this.StartBuild r
+
         r.Resize(w, h) |> ignore
         ensureBitmaps w h
- 
+
         match backBitmap with
         | None -> ()
         | Some bmp ->
             let pixels = r.RenderAndReadback()
- 
+
             // Write pixels into the back bitmap.
             use locked = bmp.Lock()
             let rowPitch = locked.RowBytes
@@ -135,21 +206,27 @@ type VeldridControl() as this =
             for row in 0 .. h - 1 do
                 let dst = nativeint locked.Address + nativeint (row * rowPitch)
                 System.Runtime.InteropServices.Marshal.Copy(pixels, row * pixelWidth, dst, pixelWidth)
- 
+
             // Swap front and back.
             let tmp = frontBitmap
             frontBitmap <- backBitmap
             backBitmap <- tmp
- 
+
             this.InvalidateVisual()
- 
+
     let onRenderTick (elapsed: TimeSpan) =
         renderFrame ()
- 
-    override _.OnAttachedToVisualTree(e) =
+
+    override this.OnAttachedToVisualTree(e) =
         base.OnAttachedToVisualTree(e)
+        isAttached <- true
+
+        if not uiEventsAttached then
+            uiEventsAttached <- true
+            UIEvents.Raised.Add(fun name -> this.HandleUiEvent name)
+            RenderPane.cleanup <- Some (fun () -> this.Cleanup())
+
         if not renderCallbackAttached then
-            // Hook into the compositor's render tick.
             let topLevel = TopLevel.GetTopLevel(this)
             if topLevel <> null then
                 topLevel.RequestAnimationFrame(
@@ -161,7 +238,21 @@ type VeldridControl() as this =
                     )
                 )
                 renderCallbackAttached <- true
- 
+
+    member private this.ReleaseGpuResources() =
+        buildCts |> Option.iter (fun cts -> cts.Cancel())
+        renderer |> Option.iter (fun r -> (r :> IDisposable).Dispose())
+        renderer <- None
+        frontBitmap |> Option.iter (fun b -> b.Dispose())
+        backBitmap |> Option.iter (fun b -> b.Dispose())
+        frontBitmap <- None
+        backBitmap <- None
+        renderCallbackAttached <- false
+
+    override this.OnDetachedFromVisualTree(e) =
+        base.OnDetachedFromVisualTree(e)
+        isAttached <- false
+
     member private this.ReRegisterRenderCallback() =
         let topLevel = TopLevel.GetTopLevel(this)
         if topLevel <> null && not isDisposed then
@@ -172,7 +263,7 @@ type VeldridControl() as this =
                         this.ReRegisterRenderCallback()
                 )
             )
- 
+
     override _.Render(context: DrawingContext) =
         match frontBitmap with
         | Some bmp ->
@@ -180,104 +271,152 @@ type VeldridControl() as this =
             context.DrawImage(bmp, dest)
         | None -> ()
 
-    member private this.EnsureSkeleton (r: VeldridRenderer) : SkeletonState =
-        match skeletonState with
-        | Some s -> s
-        | None ->
-            let s = 
-                System.Threading.Tasks.Task.Run(fun () ->
-                    GetGeometry.buildSkeletonState ()
-                ).Result
-            skeletonState <- Some s
-            r.UpdateBones(s.BoneTransforms)
-            s
 
-    member private this.RebuildSlotGeometry (slot: GearItemSlot) =
-        match renderer, CharacterState.character.GetGearSlot(slot) with
-        | Some r, Some gear ->
-            let skel = this.EnsureSkeleton r
-            let race = CharacterState.character.GetCharacterFullRace
-            let tribe = CharacterState.character.GetCharacterTribe
-            let meshes = 
-                System.Threading.Tasks.Task.Run(fun () ->
-                    GetGeometry.buildSlotGeometry slot gear race tribe skel.BoneLookup
-                ).Result
+    member private this.StartBuild (r: VeldridRenderer) =
+        let geometry = dirtyGeometrySlots
+        let materials = dirtyMaterialSlots - geometry
+        dirtyGeometrySlots <- Set.empty
+        dirtyMaterialSlots <- Set.empty
 
-            let baseMats = Dictionary<string, XivMtrl>()
-            let batches =
-                meshes |> List.map (fun (meshData, textures, baseMtrl) ->
-                    let vBuf = r.Factory.CreateBuffer(BufferDescription(uint32 (meshData.Vertices.Length * sizeof<HCVertex>), BufferUsage.VertexBuffer))
-                    r.Device.UpdateBuffer(vBuf, 0u, meshData.Vertices)
-
-                    let iBuf = r.Factory.CreateBuffer(BufferDescription(uint32 (meshData.Indices.Length * sizeof<uint16>), BufferUsage.IndexBuffer))
-                    r.Device.UpdateBuffer(iBuf, 0u, meshData.Indices)
-
-                    let mat = VeldridMaterialBuilder.build r.Factory r.Device r.TextureLayout textures
-                    if not (baseMats.ContainsKey meshData.MaterialPath) then
-                        baseMats.[meshData.MaterialPath] <- baseMtrl
-                    {
-                        MaterialPath = meshData.MaterialPath
-                        VertexBuffer = vBuf
-                        IndexBuffer = iBuf
-                        IndexCount = meshData.Indices.Length
-                        Material = mat
+        let rebuildSkeleton = skeletonInvalidated || currentSkeleton.IsNone
+        skeletonInvalidated <- false
+        let snapshots =
+            materials
+            |> Set.toList
+            |> List.choose (fun slot ->
+                match r.GetSlotState slot, SceneBuilder.slotItem slot with
+                | Some state, Some (_, dye1, dye2) ->
+                    Some {
+                        Slot = slot
+                        LivePaths =
+                            state.Batches
+                            |> List.choose (fun b ->
+                                match b.Material with
+                                | Live _ -> Some b.MaterialPath
+                                | Colored _ -> None)
+                            |> List.distinct
+                        BaseMaterials = state.BaseMaterials
+                        Dye1 = dye1
+                        Dye2 = dye2
                     }
-                )
-            r.SetSlotBatches slot batches (baseMats :> IDictionary<_,_>)
-        | _ -> ()
+                | _ -> None)
 
+        let request : BuildRequest =
+            { GeometrySlots = geometry; MaterialSlots = materials; RebuildSkeleton = rebuildSkeleton }
 
-    member private this.RebuildSlotMaterials (slot: GearItemSlot) =
-        match renderer with
+        let cts = new CancellationTokenSource()
+        buildCts <- Some cts
+        buildRunning <- true
+
+        let buildOffThread =
+            async {
+                do! Async.SwitchToThreadPool()
+                return! SceneBuilder.build request snapshots currentSkeleton activeFlags cts.Token
+            }
+
+        Async.StartWithContinuations(
+            buildOffThread,
+            (fun result ->
+                Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
+                    buildRunning <- false
+                    pendingResult <- Some result)),
+            (fun ex ->
+                //Log.Error("Scene build failed: {Message}", ex.Message)
+                Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
+                    buildRunning <- false)),
+            (fun _ ->
+                Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
+                    buildRunning <- false
+                    dirtyGeometrySlots <- Set.union dirtyGeometrySlots request.GeometrySlots
+                    dirtyMaterialSlots <- Set.union dirtyMaterialSlots request.MaterialSlots
+                    if request.RebuildSkeleton then skeletonInvalidated <- true)),
+            cts.Token)
+
+    member private this.ApplyResult (r: VeldridRenderer) (result: BuildResult) =
+        activeFlags <- result.Flags
+        result.Tiles |> Option.iter r.EnsureTileArrays
+
+        match result.Skeleton with
+        | Some skeleton ->
+            currentSkeleton <- Some skeleton
+            r.UpdateBones skeleton.BoneTransforms
         | None -> ()
-        | Some r ->
-            match r.GetSlotState slot, CharacterState.character.GetGearSlot(slot) with
-            | Some st, Some dg ->
-                let dye1 = dg.DyeSlot1 |> Option.defaultValue -1
-                let dye2 = dg.DyeSlot2 |> Option.defaultValue -1
-                let textures = 
-                    System.Threading.Tasks.Task.Run(fun () -> 
-                        GetMaterials.buildSlotMaterials dye1 dye2 st.BaseMaterials st.MaterialPaths
-                    ).Result
-                let newSets = textures |> List.map (VeldridMaterialBuilder.build r.Factory r.Device r.TextureLayout)
-                r.UpdateSlotMaterials slot newSets
-            | _ -> ()
+
+        for (slot, outcome) in result.GeometryOutcomes do
+            match outcome with
+            | SlotHidden | SlotEmpty ->
+                r.ClearSlot slot
+            | SlotGeometry meshes ->
+                let baseMats = Dictionary<string, XivMtrl>()
+                let batches =
+                    meshes
+                    |> List.map (fun (meshData, prepared, baseMtrl) ->
+                        let vBuf = r.Factory.CreateBuffer(BufferDescription(uint32 (meshData.Vertices.Length * sizeof<HCVertex>), BufferUsage.VertexBuffer))
+                        r.Device.UpdateBuffer(vBuf, 0u, meshData.Vertices)
+
+                        let iBuf = r.Factory.CreateBuffer(BufferDescription(uint32 (meshData.Indices.Length * sizeof<uint16>), BufferUsage.IndexBuffer))
+                        r.Device.UpdateBuffer(iBuf, 0u, meshData.Indices)
+
+                        if not (baseMats.ContainsKey meshData.MaterialPath) then
+                            baseMats.[meshData.MaterialPath] <- baseMtrl
+                        {
+                            MaterialPath = meshData.MaterialPath
+                            ShaderPack = baseMtrl.ShaderPack
+                            VertexBuffer = vBuf
+                            IndexBuffer = iBuf
+                            IndexCount = meshData.Indices.Length
+                            Material = r.RealizeMaterial prepared
+                        })
+                r.SetSlotBatches slot batches (baseMats :> IDictionary<_,_>)
+
+        for update in result.MaterialUpdates do
+            if not (List.isEmpty update.LiveColorSets) then
+                let lookup = dict update.LiveColorSets
+                r.UpdateLiveColorSets update.Slot (fun path ->
+                    match lookup.TryGetValue path with
+                    | true, floats -> Some floats
+                    | _ -> None)
 
 
-    override this.OnDataContextChanged (e: EventArgs): unit = 
-        base.OnDataContextChanged(e: EventArgs)
-        match this.DataContext with
-        | :? System.ComponentModel.INotifyPropertyChanged as vm ->
-            vm.PropertyChanged.Add(fun args ->
-                match args.PropertyName with
-                | name when name.StartsWith("GearChange") ->
-                    match getSlotFromProp name with
-                    | slot when List.contains slot renderableSlots ->
-                        dirtyGeometrySlots <- Set.add slot dirtyGeometrySlots
-                    | _ -> ()
-                | name when name.StartsWith("DyeChanged_") ->
-                    match getSlotFromProp name with
-                    | slot when List.contains slot renderableSlots ->
-                        dirtyMaterialSlots <- Set.add slot dirtyMaterialSlots
-                    | _ -> ()
+    member private this.HandleUiEvent (eventName: string) =
+            match eventName with
+            | name when name.StartsWith("GearChange") ->
+                match getSlotFromProp name with
+                | Some slot when List.contains slot SceneBuilder.renderableSlots ->
+                    dirtyGeometrySlots <- Set.add slot dirtyGeometrySlots
                 | _ -> ()
-            )
-        | _ -> ()
- 
-    member _.ClearColor
-        with get () = clearColor
-        and set v = clearColor <- v
- 
-    member _.Cleanup() =
+            | name when name.StartsWith("DyeChanged_") ->
+                match getSlotFromProp name with
+                | Some slot when List.contains slot SceneBuilder.renderableSlots ->
+                    dirtyMaterialSlots <- Set.add slot dirtyMaterialSlots
+                | _ -> ()
+            | Constants.cCharacterChangedIdentity
+            | Constants.cCharacterChangedHair
+            | Constants.cCharacterChangedFace
+            | Constants.cCharacterChangedEar
+            | Constants.cCharacterChangedTail ->
+                skeletonInvalidated <- true
+                dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+            | Constants.cCharacterCustomizationsChanged ->
+                dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+            | Constants.cCharacterChangedColors ->
+                paletteDirty <- true
+                dirtyMaterialSlots <- Set.ofList SceneBuilder.renderableSlots
+            | name ->
+                match colorAffectedPacks name with
+                | Some packs ->
+                    paletteDirty <- true
+                    let stillBaked =
+                        packs |> List.filter (fun p -> not (MaterialParams.isColoredPack p))
+                    if not (List.isEmpty stillBaked) then
+                        dirtyMaterialSlots <- Set.union dirtyMaterialSlots (slotsWithPacks stillBaked)
+                | None -> ()
+
+
+    member this.Cleanup() =
         if not isDisposed then
             isDisposed <- true
-            renderer |> Option.iter (fun r -> (r :> IDisposable).Dispose())
-            renderer <- None
-            frontBitmap |> Option.iter (fun b -> b.Dispose())
-            backBitmap |> Option.iter (fun b -> b.Dispose())
-            frontBitmap <- None
-            backBitmap <- None
-
+            this.ReleaseGpuResources()
 
     //===============================================================
     // Input Handlers/Camera Controls

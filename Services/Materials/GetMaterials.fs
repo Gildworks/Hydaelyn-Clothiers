@@ -1,19 +1,412 @@
 namespace Hydaelyn_Clothiers.Services.Materials
 
+open Constants
+
 open System.Collections.Generic
 
 open xivModdingFramework.Materials.DataContainers
 open xivModdingFramework.Models.ModelTextures
+open xivModdingFramework.Textures.Enums
+open xivModdingFramework.Textures.FileTypes
+
+
+//Some quick type definitions that will be used for building materials on the GPU instead of the CPU for speeeeeed
+type RawTexture =
+    {
+        Width       : int
+        Height      : int
+        Pixels      : byte[]
+    }
+
+//This one is complicated because it's everything the shader needs to build the material essentially from "scratch".
+type LiveMaterialData = 
+    {
+        Diffuse             : RawTexture option
+        Normal              : RawTexture
+        Mask                : RawTexture option
+        Index               : RawTexture option
+        ColorSet            : float32[]
+        EmissiveMultiplier  : float32[]
+        AlphaMultiplier     : float32
+        AllowTranslucency   : bool
+    }
+
+
+//Same as above, but for character data rather than gear data
+type LiveCharacterData =
+    {
+        Diffuse             : RawTexture option
+        Normal              : RawTexture
+        Mask                : RawTexture option
+        DiffuseMultiplier   : float32[]
+        EmissiveMultiplier  : float32[]
+        SecondaryColor      : float32[]
+        AlphaMultiplier     : float32
+        AllowTranslucency   : bool
+        MetalnessConstant   : float32
+        BonusRole           : int
+        BonusBlends         : bool
+        SecondBonusRole     : int
+        IsHrothgar          : bool
+        AlphaFromUv2        : bool
+    }
+
+//This is a fun one because it's mostly small repeating textures like chainmail or linen weave, stuff like that.
+type TileSet =
+    {
+        NormalLayers        : RawTexture[]
+        OrbLayers           : RawTexture[]
+    }
 
 
 module GetMaterials =
     let buildSlotMaterials  (dye1: int) (dye2: int)
+                            (colors: CustomModelColors)
                             (baseMaterials: IDictionary<string, XivMtrl>)
                             (materialPaths: string list)
                             : MaterialTextures list =
         materialPaths
         |> List.map (fun path ->
             let baseMtrl = baseMaterials.[path]
-            let dyed = DyeMaterial.addDyeToMaterial dye1 dye2 baseMtrl |> Async.AwaitTask |> Async.RunSynchronously
-            TextureData.getHCMaterial dyed (CustomModelColors()) |> Async.AwaitTask |> Async.RunSynchronously
+            let dyed = 
+                if dye1 < 0 && dye2 < 0 then baseMtrl
+                else DyeMaterial.addDyeToMaterial dye1 dye2 baseMtrl |> Async.AwaitTask |> Async.RunSynchronously
+            TextureData.getHCMaterial dyed colors |> Async.AwaitTask |> Async.RunSynchronously
         )
+
+
+//This is where we send per-material parameters to the fragment shader to select the right shader branch/logic.
+// This will be more important later when I finally get up the motivation to split the single uber shader into multiple files for each parameter/shader pack
+module MaterialParams = 
+    let shaderPackId (pack: ShaderHelpers.EShaderPack) : int =
+        match pack with
+        | ShaderHelpers.EShaderPack.Iris -> cPackIris
+        | ShaderHelpers.EShaderPack.Skin -> cPackSkin
+        | ShaderHelpers.EShaderPack.Hair -> cPackHair
+        | ShaderHelpers.EShaderPack.CharacterTattoo -> cPackTattoo
+        | _ -> cPackGear
+
+    
+    // The shder pack IDs being sent to the general shader. Hair is excluded because we do some Order Independant Transparency stuff that requires it to have its own shader.
+    let coloredPackIds = [ cPackIris; cPackSkin; cPackTattoo ]
+
+    // Does this material's color come from a color choice in the UI? False if it comes from a colorset.
+    let isColoredPack (pack: ShaderHelpers.EShaderPack) : bool =
+        match pack with
+        | ShaderHelpers.EShaderPack.Iris
+        | ShaderHelpers.EShaderPack.Skin
+        | ShaderHelpers.EShaderPack.Hair
+        | ShaderHelpers.EShaderPack.CharacterTattoo -> true
+        | _ -> false
+
+
+    // Quick ID to choose a legacy vs Dawntrail path. Technically I think all gear has been updated to the Dawntrail data, but we keep the legacy path in just in case.
+    let colorsetVariant (pack: ShaderHelpers.EShaderPack) : int =
+        match pack with
+        | ShaderHelpers.EShaderPack.CharacterLegacy -> cColorsetLegacy
+        | _ -> cColorsetModern
+
+    let colorsetVariants = [ cColorsetModern; cColorsetLegacy ]
+
+
+//Alright, this is probably the second biggest departure from the previous approach, and certainly the most technically advanced, I barely understand half of this.
+//Essentially, FFXIV doesn't have baked textures for most of the gear, especially the newer gear. It's assembled on the GPU and pretty much created live.
+//Baking this to a texture is a bit expensive and puts things that SHOULD be handled by the GPU onto the CPU.
+//So instead, what I'm trying to do here is reconstruct how the game actually does materials and the like. It definitely seems to result in fewer obvious seams.
+module RawMaterials =
+    //Dawntrail introduced some differences into the colorset rows with the graphical update, so for simplicity's sake, I'm only handling the updated gear for now.
+    //Eventually I'll try to do the same thing for legacy gear, but that's a whole can of worms I'm not ready to open yet.
+    let isEligible (mtrl: XivMtrl) : bool =
+        let hasShpk =
+            match mtrl.ShaderPack with
+            | ShaderHelpers.EShaderPack.Character
+            | ShaderHelpers.EShaderPack.CharacterLegacy
+            | ShaderHelpers.EShaderPack.CharacterGlass
+            | ShaderHelpers.EShaderPack.CharacterScroll
+            | ShaderHelpers.EShaderPack.CharacterInc
+            | ShaderHelpers.EShaderPack.CharacterStockings 
+            | ShaderHelpers.EShaderPack.CharacterReflection
+            | ShaderHelpers.EShaderPack.CharacterTransparency -> true
+            | _ -> false
+        hasShpk
+        && not (isNull mtrl.ColorSetData)
+        && mtrl.ColorSetData.Count >= 1024
+
+
+    let private alphaMultiplier (mtrl: XivMtrl) : float32 =
+        let constant =
+            mtrl.ShaderConstants
+            |> Seq.tryFind (fun c -> c.ConstantId = cAlphaThresholdId)
+        match constant with
+        | Some c when c.Values.Count > 0 && c.Values.[0] <> 0.0f -> 1.0f / c.Values.[0]
+        | _ -> 1.0f
+
+
+    let private emissiveMultiplier (mtrl: XivMtrl) : float32[] =
+        let constant =
+            mtrl.ShaderConstants
+            |> Seq.tryFind (fun c -> c.ConstantId = cEmissiveColorConstantId)
+        match constant with
+        | Some c when c.Values.Count >= 3 ->
+            [| c.Values.[0]*c.Values.[0]; c.Values.[1]*c.Values.[1]; c.Values.[2]*c.Values.[2] |]
+        | _ -> [| 1.0f; 1.0f; 1.0f |]
+
+
+    let colorsetFloats (mtrl: XivMtrl) : float32[] =
+        mtrl.ColorSetData
+        |> Seq.truncate 1024
+        |> Seq.map float32
+        |> Array.ofSeq
+
+
+    //Basically same as above, but this time taking dyes into account
+    let dyedColorsetFloats (baseMtrl: XivMtrl) (dye1: int) (dye2: int) : Async<float32[]> =
+        async {
+            if dye1 < 0 && dye2 < 0 then return colorsetFloats baseMtrl
+            else
+                let! dyed = DyeMaterial.addDyeToMaterial dye1 dye2 baseMtrl |> Async.AwaitTask
+                return colorsetFloats dyed
+        }
+
+
+    let private keyValue (mtrl: XivMtrl) (keyId: uint32) : uint32 option =
+        mtrl.ShaderKeys
+        |> Seq.tryFind (fun k -> k.KeyId = keyId)
+        |> Option.map (fun k -> k.Value)
+
+
+    //Color constants are stored as sRGB, we need to square them back to ~linear
+    let private constColor (mtrl: XivMtrl) (constantId: uint32) (fallback: float32) : float32[] =
+        match mtrl.ShaderConstants |> Seq.tryFind (fun c -> c.ConstantId = constantId) with
+        | Some c when c.Values.Count >= 3 ->
+            [| c.Values.[0] * c.Values.[0]; c.Values.[1] * c.Values.[1]; c.Values.[2] * c.Values.[2] |]
+        | _ -> [| fallback * fallback; fallback * fallback; fallback * fallback |]
+
+
+    let private floatConst (mtrl: XivMtrl) (constantId: uint32) (fallback: float32) : float32 =
+        match mtrl.ShaderConstants |> Seq.tryFind (fun c -> c.ConstantId = constantId) with
+        | Some c when c.Values.Count >= 1 -> c.Values.[0]
+        | _ -> fallback
+
+
+    //Shaderpacks have things listed as bonus colors or something, handling that here
+    let private bonusRoles (mtrl: XivMtrl) : int * bool * int =
+        match mtrl.ShaderPack with
+        | ShaderHelpers.EShaderPack.Skin ->
+            if keyValue mtrl cSkinCompatKeyId = Some cSkinCompatKeyValue then
+                cRoleNone, false, cRoleNone
+            else
+                match keyValue mtrl cSkinPartKeyId with
+                | Some v when v = cSkinPartFace -> cRoleLip, true, cRoleNone
+                | Some v when v = cSkinPartHrothgar ->
+                    // Hrothgar fur: hair colour, with the highlight as a second tone
+                    cRoleHair, false, cRoleHairHighlight
+                | Some v when v = cSkinPartBody -> cRoleNone, false, cRoleNone
+                | Some _ -> cRoleNone, false, cRoleNone
+                | None -> cRoleLip, true, cRoleNone
+
+        | ShaderHelpers.EShaderPack.Hair ->
+            match keyValue mtrl cHairPartKeyId with
+            | Some v when v = cHairPartFace -> cRoleTattoo, false, cRoleNone
+            | Some v when v = cHairPartHair -> cRoleHairHighlight, false, cRoleNone
+            // No key: the bake's default is the highlight, falling back to hair
+            | _ -> cRoleHairHighlight, false, cRoleNone
+
+        | ShaderHelpers.EShaderPack.CharacterTattoo ->
+            // Tattoo tints toward the tattoo colour, or the highlight on faces
+            match keyValue mtrl cHairPartKeyId with
+            | Some v when v = cHairPartHair -> cRoleHairHighlight, false, cRoleNone
+            | _ -> cRoleTattoo, false, cRoleNone
+
+        | _ -> cRoleNone, false, cRoleNone
+
+
+    let isColorEligible (mtrl: XivMtrl) : bool =
+        match mtrl.ShaderPack with
+        | ShaderHelpers.EShaderPack.Skin
+        | ShaderHelpers.EShaderPack.Iris
+        | ShaderHelpers.EShaderPack.CharacterTattoo
+        | ShaderHelpers.EShaderPack.Hair -> true
+        | _ -> false
+
+
+    let loadRawMaterial (mtrl: XivMtrl) (dye1: int) (dye2: int) : Async<LiveMaterialData option> =
+        async {
+            if not (isEligible mtrl) then return None else
+
+            let mutable diffuse : RawTexture option = None
+            let mutable normal  : RawTexture option = None
+            let mutable mask    : RawTexture option = None
+            let mutable index   : RawTexture option = None
+
+            let textures =
+                mtrl.Textures
+                |> Seq.filter (fun t ->
+                    not (System.String.IsNullOrWhiteSpace t.Dx11Path)
+                    && not (cDummyTexturePattern.IsMatch t.Dx11Path)
+                )
+                |> Seq.filter (fun t ->
+                    t.Sampler.SamplerId <> ShaderHelpers.ESamplerId.g_SamplerSpecularMap1
+                    && t.Sampler.SamplerId <> ShaderHelpers.ESamplerId.g_SamplerColorMap1
+                    && t.Sampler.SamplerId <> ShaderHelpers.ESamplerId.g_SamplerNormalMap1
+                    && t.Sampler.SamplerId <> ShaderHelpers.ESamplerId.g_SamplerWaveMap1                
+                )
+                |> List.ofSeq
+
+            for tex in textures do
+                let usage = mtrl.ResolveFullUsage(tex)
+                let wanted =
+                    match usage with
+                    | XivTexType.Diffuse -> diffuse.IsNone
+                    | XivTexType.Specular
+                    | XivTexType.Mask
+                    | XivTexType.Skin -> mask.IsNone
+                    | XivTexType.Normal -> normal.IsNone
+                    | XivTexType.Index -> index.IsNone
+                    | _ -> false
+
+                if wanted then
+                    let! texData = Tex.GetXivTex(tex.Dx11Path, false) |> Async.AwaitTask
+                    let! pixels = texData.GetRawPixels() |> Async.AwaitTask
+                    let raw = { Width = texData.Width; Height = texData.Height; Pixels = pixels }
+                    match usage with
+                    | XivTexType.Diffuse -> diffuse <- Some raw
+                    | XivTexType.Specular
+                    | XivTexType.Mask
+                    | XivTexType.Skin -> mask <- Some raw
+                    | XivTexType.Normal -> normal <- Some raw
+                    | XivTexType.Index -> index <- Some raw
+                    | _ -> ()
+
+            match normal with
+            | None ->
+                //If there's no normal map, there's also no index or opacity source, so we should just fall back to the old baked path to be safe
+                return None
+            | Some normalTex ->
+                let! colorSet = dyedColorsetFloats mtrl dye1 dye2
+                return Some {
+                    Diffuse = diffuse
+                    Normal = normalTex
+                    Mask = mask
+                    Index = index
+                    ColorSet = colorSet
+                    EmissiveMultiplier = emissiveMultiplier mtrl
+                    AlphaMultiplier = alphaMultiplier mtrl
+                    AllowTranslucency = int (mtrl.MaterialFlags &&& EMaterialFlags1.EnableTranslucency) <> 0
+                }
+        }
+
+    let private hairAlphaFromUv2 (mtrl: XivMtrl) : bool =
+        keyValue mtrl cHairPartKeyId <> Some cHairPartFace
+
+    //Same as above, but for materials whose color comes from a palette selection rather than colorset data
+    let loadCharacterMaterial (mtrl: XivMtrl) : Async<LiveCharacterData option> =
+        async {
+            if not (isColorEligible mtrl) then return None else
+
+            let mutable diffuse     : RawTexture option = None
+            let mutable normal      : RawTexture option = None
+            let mutable mask        : RawTexture option = None
+
+            let textures =
+                mtrl.Textures
+                |> Seq.filter (fun t ->
+                    not (System.String.IsNullOrWhiteSpace t.Dx11Path)
+                    && not (cDummyTexturePattern.IsMatch t.Dx11Path)
+                )
+                |> Seq.filter (fun t ->
+                    t.Sampler.SamplerId <> ShaderHelpers.ESamplerId.g_SamplerSpecularMap1
+                    && t.Sampler.SamplerId <> ShaderHelpers.ESamplerId.g_SamplerColorMap1
+                    && t.Sampler.SamplerId <> ShaderHelpers.ESamplerId.g_SamplerNormalMap1
+                    && t.Sampler.SamplerId <> ShaderHelpers.ESamplerId.g_SamplerWaveMap1
+                )
+                |> List.ofSeq
+
+            for tex in textures do
+                let usage = mtrl.ResolveFullUsage(tex)
+                let wanted =
+                    match usage with
+                    | XivTexType.Diffuse -> diffuse.IsNone
+                    | XivTexType.Specular
+                    | XivTexType.Mask
+                    | XivTexType.Skin -> mask.IsNone
+                    | XivTexType.Normal -> normal.IsNone
+                    | _ -> false
+
+                if wanted then
+                    let! texData = Tex.GetXivTex(tex.Dx11Path, false) |> Async.AwaitTask
+                    let! pixels = texData.GetRawPixels() |> Async.AwaitTask
+                    let raw =
+                        {
+                            Width = texData.Width
+                            Height = texData.Height
+                            Pixels = pixels
+                        }
+                    match usage with
+                    | XivTexType.Diffuse -> diffuse <- Some raw
+                    | XivTexType.Specular
+                    | XivTexType.Mask
+                    | XivTexType.Skin -> mask <- Some raw
+                    | XivTexType.Normal -> normal <- Some raw
+                    | _ -> ()
+
+            match normal with
+            | None -> return None
+            | Some normalTex ->
+                let bonusRole, bonusBlends, secondRole = bonusRoles mtrl
+                return Some {
+                    Diffuse = diffuse
+                    Normal = normalTex
+                    Mask = mask
+                    DiffuseMultiplier = constColor mtrl cDiffuseColorConstantId 1.0f
+                    EmissiveMultiplier = constColor mtrl cEmissiveColorConstantId 0.0f
+                    SecondaryColor = constColor mtrl cScleraColorConstantId 1.0f
+                    AlphaMultiplier = alphaMultiplier mtrl
+                    AllowTranslucency = int (mtrl.MaterialFlags &&& EMaterialFlags1.EnableTranslucency) <> 0
+                    MetalnessConstant = 1.0f - floatConst mtrl cMetalnessConstantId 1.0f
+                    BonusRole = bonusRole
+                    BonusBlends = bonusBlends
+                    SecondBonusRole = secondRole
+                    IsHrothgar = (keyValue mtrl cSkinPartKeyId = Some cSkinPartHrothgar)
+                    AlphaFromUv2 = hairAlphaFromUv2 mtrl
+                }                        
+        }
+
+
+//This is where we handle the smaller, repeating patterns like chainmail or leather grain, stuff like that. This is a huge reason I wanted to adopt this technique, too.
+module TileTextures =
+    let mutable private cache   : TileSet option = None
+    let private cacheLock = obj ()
+
+    let private loadArray (path: string) : Async<RawTexture[]> =
+        async {
+            let! tex = Tex.GetXivTex(path, false) |> Async.AwaitTask
+            let layerCount = max 1 tex.Layers
+            let! layers =
+                [ 0 .. layerCount - 1 ]
+                |> List.map (fun layer ->
+                    async {
+                        let! pixels = tex.GetRawPixels(layer) |> Async.AwaitTask
+                        return { Width = tex.Width; Height = tex.Height; Pixels = pixels }
+                    }
+                )
+                |> Async.Sequential
+            return layers
+        }
+
+    let getTiles () : Async<TileSet> =
+        async {
+            match cache with
+            | Some tiles -> return tiles
+            | None ->
+                let! normals = loadArray cTileNormPath
+                let! orbs = loadArray cTileOrbPath
+                let tiles = { NormalLayers = normals; OrbLayers = orbs }
+                lock cacheLock (fun () ->
+                    if cache.IsNone then cache <- Some tiles
+                )
+                return
+                    match cache with
+                    | Some cached -> cached
+                    | None -> tiles
+        }

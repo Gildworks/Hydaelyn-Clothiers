@@ -14,5 +14,12 @@
 	<UserControl.Styles>
 		<mi:MaterialIconStyles />
 	</UserControl.Styles>
+	<Grid ColumnDefinitions="*, 5, 3*, 5, *">
+		<ScrollViewer Grid.Column="0"></ScrollViewer>
+		<GridSplitter Grid.Column="1" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+		<Grid Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0">
+			<render:RenderSurfaceHost HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+		</Grid>
+	</Grid>
 	
 </UserControl>

@@ -6,10 +6,19 @@ open GearItemService
 
 open Hydaelyn_Clothiers.Services.EquipSlot
 
+open System
+
 open xivModdingFramework.General.Enums
+open xivModdingFramework.Items.DataContainers
+open xivModdingFramework.Models.ModelTextures
 
 
 module CharacterService =
+
+    type LipIntensity =
+        | Dark
+        | Light
+        | NoColor
 
     type CharacterColorCustomizations =
         {
@@ -19,9 +28,10 @@ module CharacterService =
             MainEye         : SharpDX.Color
             Heterochromia   : bool
             OddEye          : SharpDX.Color option
+            HasLimbalRing   : bool
             Skin            : SharpDX.Color
             Lips            : SharpDX.Color
-            LipIntensity    : string
+            LipIntensity    : LipIntensity
             Tattoo          : SharpDX.Color
             Facepaint       : SharpDX.Color
         }
@@ -45,10 +55,10 @@ module CharacterService =
             Race            : XivBaseRace
             Tribe           : XivSubRace
             Gender          : XivGender
-            Hair            : GearItem option
-            Ears            : GearItem option
-            Face            : GearItem option
-            Tail            : GearItem option
+            Hair            : XivCharacter option
+            Ears            : XivCharacter option
+            Face            : XivCharacter option
+            Tail            : XivCharacter option
             Customizations  : CharacterCustomizations
         }
  
@@ -100,9 +110,10 @@ module CharacterService =
             MainEye = SharpDX.Color.Black
             Heterochromia = false
             OddEye = None
+            HasLimbalRing = false
             Skin = SharpDX.Color.Tan
             Lips = SharpDX.Color.Red
-            LipIntensity = "Dark"
+            LipIntensity = LipIntensity.Dark
             Tattoo = SharpDX.Color.BlueViolet
             Facepaint = SharpDX.Color.AliceBlue
         }
@@ -123,9 +134,9 @@ module CharacterService =
 
     let _defaultCharacter : CharacterModel =
         {
-            Race = XivBaseRace.AuRa
-            Tribe = XivSubRace.AuRa_Xaela
-            Gender = XivGender.Female
+            Race = XivBaseRace.Hyur
+            Tribe = XivSubRace.Hyur_Midlander
+            Gender = XivGender.Male
             Hair = None
             Ears = None
             Face = None
@@ -196,15 +207,23 @@ module CharacterService =
         member this.GetCharacterHairstyle =
             _characterModel.Hair
 
-        member this.SetCharacterHairStyle (v: GearItem option) =
+        member this.SetCharacterHairStyle (v: XivCharacter option) =
             _characterModel <- { _characterModel with Hair = v }
+
+
+        // Face
+        member this.GetCharacterFace =
+            _characterModel.Face
+
+        member this.SetCharacterFace (v: XivCharacter option) =
+            _characterModel <- { _characterModel with Face = v }
 
 
         // Ears
         member this.GetCharacterEars =
             _characterModel.Ears
 
-        member this.SetCharacterEars (v: GearItem option) =
+        member this.SetCharacterEars (v: XivCharacter option) =
             _characterModel <- { _characterModel with Ears = v }
 
         
@@ -212,7 +231,7 @@ module CharacterService =
         member this.GetCharacterTail =
             _characterModel.Tail
 
-        member this.SetCharacterTail (v: GearItem option) =
+        member this.SetCharacterTail (v: XivCharacter option) =
             _characterModel <- { _characterModel with Tail = v }
 
 
@@ -334,5 +353,78 @@ module CharacterService =
             }
 
 
+        //============================
+        // Character Part Methods
+        //============================
+
+        member this.GetCharacterPart (slot: GearItemSlot) : XivCharacter option =
+            match slot with
+            | GearItemSlot.Hair -> _characterModel.Hair
+            | GearItemSlot.Face -> _characterModel.Face
+            | GearItemSlot.Ear -> _characterModel.Ears
+            | GearItemSlot.Tail -> _characterModel.Tail
+            | _ -> None //Shouldn't hit this, just a fallback.
+
+        member this.SetCharacterPart (slot: GearItemSlot) (item: XivCharacter option) =
+            match slot with
+            | GearItemSlot.Hair -> _characterModel <- { _characterModel with Hair = item }
+            | GearItemSlot.Face -> _characterModel <- { _characterModel with Face = item }
+            | GearItemSlot.Ear  -> _characterModel <- { _characterModel with Ears = item }
+            | GearItemSlot.Tail -> _characterModel <- { _characterModel with Tail = item }
+            | _ -> () //Shouldn't hit this, just putting it here for completeness.
+
 module CharacterState =
     let character = CharacterService.GlamourService()
+
+
+// Quick module to just convert between our custom colors and XIV Modding Framework's
+module CharacterColors =
+    
+    let toCustomModelColors (colors: CharacterService.CharacterColorCustomizations) : CustomModelColors =
+        let custom = CustomModelColors()
+
+        custom.SkinColor <- colors.Skin
+        custom.EyeColor <- colors.MainEye
+        custom.HairColor <- colors.Hair
+        custom.TattooColor <- colors.Tattoo
+
+        //Since the framework still samples the highlight color even when it's disabled,
+        //  we just match it to the main hair color if the highlights are disabled.
+        custom.HairHighlightColor <-
+            if colors.ApplyHighlights then
+                colors.HairHighlight
+                |> Option.defaultValue colors.Hair
+                |> Nullable
+            else
+                Nullable colors.Hair
+
+        // Lip color intensity set to "None" should just use the neutral default
+        match colors.LipIntensity with
+        | CharacterService.LipIntensity.Dark
+        | CharacterService.LipIntensity.Light -> custom.LipColor <- colors.Lips
+        | CharacterService.LipIntensity.NoColor ->
+            custom.LipColor <- SharpDX.Color(0uy, 0uy, 0uy, 0uy)
+
+        custom
+
+    let supportsLimbalRing (race: XivBaseRace) = race = XivBaseRace.AuRa
+
+    let toPalette (colors: CustomModelColors) : float32[] =
+        let raw (c: SharpDX.Color) =
+            [| float32 c.R / 255.0f; float32 c.G / 255.0f; float32 c.B / 255.0f; float32 c.A / 255.0f |]
+        let squared (c: SharpDX.Color) =
+            let v = raw c
+            [| v.[0] * v.[0]; v.[1] * v.[1]; v.[2] * v.[2]; v.[3] |]
+
+        let highlight =
+            if colors.HairHighlightColor.HasValue then colors.HairHighlightColor.Value
+            else colors.HairColor
+
+        Array.concat [
+            raw colors.SkinColor
+            raw colors.HairColor
+            raw highlight
+            squared colors.EyeColor
+            squared colors.LipColor
+            raw colors.TattooColor
+        ]

@@ -7,7 +7,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="services\AsyncCache.fs" />
+    <Compile Include="services\EventService.fs" />
     <Compile Include="Services\CameraService.fs" />
+    <Compile Include="services\CameraState.fs" />
+    <Compile Include="services\RenderPane.fs" />
     <Compile Include="Services\ResourceLoader.fs" />
     <Compile Include="Services\ErrorState.fs" />
     <Compile Include="Services\Constants.fs" />
@@ -17,16 +21,20 @@
     <Compile Include="Services\Items\EquipSlotService.fs" />
     <Compile Include="Services\Items\GearItemService.fs" />
     <Compile Include="Services\Items\GearFilterService.fs" />
+    <Compile Include="services\items\CharacterItemService.fs" />
     <Compile Include="Services\Materials\ResolveMaterial.fs" />
     <Compile Include="Services\Materials\GetTextures.fs" />
     <Compile Include="Services\Materials\DyeMaterial.fs" />
     <Compile Include="services\materials\GetMaterials.fs" />
-    <Compile Include="Services\Render\VeldridService.fs" />
     <Compile Include="Services\CharacterService.fs" />
+    <Compile Include="services\render\RenderServices.fs" />
+    <Compile Include="Services\Render\VeldridService.fs" />
+    <Compile Include="services\models\VisibilityFlags.fs" />
     <Compile Include="Services\Models\ModelLoader.fs" />
     <Compile Include="Services\Models\GetGeometry.fs" />
+	<Compile Include="services\render\SceneBuilder.fs" />
     <Compile Include="Services\InitService.fs" />
-    <AvaloniaResource Include="Assets\**" />
+	<AvaloniaResource Include="Assets\**" />
   </ItemGroup>
 
 	<ItemGroup>
@@ -43,6 +51,13 @@
     <Compile Include="ViewModels\CharacterViewModel.fs" />
     <Compile Include="ViewModels\HomeViewModel.fs" />
     <Compile Include="ViewModels\MainViewModel.fs" />
+    <None Include="Assets\Shaders\character.vert" />
+    <None Include="assets\shaders\character_colored.frag" />
+    <None Include="assets\shaders\character_live.frag" />
+    <None Include="assets\shaders\composite.frag" />
+    <None Include="assets\shaders\composite.vert" />
+    <None Include="assets\shaders\downsample.frag" />
+    <None Include="assets\shaders\hair.frag" />
     <Compile Include="views\CharacterView.axaml.fs" />
     <Compile Include="Views\GlamourView.axaml.fs" />
     <Compile Include="Views\HomeView.axaml.fs" />
@@ -69,8 +84,8 @@
 
   <ItemGroup>
     <Compile Include="Controls\VeldridControl.fs" />
-	<Folder Include="Assets\Shaders\" />
     <Folder Include="libs\" />
+	<Folder Include="Assets\Shaders\" />
 	<None Include="NotAssetCc.exe">
 	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 	</None>

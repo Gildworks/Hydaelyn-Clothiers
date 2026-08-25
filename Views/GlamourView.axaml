@@ -502,7 +502,7 @@
 
 				<!-- Middle / Render Pane -->
 				<Grid Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0">
-					<render:VeldridControl HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+					<render:RenderSurfaceHost HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
 				</Grid>
 				<GridSplitter Grid.Column="3" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
 

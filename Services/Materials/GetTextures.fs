@@ -1,5 +1,9 @@
 ﻿namespace Hydaelyn_Clothiers.Services.Materials
 
+// IMPORTANT READ READ READ
+// This file may be fully deprecated at this point, since I'm doing live materials like the game does.
+// In addition to the live materials being faster (since they process on the GPU instead of the CPU), it results in *much* higher quality.
+// I'm only leaving this in on the off chance that I discover later that there is an issue with the live material path.
 open xivModdingFramework.Materials.DataContainers
 open xivModdingFramework.Models.ModelTextures
 open xivModdingFramework.Models.DataContainers

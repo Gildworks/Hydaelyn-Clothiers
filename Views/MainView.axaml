@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+			 xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:Class="Hydaelyn_Clothiers.Views.MainView"
              x:DataType="vm:MainViewModel">
@@ -13,11 +14,25 @@
     </Design.DataContext>
 
 	<Grid RowDefinitions="Auto, *">
-		<StackPanel Orientation="Horizontal" Spacing="20" Margin="20">
-			<Button Content="Start" Command="{Binding ReturnHomeCommand}" />
-			<TextBlock Text="{Binding InitializationStateMessage}" VerticalAlignment="Center" />
-		</StackPanel>
-		<ContentControl Grid.Row="1" Content="{Binding CurrentViewModel}" />
+		<Grid ColumnDefinitions="*, 3*, *" Height="54" Margin="12, 0" >
+			<Button Grid.Column="0" Content="Start" Command="{Binding ReturnHomeCommand}"/>
+			<TextBlock Grid.Column="1" Text="{Binding InitializationStateMessage}" VerticalAlignment="Center" />
+			<Border Grid.Column="2">
+				<StackPanel Orientation="Horizontal" Spacing="2">
+					<ToggleButton Classes="hc-seg" Content="Character" IsChecked="{Binding IsCharacterActive, Mode=OneWay}"
+								  Command="{Binding NavigateCharacterCommand}" />
+					<ToggleButton Classes="hc-seg" Content="Glamour" IsChecked="{Binding IsGlamourActive, Mode=OneWay}"
+								  Command="{Binding NavigateGlamourCommand}" />
+				</StackPanel>
+			</Border>
+		</Grid>
+		<Grid Grid.Row="1" x:Name="ContentArea">
+			<render:VeldridControl Margin="{Binding RenderMargin}"
+								   IsVisible="{Binding RenderVisible}"
+								   HorizontalAlignment="Stretch"
+								   VerticalAlignment="Stretch" />
+			<ContentControl Content="{Binding CurrentViewModel}" />
+		</Grid>
 	</Grid>
     
 </UserControl>

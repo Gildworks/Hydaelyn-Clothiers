@@ -1,5 +1,7 @@
 ﻿module Constants
 
+open System.Text.RegularExpressions
+
 let cHeadString : string = "met"
 let cBodyString : string = "top"
 let cHandString : string = "glv"
@@ -23,7 +25,14 @@ let cFaceSuffix : string = "fac"
 let cTailSuffix : string = "til"
 
 
+// Bone names
+let cBustBoneName : string = "j_mune"
+
+
 // Property Changed Names
+[<Literal>]
+let cGearChangedPrefix : string = "GearChanged"
+
 [<Literal>]
 let cGearChangeHeadSlot : string = "GearChangedHead"
 
@@ -39,6 +48,9 @@ let cGearChangeLegsSlot : string = "GearChangedLegs"
 [<Literal>]
 let cGearChangeFeetSlot : string = "GearChangedFeet"
 
+
+[<Literal>]
+let cDyeChangedPrefix : string = "DyeChanged_"
 
 [<Literal>]
 let cDyeChangeHeadSlot1 : string = "DyeChanged_HeadSlot1"
@@ -72,6 +84,64 @@ let cDyeChangeLegsSlot2 : string = "DyeChanged_LegsSlot2"
 let cDyeChangeFeetSlot2 : string = "DyeChanged_FeetSlot2"
 
 
+[<Literal>]
+let cCharacterChangedPrefix : string = "CharacterChanged_"
+
+[<Literal>]
+let cCharacterChangedIdentity : string = cCharacterChangedPrefix + "Identity"
+
+[<Literal>]
+let cCharacterChangedHair : string = cCharacterChangedPrefix + "Hair"
+
+[<Literal>]
+let cCharacterChangedFace : string = cCharacterChangedPrefix + "Face"
+
+[<Literal>]
+let cCharacterChangedEar : string = cCharacterChangedPrefix + "Ear"
+
+[<Literal>]
+let cCharacterChangedTail : string = cCharacterChangedPrefix + "Tail"
+
+
+[<Literal>]
+let cCharacterColorChangedPrefix : string = "CharacterColorChanged_"
+
+[<Literal>]
+let cCharacterColorChangedSkin : string = cCharacterColorChangedPrefix + "Skin"
+
+[<Literal>]
+let cCharacterColorChangedHair : string = cCharacterColorChangedPrefix + "Hair"
+
+[<Literal>]
+let cCharacterColorChangedEyes : string = cCharacterColorChangedPrefix + "Eyes"
+
+[<Literal>]
+let cCharacterColorChangedLips : string = cCharacterColorChangedPrefix + "Lips"
+
+[<Literal>]
+let cCharacterColorChangedTats : string = cCharacterColorChangedPrefix + "Tats"
+
+[<Literal>]
+let cCharacterColorChangedPaint : string = cCharacterColorChangedPrefix + "Paint"
+
+[<Literal>]
+let cCharacterColorChangedHighlight : string = cCharacterColorChangedPrefix + "Highlight"
+
+[<Literal>]
+let cCharacterColorChangedEye : string = cCharacterColorChangedPrefix + "Eye"
+
+[<Literal>]
+let cCharacterColorChangedLip : string = cCharacterColorChangedPrefix + "Lip"
+
+[<Literal>]
+let cCharacterColorChangedTattoo : string = cCharacterColorChangedPrefix + "Tattoo"
+
+[<Literal>]
+let cCharacterChangedColors : string = cCharacterColorChangedPrefix + "Colors"
+
+
+[<Literal>]
+let cCharacterCustomizationsChanged : string = "CharacterCustomizationsChanged"
 
 let cDyeList    : string list =
     let dyeDict = 
@@ -81,3 +151,93 @@ let cDyeList    : string list =
             ).Result
         res |> Seq.map(fun kvp -> kvp.Value) |> Seq.toList
     dyeDict
+
+
+//Adding some game data constants since they're referenced in a couple places
+[<Literal>]
+let cAlphaThresholdId : uint32 = 0x29AC0223u
+
+[<Literal>]
+let cDefaultSpecPower : float32 = 16.0f
+
+[<Literal>]
+let cEmissiveColorConstantId = 0x38A64362u
+
+[<Literal>]
+let cDiffuseColorConstantId = 0x2C2A34DDu
+
+[<Literal>]
+let cScleraColorConstantId  = 0x11C90091u
+
+[<Literal>]
+let cMetalnessConstantId    = 0x59BDA0B1u
+
+[<Literal>]
+let cSkinCompatKeyId        = 0xB616DC5Au
+
+[<Literal>]
+let cSkinCompatKeyValue     = 0x600EF9DFu
+
+[<Literal>]
+let cSkinPartKeyId          = 0x380CAED0u
+
+[<Literal>]
+let cSkinPartBody           = 0x2BDB45F1u
+
+[<Literal>]
+let cSkinPartFace           = 0xF5673524u
+
+[<Literal>]
+let cSkinPartHrothgar       = 0x57FF3B64u
+
+[<Literal>]
+let cHairPartKeyId          = 0x24826489u
+
+[<Literal>]
+let cHairPartHair           = 0xF7B8956Eu
+
+[<Literal>]
+let cHairPartFace           = 0x6E5B8F10u
+
+
+//Some default pack IDs since it'll make things easier to read.
+[<Literal>]
+let cPackGear = 0
+[<Literal>]
+let cPackIris = 1
+[<Literal>]
+let cPackSkin = 2
+[<Literal>]
+let cPackHair = 3
+[<Literal>]
+let cPackTattoo = 4
+
+[<Literal>]
+let cRoleNone = 0
+[<Literal>]
+let cRoleSkin = 1
+[<Literal>]
+let cRoleHair = 2
+[<Literal>]
+let cRoleHairHighlight = 3
+[<Literal>]
+let cRoleEye = 4
+[<Literal>]
+let cRoleLip = 5
+[<Literal>]
+let cRoleTattoo = 6
+
+[<Literal>]
+let cColorsetModern = 0
+[<Literal>]
+let cColorsetLegacy = 1
+
+
+//Also adding some commonly accessed paths here, though not as literals because I think they might count as dynamic?
+let cDummyTexturePattern = Regex("bgcommon\\/texture\\/.*dummy.*\\.tex")
+
+[<Literal>]
+let cTileNormPath = "chara/common/texture/tile_norm_array.tex"
+
+[<Literal>]
+let cTileOrbPath = "chara/common/texture/tile_orb_array.tex"

@@ -74,6 +74,10 @@ type GlamourViewModel() as this =
     let mutable _itemLevel              : int       = 9999
 
 
+    //Don't reinitialize on view switches, we don't need to keep reloading gear, that's wasteful
+    let mutable _initialized : bool = false
+
+
     // Internal functions
 
     // Clear Equipment Slot
@@ -229,6 +233,8 @@ type GlamourViewModel() as this =
     // Populates the gear cache, assigns default gear to empty slots, then applies basic global filters
     member this.InitializeDataAsync =
         async {
+            if _initialized then () else
+            _initialized <- true
             try
                 let! loadedGear = GetEquipment() |> Async.StartAsTask |> Async.AwaitTask
                 _fullGearList <- loadedGear

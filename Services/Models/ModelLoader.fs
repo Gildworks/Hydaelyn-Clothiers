@@ -6,7 +6,9 @@ open Constants
 
 open Serilog
 
+open System
 open System.Collections.Generic
+open System.Numerics
 open System.Threading.Tasks
 
 open xivModdingFramework.Items.Interfaces
@@ -112,3 +114,19 @@ module ModelLoader =
                     Log.Debug("No model for selected race, walking race tree...")
                     return! walkRaceTree item raceTree race slot
         }
+
+module BodyScaling =
+
+    let private scaleCurve (percent: float32) : Vector3 =
+        let p = Math.Clamp(percent, 0.0f, 300.0f)
+        Vector3(
+            0.92f + p * 0.0016f,
+            0.816f + p * 0.00368f,
+            0.8f + p * 0.004f
+        )
+
+    let bustScale (percent: float32) : float32 =
+        (scaleCurve percent).Z
+
+    let heightScale (percent: float32) : float32 =
+        (scaleCurve percent).Y
