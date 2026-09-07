@@ -2,24 +2,382 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-			 xmlns:i="using:Avalonia.Xaml.Interactivity"
-			 xmlns:ia="using:Avalonia.Xaml.Interactions.Core"
 			 xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
-			 xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
-			 xmlns:slot="clr-namespace:Hydaelyn_Clothiers.Services.EquipSlot;assembly=Hydaelyn Clothiers"
 			 xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers"
+			 xmlns:convert="clr-namespace:Hydaelyn_Clothiers.Converters;assembly=Hydaelyn Clothiers"
              mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
              x:Class="Hydaelyn_Clothiers.Views.CharacterView"
 			 x:DataType="vm:CharacterViewModel">
+
+	<UserControl.Resources>
+		<convert:RatioConverter x:Key="Ratio" />
+	</UserControl.Resources>
+
 	<UserControl.Styles>
-		<mi:MaterialIconStyles />
+		<!-- Palette swatches render as a tight grid rather than a padded list -->
+		<Style Selector="ListBox.color-palette">
+			<Setter Property="Background" Value="Transparent" />
+		</Style>
+		<Style Selector="ListBox.color-palette ListBoxItem">
+			<Setter Property="Padding" Value="0" />
+			<Setter Property="MinHeight" Value="0" />
+			<Setter Property="HorizontalContentAlignment" Value="Stretch" />
+		</Style>
 	</UserControl.Styles>
+
 	<Grid ColumnDefinitions="*, 5, 3*, 5, *">
-		<ScrollViewer Grid.Column="0"></ScrollViewer>
+
+		<!-- Left Pane: Identity and Features -->
+		<ScrollViewer Grid.Column="0">
+			<StackPanel>
+				<GroupBox Header="Identity" >
+					<TextBlock Text="Race" Margin="10, 5, 10, 0" />
+					<ComboBox x:Name="RaceSelector"
+							  HorizontalAlignment="Stretch"
+							  Margin="10, 5"
+							  ItemsSource="{Binding RaceOptions}"
+							  SelectedItem="{Binding SelectedRace, Mode=TwoWay}" />
+
+					<TextBlock Text="Clan" Margin="10, 5, 10, 0" />
+					<ComboBox x:Name="TribeSelector"
+							  HorizontalAlignment="Stretch"
+							  Margin="10, 5"
+							  ItemsSource="{Binding TribeOptions}"
+							  SelectedItem="{Binding SelectedTribe, Mode=TwoWay}" />
+
+					<TextBlock Text="Gender" Margin="10, 5, 10, 0" />
+					<ComboBox x:Name="GenderSelector"
+							  HorizontalAlignment="Stretch"
+							  Margin="10, 5"
+							  ItemsSource="{Binding GenderOptions}"
+							  SelectedItem="{Binding SelectedGender, Mode=TwoWay}" />
+				</GroupBox>
+
+				<Separator Margin="10, 15" />
+				<TextBlock Text="Character Features" TextAlignment="Center" Margin="10" />
+
+				<TextBlock Text="Face" Margin="10, 5, 10, 0" />
+				<ComboBox x:Name="FaceSelector"
+						  HorizontalAlignment="Stretch"
+						  Margin="10, 5"
+						  ItemsSource="{Binding FaceOptions}"
+						  SelectedItem="{Binding SelectedFace, Mode=TwoWay}" />
+
+				<TextBlock Text="Hairstyle" Margin="10, 5, 10, 0" />
+				<ComboBox x:Name="HairSelector"
+						  HorizontalAlignment="Stretch"
+						  Margin="10, 5"
+						  ItemsSource="{Binding HairOptions}"
+						  SelectedItem="{Binding SelectedHair, Mode=TwoWay}" />
+
+				<TextBlock Text="Ears" Margin="10, 5, 10, 0" IsVisible="{Binding HasEarOptions}" />
+				<ComboBox x:Name="EarSelector"
+						  HorizontalAlignment="Stretch"
+						  Margin="10, 5"
+						  IsVisible="{Binding HasEarOptions}"
+						  ItemsSource="{Binding EarOptions}"
+						  SelectedItem="{Binding SelectedEar, Mode=TwoWay}" />
+
+				<TextBlock Text="Tail" Margin="10, 5, 10, 0" IsVisible="{Binding HasTailOptions}" />
+				<ComboBox x:Name="TailSelector"
+						  HorizontalAlignment="Stretch"
+						  Margin="10, 5"
+						  IsVisible="{Binding HasTailOptions}"
+						  ItemsSource="{Binding TailOptions}"
+						  SelectedItem="{Binding SelectedTail, Mode=TwoWay}" />
+
+				<Grid ColumnDefinitions="*">
+					<TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0, 20, 0, 20">
+						Camera Controls: <LineBreak />
+						LMB: Orbit | MMB: Pan | RMB/Wheel: Zoom
+					</TextBlock>
+				</Grid>
+			</StackPanel>
+		</ScrollViewer>
 		<GridSplitter Grid.Column="1" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+
+		<!-- Middle / Render Pane -->
 		<Grid Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0">
+			<!-- The render pane itself lives in MainView and never unloads;
+			     this placeholder just publishes where it belongs here. -->
 			<render:RenderSurfaceHost HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
 		</Grid>
+		<GridSplitter Grid.Column="3" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+
+		<!-- Right Pane: Colors and Customizations -->
+		<ScrollViewer Grid.Column="4">
+			<StackPanel>
+				<TextBlock Text="Character Colors" TextAlignment="Center" Margin="10" />
+
+				<Expander VerticalAlignment="Top" HorizontalAlignment="Stretch">
+					<Expander.Header>
+						Skin Color
+					</Expander.Header>
+					<ListBox Classes="color-palette"
+							 ItemsSource="{Binding SkinSwatches}"
+							 SelectedIndex="{Binding SelectedSkinIndex, Mode=TwoWay}"
+							 Width="{Binding $parent[Expander].Bounds.Width,
+										Converter={StaticResource Ratio},
+										ConverterParameter=0.45}">
+						<ListBox.ItemsPanel>
+							<ItemsPanelTemplate>
+								<UniformGrid Columns="8" />
+							</ItemsPanelTemplate>
+						</ListBox.ItemsPanel>
+						<ListBox.ItemTemplate>
+							<DataTemplate x:DataType="vm:ColorSwatch">
+								<Border Height="{Binding $self.Bounds.Width,
+													Converter={StaticResource Ratio},
+													ConverterParameter=0.5}"
+										BorderBrush="DarkGray" 
+										BorderThickness="1">
+									<Border.Background>
+										<SolidColorBrush Color="{Binding Color}" />
+									</Border.Background>
+								</Border>
+							</DataTemplate>
+						</ListBox.ItemTemplate>
+					</ListBox>
+				</Expander>
+
+				<Expander VerticalAlignment="Top" HorizontalAlignment="Stretch">
+					<Expander.Header>
+						Hair Color
+					</Expander.Header>
+					<StackPanel>
+						<Grid ColumnDefinitions="*, *" HorizontalAlignment="Stretch">
+							<ListBox Classes="color-palette"
+									 IsEnabled="{Binding ApplyHighlights}"
+									 IsVisible="{Binding ApplyHighlights}"
+									 ItemsSource="{Binding HighlightSwatches}"
+									 SelectedIndex="{Binding SelectedHighlightIndex, Mode=TwoWay}"
+									 Grid.Column="0"
+									 Width="{Binding $parent[Expander].Bounds.Width,
+												Converter={StaticResource Ratio},
+												ConverterParameter=0.45}">
+								<ListBox.ItemsPanel>
+									<ItemsPanelTemplate>
+										<UniformGrid Columns="8" />
+									</ItemsPanelTemplate>
+								</ListBox.ItemsPanel>
+								<ListBox.ItemTemplate>
+									<DataTemplate x:DataType="vm:ColorSwatch">
+										<Border Height="{Binding $self.Bounds.Width,
+															Converter={StaticResource Ratio},
+															ConverterParameter=0.5}" 
+												BorderBrush="DarkGray" 
+												BorderThickness="1">
+											<Border.Background>
+												<SolidColorBrush Color="{Binding Color}" />
+											</Border.Background>
+										</Border>
+									</DataTemplate>
+								</ListBox.ItemTemplate>
+							</ListBox>
+
+							<ListBox Classes="color-palette"
+									 ItemsSource="{Binding HairSwatches}"
+									 SelectedIndex="{Binding SelectedHairIndex, Mode=TwoWay}"
+									 Grid.Column="1"
+									 Width="{Binding $parent[Expander].Bounds.Width,
+												Converter={StaticResource Ratio},
+												ConverterParameter=0.45}">
+								<ListBox.ItemsPanel>
+									<ItemsPanelTemplate>
+										<UniformGrid Columns="8" />
+									</ItemsPanelTemplate>
+								</ListBox.ItemsPanel>
+								<ListBox.ItemTemplate>
+									<DataTemplate x:DataType="vm:ColorSwatch">
+										<Border Height="{Binding $self.Bounds.Width,
+															Converter={StaticResource Ratio},
+															ConverterParameter=0.5}"
+												BorderBrush="DarkGray" 
+												BorderThickness="1">
+											<Border.Background>
+												<SolidColorBrush Color="{Binding Color}" />
+											</Border.Background>
+										</Border>
+									</DataTemplate>
+								</ListBox.ItemTemplate>
+							</ListBox>
+						</Grid>
+						<CheckBox Content="Highlights" IsChecked="{Binding ApplyHighlights, Mode=TwoWay}" Margin="0, 10, 0, 0" />
+					</StackPanel>
+				</Expander>
+
+				<Expander VerticalAlignment="Top" HorizontalAlignment="Stretch">
+					<Expander.Header>
+						Eye Color
+					</Expander.Header>
+					<StackPanel>
+						<Grid ColumnDefinitions="*, *" HorizontalAlignment="Stretch">
+							<ListBox Classes="color-palette"
+									 Grid.Column="1"
+									 ItemsSource="{Binding EyeSwatches}"
+									 SelectedIndex="{Binding SelectedEyeIndex, Mode=TwoWay}"
+									 Width="{Binding $parent[Expander].Bounds.Width,
+												Converter={StaticResource Ratio},
+												ConverterParameter=0.45}">									 
+								<ListBox.ItemsPanel>
+									<ItemsPanelTemplate>
+										<UniformGrid Columns="8" />
+									</ItemsPanelTemplate>
+								</ListBox.ItemsPanel>
+								<ListBox.ItemTemplate>
+									<DataTemplate x:DataType="vm:ColorSwatch">
+										<Border Height="{Binding $self.Bounds.Width,
+															Converter={StaticResource Ratio},
+															ConverterParameter=0.5}" 
+												BorderBrush="DarkGray" 
+												BorderThickness="1">
+											<Border.Background>
+												<SolidColorBrush Color="{Binding Color}" />
+											</Border.Background>
+										</Border>
+									</DataTemplate>
+								</ListBox.ItemTemplate>
+							</ListBox>
+
+							<ListBox Classes="color-palette"
+									 IsEnabled="{Binding Heterochromia}"
+									 IsVisible="{Binding Heterochromia}"
+									 ItemsSource="{Binding OddEyeSwatches}"
+									 SelectedIndex="{Binding SelectedOddEyeIndex, Mode=TwoWay}"
+									 Grid.Column="0"
+									 Width="{Binding $parent[Expander].Bounds.Width,
+												Converter={StaticResource Ratio},
+												ConverterParameter=0.45}">
+								<ListBox.ItemsPanel>
+									<ItemsPanelTemplate>
+										<UniformGrid Columns="8" />
+									</ItemsPanelTemplate>
+								</ListBox.ItemsPanel>
+								<ListBox.ItemTemplate>
+									<DataTemplate x:DataType="vm:ColorSwatch">
+										<Border Height="{Binding $self.Bounds.Width,
+															Converter={StaticResource Ratio},
+															ConverterParameter=0.5}"
+												BorderBrush="DarkGray" 
+												BorderThickness="1">
+											<Border.Background>
+												<SolidColorBrush Color="{Binding Color}" />
+											</Border.Background>
+										</Border>
+									</DataTemplate>
+								</ListBox.ItemTemplate>
+							</ListBox>
+						</Grid>
+						
+						<CheckBox Content="Odd Eyes" IsChecked="{Binding Heterochromia, Mode=TwoWay}" Margin="0, 10, 0, 0" />
+					</StackPanel>
+				</Expander>
+
+				<Expander VerticalAlignment="Top" HorizontalAlignment="Stretch">
+					<Expander.Header>
+						Lip Color
+					</Expander.Header>
+					<StackPanel>
+						<StackPanel Orientation="Horizontal" Spacing="10">
+							<RadioButton Content="Dark" GroupName="LipIntensity" IsChecked="{Binding IsLipDark, Mode=TwoWay}" />
+							<RadioButton Content="Light" GroupName="LipIntensity" IsChecked="{Binding IsLipLight, Mode=TwoWay}" />
+							<RadioButton Content="None" GroupName="LipIntensity" IsChecked="{Binding IsLipNone, Mode=TwoWay}" />
+						</StackPanel>
+						<ListBox Classes="color-palette"
+								 ItemsSource="{Binding LipSwatches}"
+								 SelectedIndex="{Binding SelectedLipIndex, Mode=TwoWay}"
+								 Width="{Binding $parent[Expander].Bounds.Width,
+											Converter={StaticResource Ratio},
+											ConverterParameter=0.45}">
+							<ListBox.ItemsPanel>
+								<ItemsPanelTemplate>
+									<UniformGrid Columns="8" />
+								</ItemsPanelTemplate>
+							</ListBox.ItemsPanel>
+							<ListBox.ItemTemplate>
+								<DataTemplate x:DataType="vm:ColorSwatch">
+									<Border Height="{Binding $self.Bounds.Width,
+															Converter={StaticResource Ratio},
+															ConverterParameter=0.5}"
+											BorderBrush="DarkGray" 
+											BorderThickness="1">
+										<Border.Background>
+											<SolidColorBrush Color="{Binding Color}" />
+										</Border.Background>
+									</Border>
+								</DataTemplate>
+							</ListBox.ItemTemplate>
+						</ListBox>
+					</StackPanel>
+				</Expander>
+
+				<Expander VerticalAlignment="Top" HorizontalAlignment="Stretch">
+					<Expander.Header>
+						<TextBlock Text="{Binding OptionColorLabel}" />
+					</Expander.Header>
+					<StackPanel>
+						<CheckBox Content="Limbal Ring"
+								  IsChecked="{Binding HasLimbalRing, Mode=TwoWay}"
+								  IsVisible="{Binding SupportsLimbalRing}"
+								  Margin="0, 0, 0, 8" />
+						<ListBox Classes="color-palette"
+								 ItemsSource="{Binding TattooSwatches}"
+								 SelectedIndex="{Binding SelectedTattooIndex, Mode=TwoWay}"
+								 Width="{Binding $parent[Expander].Bounds.Width,
+											Converter={StaticResource Ratio},
+											ConverterParameter=0.45}">
+							<ListBox.ItemsPanel>
+								<ItemsPanelTemplate>
+									<UniformGrid Columns="8" />
+								</ItemsPanelTemplate>
+							</ListBox.ItemsPanel>
+							<ListBox.ItemTemplate>
+								<DataTemplate x:DataType="vm:ColorSwatch">
+									<Border Height="{Binding $self.Bounds.Width,
+															Converter={StaticResource Ratio},
+															ConverterParameter=0.5}"
+											BorderBrush="DarkGray" 
+											BorderThickness="1">
+										<Border.Background>
+											<SolidColorBrush Color="{Binding Color}" />
+										</Border.Background>
+									</Border>
+								</DataTemplate>
+							</ListBox.ItemTemplate>
+						</ListBox>
+					</StackPanel>
+				</Expander>
+
+				<Separator Margin="10, 15" />
+				<TextBlock Text="Character Customizations" TextAlignment="Center" Margin="10" />
+
+				<TextBlock Text="Height" Margin="10, 5, 10, 0" />
+				<Slider Minimum="0" Maximum="100"
+						TickFrequency="1" IsSnapToTickEnabled="True"
+						Margin="10, 0"
+						Value="{Binding Height, Mode=TwoWay}" />
+
+				<TextBlock Text="Bust Size" Margin="10, 5, 10, 0" IsVisible="{Binding HasBustSlider}" />
+				<Slider Minimum="0" Maximum="100"
+						TickFrequency="1" IsSnapToTickEnabled="True"
+						Margin="10, 0"
+						IsVisible="{Binding HasBustSlider}"
+						Value="{Binding Bust, Mode=TwoWay}" />
+
+				<TextBlock Text="Tail Length" Margin="10, 5, 10, 0" IsVisible="{Binding HasTailSlider}" />
+				<Slider Minimum="0" Maximum="100"
+						TickFrequency="1" IsSnapToTickEnabled="True"
+						Margin="10, 0"
+						IsVisible="{Binding HasTailSlider}"
+						Value="{Binding TailLength, Mode=TwoWay}" />
+
+				<TextBlock Text="Ear Length" Margin="10, 5, 10, 0" IsVisible="{Binding HasEarSlider}" />
+				<Slider Minimum="0" Maximum="100"
+						TickFrequency="1" IsSnapToTickEnabled="True"
+						Margin="10, 0"
+						IsVisible="{Binding HasEarSlider}"
+						Value="{Binding EarLength, Mode=TwoWay}" />
+			</StackPanel>
+		</ScrollViewer>
 	</Grid>
-	
 </UserControl>

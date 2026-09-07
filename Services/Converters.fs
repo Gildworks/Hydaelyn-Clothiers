@@ -1,5 +1,6 @@
 ﻿namespace Hydaelyn_Clothiers.Converters
 
+open Avalonia
 open Avalonia.Data.Converters
 
 open System
@@ -28,6 +29,20 @@ type MultiplyConverter() =
             box (v * factor)
 
         member _.ConvertBack(_,_,_,_) = null
+
+
+//Quick ratio converter because my web dev history wants responsive UI in my desktop app, and I'll be damned if I don't get it >:{
+type RatioConverter() =
+    interface IValueConverter with
+        member _.Convert(value, _targetType, parameter, _culture) =
+            match value, parameter with
+            | (:? float as w), (:? string as p) ->
+                match Double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture) with
+                | true, r -> box (w * r)
+                | _ -> AvaloniaProperty.UnsetValue
+            | _ -> AvaloniaProperty.UnsetValue
+
+        member _.ConvertBack(_,_,_,_) = AvaloniaProperty.UnsetValue
 
 
 module SharpToNumerics =

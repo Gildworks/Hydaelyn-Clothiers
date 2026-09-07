@@ -3,4 +3,21 @@
 	<Style Selector="ToggleButton.hc-seg:checked">
 		<Setter Property="FontWeight" Value="SemiBold" />
 	</Style>
+	
+	<!-- Pill Lists -->
+	<Style Selector="ListBox.hc-pill-list">
+		<Setter Property="Background" Value="Transparent" />
+	</Style>
+	<Style Selector="ListBox.hc-pill-list ListBoxItem">
+		<Setter Property="Margin" Value="3" />
+		<Setter Property="MinHeight" Value="0" />
+		<Setter Property="Padding" Value="10, 8" />
+		<Setter Property="HorizontalContentAlignment" Value="Center" />
+		<Setter Property="VerticalContentAlignment" Value="Center" />
+	</Style>
+	<Style Selector="ListBox.hc-pill-list ListBoxItem /template/ ContentPresenter">
+		<Setter Property="CornerRadius" Value="10" />
+		<Setter Property="BorderThickness" Value="1" />
+		<!-- TODO: Add in theme colors when we get to the UI redesign -->
+	</Style>
 </Styles>

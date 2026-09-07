@@ -26,6 +26,15 @@ type ColorSwatch =
         Index   : int
     }
 
+//Part Option so we can get names for the different parts
+type PartOption(part: XivCharacter, iconId: int) =
+    member _.Part = part
+    member _.Name = part.Name
+    member _.Number = part.ModelInfo.SecondaryID
+    member _.HasIcon = iconId > 0
+    //member val Icon = IconLoader(iconId)
+    override _.ToString() = part.Name
+
 
 type CharacterViewModel() as this =
     inherit ViewModelBase()
@@ -284,44 +293,57 @@ type CharacterViewModel() as this =
     //  Character Parts
     //===============================================================
 
-    member this.HairOptions = _hairOptions
-    member this.FaceOptions = _faceOptions
-    member this.EarOptions  = _earOptions
-    member this.TailOptions = _tailOptions
+    member private _.ToOptions (parts: XivCharacter list) (icons: Map<int, int>) =
+        parts
+        |> List.map (fun part ->
+            let icon = icons |> Map.tryFind part.ModelInfo.SecondaryID |> Option.defaultValue 0
+            PartOption(part, icon)
+        )
+
+    member this.HairOptions = this.ToOptions _hairOptions Map.empty
+    member this.FaceOptions = this.ToOptions _faceOptions Map.empty
+    member this.EarOptions  = this.ToOptions _earOptions Map.empty
+    member this.TailOptions = this.ToOptions _tailOptions Map.empty
 
     // Races without the feature get no picker at all
     member this.HasEarOptions  = not _earOptions.IsEmpty
     member this.HasTailOptions = not _tailOptions.IsEmpty
 
 
-    member private this.GetPart (slot: GearItemSlot) =
-        character.GetCharacterPart slot |> Option.toObj
+    member private this.GetPart (slot: GearItemSlot) (options: PartOption list) =
+        character.GetCharacterPart slot 
+        |> Option.bind (fun part ->
+            options |> List.tryFind (fun o -> o.Number = part.ModelInfo.SecondaryID)
+        )
+        |> Option.toObj
 
     // Ignores null: selectors briefly push null while their ItemsSource swaps during a
     // race change, and a character never truly has "no face" â€” clearing a part that no
     // longer applies is RefreshPartOptions' job, not the view's
-    member private this.SetPart (slot: GearItemSlot) (changeName: string) (selectedName: string) (v: XivCharacter) =
-        if not (obj.ReferenceEquals(v, null)) && not (obj.ReferenceEquals(v, this.GetPart slot)) then
-            character.SetCharacterPart slot (Some v)
-            this.RaisePropertyChanged(changeName)
-            this.RaisePropertyChanged(selectedName)
+    member private this.SetPart (slot: GearItemSlot) (changeName: string) (selectedName: string) (v: PartOption) =
+        if not (obj.ReferenceEquals(v, null)) then
+            let current = character.GetCharacterPart slot |> Option.map (fun p -> p.ModelInfo.SecondaryID)
+            if current <> Some v.Number then
+                character.SetCharacterPart slot (Some v.Part)
+                this.RaisePropertyChanged(changeName)
+                this.RaisePropertyChanged(selectedName)
 
 
     member this.SelectedHair
-        with get() = this.GetPart GearItemSlot.Hair
-        and set(v: XivCharacter) = this.SetPart GearItemSlot.Hair cCharacterChangedHair (nameof this.SelectedHair) v
+        with get() = this.GetPart GearItemSlot.Hair this.HairOptions
+        and set(v: PartOption) = this.SetPart GearItemSlot.Hair cCharacterChangedHair (nameof this.SelectedHair) v
 
     member this.SelectedFace
-        with get() = this.GetPart GearItemSlot.Face
-        and set(v: XivCharacter) = this.SetPart GearItemSlot.Face cCharacterChangedFace (nameof this.SelectedFace) v
+        with get() = this.GetPart GearItemSlot.Face this.FaceOptions
+        and set(v: PartOption) = this.SetPart GearItemSlot.Face cCharacterChangedFace (nameof this.SelectedFace) v
 
     member this.SelectedEar
-        with get() = this.GetPart GearItemSlot.Ear
-        and set(v: XivCharacter) = this.SetPart GearItemSlot.Ear cCharacterChangedEar (nameof this.SelectedEar) v
+        with get() = this.GetPart GearItemSlot.Ear this.EarOptions
+        and set(v: PartOption) = this.SetPart GearItemSlot.Ear cCharacterChangedEar (nameof this.SelectedEar) v
 
     member this.SelectedTail
-        with get() = this.GetPart GearItemSlot.Tail
-        and set(v: XivCharacter) = this.SetPart GearItemSlot.Tail cCharacterChangedTail (nameof this.SelectedTail) v
+        with get() = this.GetPart GearItemSlot.Tail this.TailOptions
+        and set(v: PartOption) = this.SetPart GearItemSlot.Tail cCharacterChangedTail (nameof this.SelectedTail) v
 
 
     //===============================================================
