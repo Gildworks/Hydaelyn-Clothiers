@@ -93,7 +93,7 @@ module SceneBuilder =
                 | None -> return slot, SlotEmpty
                 | Some (item, dye1, dye2) ->
                     let meshes =
-                        GetGeometry.buildSlotGeometry slot item dye1 dye2 colors flags race tribe skeleton.BoneLookup
+                        GetGeometry.buildSlotGeometry slot item dye1 dye2 colors flags race tribe skeleton.BoneLookup skeleton.BoneWorlds
                     let prepared =
                         meshes
                         |> List.map (fun (meshData, matData, baseMtrl) ->
@@ -148,7 +148,8 @@ module SceneBuilder =
             let! flags = VisibilityFlags.aggregateFlags gearItems
 
             let geometrySlots =
-                    request.GeometrySlots
+                if flags <> previousFlags then Set.ofList renderableSlots
+                else request.GeometrySlots
 
             ct.ThrowIfCancellationRequested()
             let skeleton, rebuiltSkeleton =
@@ -172,16 +173,16 @@ module SceneBuilder =
                 |> List.filter (fun snapshot -> not (geometrySlots.Contains snapshot.Slot))
                 |> List.map (buildMaterialUpdate ct colors)
                 |> fun computations -> Async.Parallel(computations, maxDegreeOfParallelism = 4)
-            let anyLive =
+            let needsTiles =
                 outcomes
                 |> Array.exists (fun (_, outcome) ->
                     match outcome with
-                    | SlotGeometry meshes ->
-                        meshes |> List.exists (fun (_, mat, _) -> match mat with PreparedLive _ -> true | _ -> false)
-                    | _ -> false)
+                    | SlotGeometry meshes -> not meshes.IsEmpty
+                    | _ -> false
+                )
 
             let! tiles =
-                if anyLive then
+                if needsTiles then
                     async {
                         let! t = TileTextures.getTiles ()
                         return Some t

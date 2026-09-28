@@ -4,6 +4,7 @@ open Constants
 
 open System.Collections.Generic
 
+open Veldrid
 open xivModdingFramework.Materials.DataContainers
 open xivModdingFramework.Models.ModelTextures
 open xivModdingFramework.Textures.Enums
@@ -29,6 +30,9 @@ type LiveMaterialData =
         EmissiveMultiplier  : float32[]
         AlphaMultiplier     : float32
         AllowTranslucency   : bool
+        NormalScale         : float32
+        TileLodBias        : float32
+        OcclusionFloor      : float32
     }
 
 
@@ -49,6 +53,24 @@ type LiveCharacterData =
         SecondBonusRole     : int
         IsHrothgar          : bool
         AlphaFromUv2        : bool
+        LinearizeDiffuseInShader    : bool
+        AlphaThreshold      : float32
+        NormalScale         : float32
+        VertexAlphaBlend    : float32
+        LodBias             : float32
+        LipRoughness        : float32
+        IrisSpecular        : float32
+        IrisSize            : float32
+        IrisRingRadii       : float32[]
+        IrisRingSoftness    : float32[]
+        IrisSkinTintRange   : float32[]
+        IrisOptionMix       : float32
+        IrisRingBlend       : float32
+        IrisRingColor       : float32[]
+        TileScale           : float32[]
+        TileLayer           : float32
+        TileStrength        : float32
+        TileLodBias         : float32
     }
 
 //This is a fun one because it's mostly small repeating textures like chainmail or linen weave, stuff like that.
@@ -187,6 +209,12 @@ module RawMaterials =
         match mtrl.ShaderConstants |> Seq.tryFind (fun c -> c.ConstantId = constantId) with
         | Some c when c.Values.Count >= 1 -> c.Values.[0]
         | _ -> fallback
+        
+        
+    let private floatConst2 (mtrl: XivMtrl) (constantId: uint32) (fallback: float32 * float32) : float32[] =
+        match mtrl.ShaderConstants |> Seq.tryFind (fun c -> c.ConstantId = constantId) with
+        | Some c when c.Values.Count >= 2 -> [| c.Values.[0]; c.Values.[1] |]
+        | _ -> [| fst fallback; snd fallback |]
 
 
     //Shaderpacks have things listed as bonus colors or something, handling that here
@@ -292,6 +320,9 @@ module RawMaterials =
                     ColorSet = colorSet
                     EmissiveMultiplier = emissiveMultiplier mtrl
                     AlphaMultiplier = alphaMultiplier mtrl
+                    NormalScale = floatConst mtrl cNormalScaleConstantId 1.0f
+                    TileLodBias = floatConst mtrl cTileLodBiasConstantId 0.0f
+                    OcclusionFloor = floatConst mtrl cOcclusionFloorConstantId 0.0f
                     AllowTranslucency = int (mtrl.MaterialFlags &&& EMaterialFlags1.EnableTranslucency) <> 0
                 }
         }
@@ -369,6 +400,30 @@ module RawMaterials =
                     SecondBonusRole = secondRole
                     IsHrothgar = (keyValue mtrl cSkinPartKeyId = Some cSkinPartHrothgar)
                     AlphaFromUv2 = hairAlphaFromUv2 mtrl
+                    LinearizeDiffuseInShader =
+                        (mtrl.ShaderPack = ShaderHelpers.EShaderPack.Skin
+                         || mtrl.ShaderPack = ShaderHelpers.EShaderPack.Iris)
+                    AlphaThreshold = floatConst mtrl cAlphaThresholdId 0.5f
+                    NormalScale = floatConst mtrl cNormalScaleConstantId 0.5f
+                    VertexAlphaBlend = floatConst mtrl cVertexAlphaConstantId 1.0f
+                    LodBias = floatConst mtrl cLodBiasConstantId 0.0f
+                    LipRoughness = floatConst mtrl cLipRoughnessConstantId 1.0f
+                    IrisSpecular =
+                        match mtrl.ShaderConstants |> Seq.tryFind (fun c -> c.ConstantId = cIrisSpecularConstantId) with
+                        | Some c when c.Values.Count >= 3 ->
+                            0.298910f * c.Values.[0] + 0.586610f * c.Values.[1] + 0.114480f * c.Values.[2]
+                        | _ -> 0.2f
+                    IrisSize = floatConst mtrl cIrisSizeConstantId 0.2f
+                    IrisRingRadii = floatConst2 mtrl cIrisRingRadiiConstantId (0.0f, 0.0f)
+                    IrisRingSoftness = floatConst2 mtrl cIrisRingSoftConstantId (1.0f, 1.0f)
+                    IrisSkinTintRange = floatConst2 mtrl cIrisSkinTintConstantId (0.0f, 0.0f)
+                    IrisOptionMix = floatConst mtrl cIrisOptionMixConstantId 0.0f
+                    IrisRingBlend = floatConst mtrl cIrisRingBlendConstantId 0.0f
+                    IrisRingColor = constColor mtrl cIrisRingColorConstantId 0.0f
+                    TileScale = floatConst2 mtrl cTileScaleConstantId (16.0f, 16.0f)
+                    TileLayer = floatConst mtrl cTileLayerConstantId 0.0f
+                    TileStrength = floatConst mtrl cTileStrengthConstantId 0.0f
+                    TileLodBias = floatConst mtrl cSkinTileLodBiasConstId 0.0f
                 }                        
         }
 

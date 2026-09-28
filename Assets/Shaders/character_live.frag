@@ -26,6 +26,8 @@ layout(location = 1) in vec2 fs_UV_VS;
 layout(location = 3) in vec3 fs_Normal_VS;
 layout(location = 4) in vec3 fs_Tangent_VS;
 layout(location = 5) in vec3 fs_BiTangent_VS;
+// character.shpk multiplies albedo by COLOR.g and specular by COLOR.b
+layout(location = 6) in vec4 fs_Color_VS;
 
 layout(set = 1, binding = 0) uniform texture2D tex_Diffuse;
 layout(set = 1, binding = 1) uniform texture2D tex_Normal;      // xy: normal, b: opacity
@@ -37,8 +39,11 @@ layout(set = 1, binding = 6) uniform sampler SharedSampler;
 layout(set = 1, binding = 7) uniform sampler IndexSampler;      // point: row indices must not be mip/blend filtered
 
 layout(set = 1, binding = 8) uniform LiveParams {
-    vec4 emissiveMul;   // rgb: emissive color constant (linearized), w: unused
-    vec4 misc;          // x: alpha multiplier, y: allow translucency, z: has diffuse, w: specular power
+    vec4 emissiveMul;   // rgb: emissive color constant (linearized)
+                        // w: g_NormalScale 0xB5545FBB, applied to the base normal xy
+    vec4 misc;          // x: alpha multiplier, y: allow translucency, z: has diffuse
+                        // w: tile LOD bias 0x6421DD30 (cb0[19].x)
+    vec4 misc2;         // x: occlusion floor 0xB61D7498 (cb0[16].y)
 } liveParams;
 
 // 32 rows x 8 vec4s of colorset data
@@ -72,68 +77,145 @@ vec3 toneMapGamma(vec3 lightingLinear){
 layout(constant_id = 0) const int COLORSET_LEGACY = 0;
 
 
-// Everything one point in the index map resolves to
+// Everything one point in the index map resolves to. Tile parameters are NOT
+// here: the game never resolves them to a single row -- see evalTile.
 struct RowValues {
     vec3  diffuse;
     vec3  specular;
     vec3  emissive;
     float rough;
     float metal;
-    float tileLayer;
-    float tileAlpha;
-    vec4  tileTransform;
+    float aniso;
 };
 
 
-// Matches the bake's ReadColorIndex / GetColorsetRow
-RowValues resolveRow(vec2 uv){
+// Which row pair a point names, and how far between them it sits.
+//
+//   mad r0.x, r0.x, l(255.0), l(8.0)
+//   mul r0.x, r0.x, l(0.058824)      the +8 makes the truncation round
+//   ftoi / ishl by 1                 pairId, then row0 = pairId * 2
+//   add r0.y, -r0.y, l(1.0)          blend = 1 - index.g
+ivec2 rowPairOf(vec2 uv, out float blend){
     vec4 indexSample = texture(sampler2D(tex_Index, IndexSampler), uv);
-
-    int byteRed = int(round(indexSample.r * 255.0));
-    int pairId  = clamp(int(round(float(byteRed) / 17.0)), 0, 15);
-    float blend = 1.0 - indexSample.g;
+    int pairId = clamp(int((indexSample.r * 255.0 + 8.0) * 0.058824), 0, 15);
+    blend = 1.0 - indexSample.g;
     int row0 = pairId * 2;
-    int row1 = min(row0 + 1, 31);
+    return ivec2(row0, min(row0 + 1, 31));
+}
 
-    vec4 v0 = mix(colorset.rows[row0 * 8 + 0], colorset.rows[row1 * 8 + 0], blend);
-    vec4 v1 = mix(colorset.rows[row0 * 8 + 1], colorset.rows[row1 * 8 + 1], blend);
-    vec4 v2 = mix(colorset.rows[row0 * 8 + 2], colorset.rows[row1 * 8 + 2], blend);
-    vec4 v4 = mix(colorset.rows[row0 * 8 + 4], colorset.rows[row1 * 8 + 4], blend);
+
+// The game samples the table texture at a fractional row with a linear filter,
+// which interpolates between the two row texel centres -- arithmetically the
+// same mix this performs against the buffer.
+RowValues resolveRow(vec2 uv){
+    float blend;
+    ivec2 rows = rowPairOf(uv, blend);
+
+    vec4 v0 = mix(colorset.rows[rows.x * 8 + 0], colorset.rows[rows.y * 8 + 0], blend);
+    vec4 v1 = mix(colorset.rows[rows.x * 8 + 1], colorset.rows[rows.y * 8 + 1], blend);
+    vec4 v2 = mix(colorset.rows[rows.x * 8 + 2], colorset.rows[rows.y * 8 + 2], blend);
+    vec4 v4 = mix(colorset.rows[rows.x * 8 + 4], colorset.rows[rows.y * 8 + 4], blend);
 
     RowValues r;
     r.diffuse  = v0.rgb;
     r.specular = v1.rgb;
     r.emissive = v2.rgb;
+    r.aniso    = v4.w;
 
     if (COLORSET_LEGACY == 1){
-        // The bake estimates roughness from SE's gloss value, which the colorset
-        // upgrade parks in the diffuse row's w slot, and leaves metalness at zero.
-        r.rough = clamp(1.0 - v0.w / 16.0, 0.0, 1.0);
+        // characterlegacy.shpk converts SE's gloss to roughness outright, and
+        // never involves the mask:
+        //
+        //   mul r0.w, r1.w, l(-0.066667)
+        //   exp o1.y, r0.w                  exp2(-gloss / 15)
+        //
+        // The estimate that stood here, 1 - gloss/16, reaches 0.0 where this
+        // reaches 0.48.
+        r.rough = clamp(exp2(-v0.w * 0.0666667), 0.0, 1.0);
         r.metal = 0.0;
     } else {
-        r.rough = clamp(v4.x, 0.0, 1.0);
+        // Not roughness yet -- half 16 is one input to the soft light below
+        r.rough = v4.x;
         r.metal = v4.z;
     }
-
-    // Tile parameters name a texture and how to place it, so they are taken
-    // whole from the dominant row rather than blended across the pair.
-    //
-    // Blending them is meaningless in the same way blending the index map is:
-    // on chara/equipment/e6222 the two rows of pair 15 -- a third of that
-    // garment -- reference tiles 42 and 17, so an interpolated index swept
-    // every integer between them and neighbouring texels drew unrelated
-    // fabrics. That is what dissolved tiled surfaces into speckle, and why it
-    // looked like fabric detail gone wrong rather than like colour banding.
-    int tileRow = (blend < 0.5) ? row0 : row1;
-    vec4 t6 = colorset.rows[tileRow * 8 + 6];
-    vec4 t7 = colorset.rows[tileRow * 8 + 7];
-
-    // The stored half is (index + 0.5) / 64 -- the half-offset is already encoded,
-    // so decoding is a plain floor; adding another 0.5 lands on the wrong layer
-    r.tileLayer     = clamp(floor(t6.y * 64.0), 0.0, 63.0);
-    r.tileAlpha     = clamp(t6.z, 0.0, 1.0);
-    r.tileTransform = t7;
     return r;
+}
+
+
+// Photoshop soft light, which is how the game composes roughness against the
+// tile orb:
+//
+//   orb.g <= 0.5 : 2*b*o + b^2 * (1 - 2*o)
+//   otherwise    : 2*b*(1 - o) + sqrt(b) * (2*o - 1)
+float softLight(float base, float top){
+    return (top <= 0.5)
+        ? 2.0 * base * top + base * base * (1.0 - 2.0 * top)
+        : 2.0 * base * (1.0 - top) + sqrt(base) * (2.0 * top - 1.0);
+}
+
+
+// What one row's tile contributes. The game evaluates this for BOTH rows of the
+// pair and blends the results; it never picks a row. Choosing one was an
+// approximation of exactly this, adopted because interpolating a layer INDEX is
+// meaningless -- which remains true, and is why the two lookups stay separate
+// right up until their outputs are mixed.
+struct TileEval {
+    vec3 normal;   // tangent space, rotated into the surface frame
+    vec4 orb;      // recentred and faded by the tile's own strength
+};
+
+
+TileEval evalTile(int row, vec2 uv, vec2 duvdx, vec2 duvdy, float strengthScale){
+    vec4 t6 = colorset.rows[row * 8 + 6];
+    vec4 t7 = colorset.rows[row * 8 + 7];
+
+    // The stored half is (index + 0.5) / 64, so decoding is a plain floor
+    float layer    = clamp(floor(t6.y * 64.0), 0.0, 63.0);
+    float strength = clamp(t6.z * strengthScale, 0.0, 1.0);
+
+    // The transform is applied by ROWS, not columns -- mat2() in GLSL is
+    // column-major, so building one from these four halves transposed it:
+    //
+    //   dp2 r6.x, r4.xyxx, v2.xyxx
+    //   dp2 r6.y, r4.zwzz, v2.xyxx
+    vec2 tileUV = vec2(dot(t7.xy, uv), dot(t7.zw, uv));
+
+    // The tile lookup's LOD bias comes from the transform's own scale rather
+    // than from the footprint:
+    //
+    //   dp2/sqrt |(x,z)| and |(y,w)| ; min ; * 1/128 ; log2 ; max 0 ; + cb0[19].x
+    //
+    // The game then lets the hardware derive the base LOD from tileUV. Doing
+    // that here would reintroduce the seam this shader already solved -- the
+    // transform changes discontinuously across a row boundary, so differencing
+    // tileUV reports an enormous footprint for one pixel. Scaling stable
+    // derivatives by 2^bias applies the same bias without the seam.
+    float lx = max(length(vec2(t7.x, t7.z)), 0.000001);
+    float ly = max(length(vec2(t7.y, t7.w)), 0.000001);
+    float bias = max(log2(min(lx, ly) * 0.0078125), 0.0) + liveParams.misc.w;
+    float grow = exp2(bias);
+
+    vec2 tdx = vec2(dot(t7.xy, duvdx), dot(t7.zw, duvdx)) * grow;
+    vec2 tdy = vec2(dot(t7.xy, duvdy), dot(t7.zw, duvdy)) * grow;
+
+    vec2 tn = textureGrad(sampler2DArray(tex_TileNorm, SharedSampler),
+                          vec3(tileUV, layer), tdx, tdy).xy - 0.5;
+    vec4 orb = textureGrad(sampler2DArray(tex_TileOrb, SharedSampler),
+                           vec3(tileUV, layer), tdx, tdy);
+
+    // z from the UNSCALED pair against 0.25, xy scaled by the strength after --
+    // so a strength of zero gives a flat normal and the blend below becomes a
+    // no-op on its own, with no separate mix needed.
+    float z = sqrt(max(0.25 - dot(tn, tn), 0.000001));
+    vec3 n = normalize(vec3(tn * strength, z));
+
+    // Rotated by the transform with each row divided by its own column length
+    vec4 rot = vec4(t7.x / lx, t7.y / ly, t7.z / lx, t7.w / ly);
+
+    TileEval e;
+    e.normal = vec3(dot(rot.xy, n.xy), dot(rot.zw, n.xy), n.z);
+    e.orb    = mix(vec4(1.0, 0.5, 1.0, 1.0), orb, strength);
+    return e;
 }
 
 
@@ -169,56 +251,111 @@ void main(){
     vec3  rowEmissive = 0.25 * (r0.emissive + r1.emissive + r2.emissive + r3.emissive);
     float rowRough    = 0.25 * (r0.rough + r1.rough + r2.rough + r3.rough);
     float rowMetal    = 0.25 * (r0.metal + r1.metal + r2.metal + r3.metal);
-    float tileAlpha   = 0.25 * (r0.tileAlpha + r1.tileAlpha + r2.tileAlpha + r3.tileAlpha);
 
-    // A layer index and a UV transform average no better than the index itself,
-    // so one tap decides them. Tile detail is low-contrast modulation, which
-    // makes a representative sample far less visible here than it is for albedo.
-    float tileLayer = r0.tileLayer;
-    mat2 tileTransform = mat2(r0.tileTransform.x, r0.tileTransform.y,
-                              r0.tileTransform.z, r0.tileTransform.w);
+    // --- Base normal, which the tile blend below depends on ---
+    vec3 Ngeo = normalize(fs_Normal_VS);
+    vec3 T = normalize(fs_Tangent_VS);
+    vec3 B = normalize(fs_BiTangent_VS);
+    T = normalize(T - Ngeo * dot(Ngeo, T));
+    mat3 TBN = mat3(T, B, Ngeo);
 
-    // --- Tile material (the part the baked path never had) ---
-    vec2 tileUV = tileTransform * fs_UV_VS;
-
-    // Derivatives are supplied explicitly rather than inferred from tileUV.
-    // tileTransform is read from the colorset, so it changes discontinuously
-    // wherever the index map crosses a row boundary; letting the hardware
-    // difference tileUV across that seam reports an enormous footprint for one
-    // pixel and collapses it to the smallest mip, drawing a blurred line along
-    // every boundary. Differencing the base UV and transforming that treats the
-    // transform as locally constant, which it is everywhere except the seam.
-    vec2 tileDx = tileTransform * dFdx(fs_UV_VS);
-    vec2 tileDy = tileTransform * dFdy(fs_UV_VS);
-    vec4 tileNorm = textureGrad(sampler2DArray(tex_TileNorm, SharedSampler), vec3(tileUV, tileLayer), tileDx, tileDy);
-    vec4 tileOrb  = textureGrad(sampler2DArray(tex_TileOrb,  SharedSampler), vec3(tileUV, tileLayer), tileDx, tileDy);
-
-    // The two orb channels are NOT the same kind of signal, which is what made
-    // tiled gear break up into blown-out speckle. Measured over the game's
-    // tile_orb_array (see the MaterialProbe tool):
+    // g_NormalScale scales xy only, AFTER z is derived from the unscaled pair --
+    // scaling first would change the implied slope rather than its strength.
     //
-    //   R  layer 0 mean 1.000, layer 1 mean 0.852 (range 0.26-1.00), layer 20 1.000
-    //   G  layer 0 mean 0.502, layer 1 mean 0.406, layer 20 mean 0.506
+    //   add  r11.xy, r11.xyxx, l(-0.5, -0.5, 0, 0)
+    //   dp2  r1.w, r11.xyxx, r11.xyxx
+    //   mul  r11.xy, r11.xyxx, cb0[11].yyyy
+    //   add  r1.w, -r1.w, l(0.25)
+    vec2 baseNXY = normalSample.xy * 2.0 - 1.0;
+    vec3 baseN = normalize(vec3(baseNXY * liveParams.emissiveMul.w,
+                                sqrt(max(1.0 - dot(baseNXY, baseNXY), 0.0))));
+
+    vec3 V = normalize(-fs_Position_VS);
+
+    // --- The row blend is VIEW DEPENDENT ---
     //
-    // G is a signed modulation centred on 0.5, so doubling it is the right
-    // rescale and lands neutral at 1.0. R is already a multiplier centred on
-    // 1.0 -- an occlusion-shaped term -- so doubling it pinned the albedo at
-    // clamp(2.0) almost everywhere and slammed it downward wherever the tile
-    // dipped. Applied directly it is neutral where the tile is neutral.
-    float diffuseDetail = clamp(tileOrb.r, 0.0, 2.0);
-    float specDetail    = clamp(tileOrb.g * 2.0, 0.0, 2.0);
+    // Where the colorset's half 19 is non-zero, the factor mixing the pair is
+    // itself scaled by a Fresnel term built from the BASE normal -- so which of
+    // the two rows a surface leans toward changes with viewing angle:
+    //
+    //   lt  r0.z, l(0.0), r0.w              half19 > 0
+    //   div r0.w, l(1.0), r0.w
+    //   dp3 r1.w, r13.xyzx, r6.xyzx         dot(baseN, V)
+    //   add r1.w, -|r1.w|, l(1.0)
+    //   log/mul/exp                         pow(1 - |NdotV|, 1 / half19)
+    //   add r0.w, -r0.w, l(1.0)
+    //   mul r0.w, r0.w, r0.y                blend *= that
+    //
+    // Nothing in this shader resembled it before.
+    float centreBlend;
+    ivec2 rows = rowPairOf(fs_UV_VS, centreBlend);
+    // Gated to the modern pack: this term was read out of character.shpk, and
+    // half 19 in a legacy table is whatever the framework's upgrade left there.
+    float aniso = (COLORSET_LEGACY == 1) ? 0.0 : colorset.rows[rows.x * 8 + 4].w;
+    if (aniso > 0.0){
+        float ndv = abs(dot(normalize(TBN * baseN), V));
+        centreBlend *= 1.0 - pow(max(1.0 - ndv, 0.0), 1.0 / aniso);
+    }
+
+    // --- Tile material, evaluated for BOTH rows ---
+    //
+    // The decal fades the tile out where it covers; with no decal path yet this
+    // stays 1.0, which is what a material without one supplies anyway.
+    //
+    //   mad r1.x, -r7.w, cb4[0].w, l(1.0)
+    //   mul r0.z, r1.x, r9.z              strength = tileAlpha * (1 - decal)
+    vec2 duvdx = dFdx(fs_UV_VS);
+    vec2 duvdy = dFdy(fs_UV_VS);
+    TileEval tile0 = evalTile(rows.x, fs_UV_VS, duvdx, duvdy, 1.0);
+    TileEval tile1 = evalTile(rows.y, fs_UV_VS, duvdx, duvdy, 1.0);
+
+    vec3 tileNormal = mix(tile0.normal, tile1.normal, centreBlend);
+    vec4 tileOrb    = mix(tile0.orb,    tile1.orb,    centreBlend);
 
     // --- Mask semantics (Dawntrail character family) ---
     float specMask  = maskSample.r;
-    float roughness = maskSample.g;
     float occlusion = maskSample.b;
 
-    // Screen-blend the mask roughness with the row roughness, like the bake
-    roughness = 1.0 - ((1.0 - roughness) * (1.0 - rowRough));
+    // Roughness composes in two stages: the mask against the colorset's own
+    // value, then that against the tile orb's green.
+    //
+    //   mad r1.y, r0.y, l(2.0), l(-1.0)     b = half16 * 2 - 1
+    //   b < 0 : mask.g * (1 + b)
+    //   b >= 0: mask.g + b * (1 - mask.g)
+    float roughness;
+    if (COLORSET_LEGACY == 1){
+        // characterlegacy.shpk writes exp2(-gloss/15) straight out and never
+        // consults the mask at all
+        roughness = rowRough;
+    } else {
+        float b = rowRough * 2.0 - 1.0;
+        float staged = (b < 0.0) ? maskSample.g * (1.0 + b)
+                                 : maskSample.g + b * (1.0 - maskSample.g);
+        roughness = softLight(clamp(staged, 0.0, 1.0), tileOrb.g);
+    }
 
     // --- Composite surface values ---
-    vec3 baseColor = diffuseTex * rowDiffuse * mix(1.0, diffuseDetail, tileAlpha);
-    vec3 specColorMap = vec3(specMask) * rowSpecular * mix(1.0, specDetail, tileAlpha);
+    //
+    // Albedo carries the mask's occlusion SQUARED and vertex colour green;
+    // specular carries the mask's red squared and vertex colour blue. None of
+    // those four terms was reaching this shader.
+    //
+    //   mad r0.z, r12.z, 1 - cb0[16].y, cb0[16].y
+    //   mul r0.y, r0.z, r0.z         occlusion squared
+    //   mul r0.x, r0.x, v1.y         albedo   *= vertexColor.g
+    //   mul r0.x, r2.z, r0.x         albedo   *= orb.b
+    //   mul r0.z, r12.x, r12.x       mask.r squared
+    //   mul r1.xyw, r1.xyw, v1.zzzz  specular *= vertexColor.b
+    //   mul r1.xyw, r2.wwww, r1.xyw  specular *= orb.a
+    //
+    // The game selects between this and a flat 1.0 by a flag read from
+    // g_ShaderTypeParameter, a structured buffer keyed on the row's shader id.
+    // That buffer is not available here, so the common branch is taken.
+    float occTerm = mix(liveParams.misc2.x, 1.0, occlusion);
+    vec3 baseColor = diffuseTex * rowDiffuse
+                   * (occTerm * occTerm) * tileOrb.b * fs_Color_VS.g;
+    vec3 specColorMap = vec3(specMask * specMask) * rowSpecular
+                      * tileOrb.a * fs_Color_VS.b;
     vec3 emissive = rowEmissive * liveParams.emissiveMul.rgb;
     float metalness = clamp(rowMetal, 0.0, 1.0);
 
@@ -228,35 +365,23 @@ void main(){
         outAlpha = outAlpha < 1.0 ? 0.0 : 1.0;
     }
 
-    // --- TBN with tile detail perturbation ---
-    vec3 N = normalize(fs_Normal_VS);
-    vec3 T = normalize(fs_Tangent_VS);
-    vec3 B = normalize(fs_BiTangent_VS);
-    T = normalize(T - N * dot(N, T));
-    mat3 TBN = mat3(T, B, N);
-
-    vec2 baseNXY = normalSample.xy * 2.0 - 1.0;
-    vec3 baseN = vec3(baseNXY, sqrt(max(1.0 - dot(baseNXY, baseNXY), 0.0)));
-
-    vec2 detailXY = tileNorm.xy * 2.0 - 1.0;
-    vec3 detailN = vec3(detailXY, sqrt(max(1.0 - dot(detailXY, detailXY), 0.0)));
-
-    // Reoriented normal mapping (Barre-Brisebois & Hill): rotate the detail
-    // normal into the base normal's frame. Adding the XY components instead --
-    // as this did -- can push their combined length past 1, at which point the
-    // reconstructed Z collapses to zero and the normal lies flat in the tangent
-    // plane. That produces the hard, over-embossed shading of a bump map with
-    // its depth wound too far up, concentrated wherever the base normal was
-    // already steep.
+    // Reoriented normal mapping (Barre-Brisebois & Hill), which is what
+    // character.shpk uses:
+    //
+    //   mul r6.xyz, r5.xyzx, l(-1,-1,1,0)
+    //   dp3 r0.z, r11.xyzx, r6.xyzx        t = baseN + (0,0,1)
+    //   mul/div by t.z ; subtract u
+    //
+    // The mix toward the base by tileAlpha that used to follow is gone: the
+    // tile's strength is already folded into its normal's xy, so a strength of
+    // zero produces a flat detail normal and this returns the base unchanged.
     vec3 t = baseN + vec3(0.0, 0.0, 1.0);
-    vec3 u = detailN * vec3(-1.0, -1.0, 1.0);
-    vec3 reoriented = normalize(t * dot(t, u) - u * t.z);
-
-    vec3 n_ts = normalize(mix(baseN, reoriented, tileAlpha));
-    N = normalize(TBN * n_ts);
+    vec3 u = tileNormal * vec3(-1.0, -1.0, 1.0);
+    vec3 n_ts = normalize(t * dot(t, u) - u * t.z);
+    vec3 N = normalize(TBN * n_ts);
 
     // --- Lighting: identical to the baked path's default/gear branch ---
-    vec3 V = normalize(-fs_Position_VS);
+    // (V is already established above -- the row blend needs it.)
     vec3 L = LIGHT_VECTOR_TO_SOURCE;
     vec3 H = normalize(L + V);
 
@@ -264,23 +389,51 @@ void main(){
     float NdotV = max(dot(N,V),0.0);
     float NdotH = max(dot(N,H),0.0);
 
-    float specStrength = clamp(max(max(specColorMap.r,specColorMap.g), specColorMap.b), 0.0, 1.0);
-    vec3  dielectricF0 = mix(vec3(0.02), vec3(0.06), specStrength);
-    vec3  F0_specTint  = mix(dielectricF0, specColorMap, specStrength * 0.9);
-    vec3  F0_base      = mix(F0_specTint, baseColor, metalness);
+    // The colorset's specular is an INTENSITY, not a reflectance. The game's
+    // G-buffer carries specular as a single scalar -- characterlegacy writes
+    // `mul o1.x, r0.z, r0.y` into o1.x and skin collapses its specular to
+    // luminance first -- so there is nowhere for a specular colour to survive,
+    // and it cannot be an F0.
+    //
+    // Using it as one is half of why cotton read wet. Smallclothes author
+    // specular at (1.000, 0.997, 0.902) with a mask.r of 0.98, which as an F0
+    // puts underwear somewhere near chrome. Metals still take their F0 from
+    // albedo, which is what metalness is for.
+    float specIntensity = clamp(dot(specColorMap, vec3(0.29891, 0.58661, 0.11448)), 0.0, 1.0);
+    vec3  F0_base = mix(vec3(0.04), baseColor, metalness);
 
-    float specMaskTerm = dot(specColorMap, vec3(1.0));
-    specMaskTerm = smoothstep(0.2, 1.0, specMaskTerm);
+    // Roughness has to reach genuinely matte, and the mapping that stood here
+    // could not. mix(8, 128) spans Blinn-Phong exponents whose equivalent
+    // roughness is 0.45 at the rough END and 0.12 at the smooth one, so every
+    // surface in the game was rendered somewhere between satin and gloss.
+    // Smallclothes carry mask.g = 0.59, which came out at exponent 61 -- an
+    // exponent that belongs on polished leather. Legacy fabric is no better:
+    // its roughest cloth is gloss 3, exp2(-3/15) = 0.87, which came out at 24.
+    //
+    // 2/a^2 - 2 is the standard Blinn-Phong equivalence and spans the whole
+    // range: 0.59 lands near 4, and a mirror still reaches the hundreds.
+    float a = max(roughness, 0.045);
+    float shininess = clamp(2.0 / (a * a) - 2.0, 1.0, 4096.0);
 
-    // Shininess follows the material's roughness, which is read from the mask
-    // and screen-blended with the colorset row above and was then going nowhere.
-    // The exponent used to be a hardcoded 16 for every surface in the game --
-    // low enough to smear one broad highlight across a whole garment, and
-    // identical for matte cotton and polished leather. The range matches the
-    // skin branch's.
-    float shininess = mix(8.0, 128.0, clamp(1.0 - roughness, 0.0, 1.0));
-    float specBP = pow(NdotH, shininess);
-    vec3  specularTerm = (specBP * specMaskTerm) * F0_base;
+    // Normalised, so that roughening a surface spreads the same energy over a
+    // wider lobe rather than keeping the same PEAK over a wider one. Without
+    // this, fixing the exponent alone trades a tight wet gleam for a broad wet
+    // sheen.
+    float D = (shininess + 2.0) * 0.15915494 * pow(NdotH, shininess);
+
+    // Smith-Schlick visibility: the shadowing-masking term over the
+    // 4*NdotL*NdotV the microfacet denominator asks for, with the NdotV and
+    // NdotL cancelled out of it algebraically rather than left in a division.
+    //
+    // Dividing by NdotV alone and leaving shadowing-masking at 1 is what drew a
+    // white line down every silhouette and seam: NdotV goes to zero along an
+    // edge and nothing was there to cancel it, so the highlight ran away. The
+    // real term goes to zero at the same rate and the two cancel, which is the
+    // whole reason it exists.
+    float k    = a * 0.5;
+    float visV = 1.0 / (NdotV * (1.0 - k) + k);
+    float visL = 1.0 / (NdotL * (1.0 - k) + k);
+    vec3  specularTerm = (D * 0.25 * visV * visL * NdotL) * specIntensity * F0_base;
 
     vec3 diffuseTerm = NdotL * baseColor;
     vec3 ambient     = AMBIENT_LIGHT_COLOR * baseColor;

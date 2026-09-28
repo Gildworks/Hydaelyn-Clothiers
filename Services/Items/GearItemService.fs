@@ -82,6 +82,7 @@ type EquipRestriction =
 // Crafting information
 type CraftingInfo =
     {
+        RecipeId                    : int
         Job                         : string
         RecipeLevel                 : int
         RecipeStars                 : int
@@ -240,6 +241,7 @@ let GetEquipment() : Async<GearItem list> =
                                                 levelRow.GetColumn(0) :?> byte |> int, levelRow.GetColumn(1) :?> byte |> int
                                             | None -> 0, 0
                                         Some {
+                                            RecipeId = recipeId;
                                             Job = jobName;
                                             RecipeLevel = requiredLevel;
                                             RecipeStars = recipeStars;

@@ -3,26 +3,15 @@
 open ConfigService
 
 open System.Windows.Input
+open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.ViewModels.Navigation
 
 // ==== TODO ==== //    
-//      FIRST TIME SETUP DIALOG
-//      -----------------------------------------
-//      The dialog should start with the game path and language selection and be formatted like a Stepper
-//      Continuing should ask the user if they'd like to set up a crafter profile, "Yes" should bring them to the Crafter Profiler, "No" to the Patreon setup
-//      After setting up or skipping the Crafter Profile, it should ask the user if they'd like to connect to Patreon, "Yes" should launch the Patreon authenticator, "No" should save out the current config
-//
 //      INVALID GAME PATH DIALOG
 //      -----------------------------------------
 //      A simplified setup dialog for when the config's game path is invalid, but the config itself is otherwise fine
 //      Useful especially for situations in which the user has moved their game install location
 //      Purely for updating the game path, no other tabs/settings available for change here
-//
-//      SETTINGS WINDOW
-//      -----------------------------------------
-//      Separate dialog from first time setup
-//      Save button should be global for any changed settings rather than a per-setting save button
-//      Plan to include UI settings (eg font size, theme, etc)
 //
 //      UPDATE CRAFTER PROFILE DIALOG
 //      -----------------------------------------
@@ -47,10 +36,19 @@ open Hydaelyn_Clothiers.ViewModels.Navigation
 //      Maybe include a few Easter egg glamours as defaults, with low chance of loading (eg, NPC copies, pop culture characters, my own character, etc) with additional fun metadata
 
 
-type HomeViewModel(initState: InitializationState, navigator: INavigator) =
+type HomeViewModel(initState: InitializationState, navigator: INavigator, icons: IIconService) =
     inherit ViewModelBase()
-
-    member val ShowFirstTimeSteup =
+    
+    let crafterLevels =
+        match initState with
+        | ValidConfig cfg ->
+            cfg.CrafterProfile
+            |> Option.map (fun p -> p.CrafterLevels)
+            |> Option.defaultValue Map.empty
+        | _ -> Map.empty
+        
+        
+    member val ShowFirstTimeSetup =
         match initState with
         | ValidConfig _ | InvalidGamePath -> false
         | NoConfig | InvalidConfig _ -> true
@@ -69,12 +67,22 @@ type HomeViewModel(initState: InitializationState, navigator: INavigator) =
 
     member _.NewCharacterCommand : ICommand =
         SimpleCommand(fun _ ->
-            let vm = CharacterViewModel()
+            async {
+                do! CharacterDocument.apply (CharacterDocument.defaultDocument ())
+                AppWindows.onUi (fun () -> navigator.Navigate (CharacterViewModel()))
+            } |> Async.StartImmediate
+        )
+        
+    member _.NewGlamourCommand : ICommand =
+        SimpleCommand(fun _ ->
+            let vm = GlamourViewModel(icons, crafterLevels)
             navigator.Navigate vm
         )
 
-    member _.NewGlamourCommand : ICommand =
+    member _.OpenGlamourCommand : ICommand =
         SimpleCommand(fun _ ->
-            let vm = GlamourViewModel()
-            navigator.Navigate vm
+            async {
+                let! opened = GlamourFile.openInteractive ()
+                if opened then AppWindows.onUi (fun () -> navigator.Navigate (GlamourViewModel(icons, crafterLevels)))
+            } |> Async.StartImmediate
         )

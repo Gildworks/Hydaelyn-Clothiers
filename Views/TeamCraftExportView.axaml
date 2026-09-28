@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             x:Class="Hydaelyn_Clothiers.Views.TeamCraftExportView"
+             x:DataType="vm:TeamCraftExportViewModel">
+	<UserControl.Resources>
+		<DataTemplate x:Key="ExportLine" DataType="vm:ExportLineViewModel">
+			<Grid ColumnDefinitions="Auto, 3*, 2*, Auto" ColumnSpacing="12" Margin="0, 3">
+				<CheckBox Grid.Column="0" IsChecked="{Binding IsIncluded, Mode=TwoWay}" VerticalAlignment="Center" />
+				<TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
+						   TextTrimming="CharacterEllipsis" />
+				<ComboBox Grid.Column="2" HorizontalAlignment="Stretch" IsVisible="{Binding HasRecipeChoice}"
+						  ItemsSource="{Binding RecipeOptions}"
+						  SelectedItem="{Binding SelectedRecipe, Mode=TwoWay}"
+						  IsEnabled="{Binding IsIncluded}" />
+				<TextBlock Grid.Column="2" Classes="hc-muted" VerticalAlignment="Center"
+						   TextTrimming="CharacterEllipsis"
+						   Text="{Binding RecipeText}" IsVisible="{Binding HasRecipeText}" />
+				<NumericUpDown Grid.Column="3" Minimum="1" Maximum="999" Increment="1" FormatString="0"
+							   Width="110" Value="{Binding Quantity, Mode=TwoWay}"
+							   IsEnabled="{Binding IsIncluded}" />
+			</Grid>
+		</DataTemplate>
+	</UserControl.Resources>
+
+	<Grid RowDefinitions="Auto, *, Auto" Margin="16">
+		<TextBlock Grid.Row="0" Classes="hc-hint" TextWrapping="Wrap" Margin="0, 0, 0, 12"
+				   Text="Untick anything you already have. TeamCraft creates a new list from what is left." />
+
+		<ScrollViewer Grid.Row="1">
+			<StackPanel Spacing="8" Margin="0, 0, 12, 0">
+				<TextBlock Classes="hc-hint" Text="Reading the glamour..." IsVisible="{Binding IsLoading}" />
+				<TextBlock Classes="hc-hint" TextWrapping="Wrap" IsVisible="{Binding IsEmpty}"
+						   Text="There is nothing to export yet. Equip some gear in the Glamour view first." />
+
+				<TextBlock Classes="hc-section" FontWeight="SemiBold" Text="Gear" IsVisible="{Binding HasGear}" />
+				<ItemsControl ItemsSource="{Binding Gear}" ItemTemplate="{StaticResource ExportLine}" />
+
+				<TextBlock Classes="hc-section" FontWeight="SemiBold" Text="Dyes" Margin="0, 12, 0, 0"
+						   IsVisible="{Binding HasDyes}" />
+				<ItemsControl ItemsSource="{Binding Dyes}" ItemTemplate="{StaticResource ExportLine}" />
+			</StackPanel>
+		</ScrollViewer>
+
+		<StackPanel Grid.Row="2" Spacing="8" Margin="0, 12, 0, 0">
+			<TextBlock TextWrapping="Wrap" Foreground="OrangeRed"
+					   Text="{Binding Message}" IsVisible="{Binding HasMessage}" />
+			<Grid ColumnDefinitions="Auto, *, Auto">
+				<Button Grid.Column="0" Classes="hc-cmd" Content="Close" IsCancel="True"
+						Command="{Binding CloseCommand}" />
+				<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+					<Button Classes="hc-cmd" Content="Open in TeamCraft Desktop"
+							Command="{Binding OpenDesktopCommand}" IsEnabled="{Binding CanExport}" />
+					<Button Classes="hc-cmd accent" Content="Open in TeamCraft Web"
+							Command="{Binding OpenWebCommand}" IsEnabled="{Binding CanExport}" />
+				</StackPanel>
+			</Grid>
+		</StackPanel>
+	</Grid>
+</UserControl>

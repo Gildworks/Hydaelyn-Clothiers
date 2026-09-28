@@ -29,6 +29,8 @@ type CameraController(?initialDistance: float32, ?initialYaw: float32, ?initialP
     //===============================================================
     let mutable autoOrbitSpeed = 0.0f
     let mutable lastUpdateTime = DateTime.Now
+    
+    let mutable framedDistance = Option.defaultValue 20.0f initialDistance
 
 
     //===============================================================
@@ -78,6 +80,22 @@ type CameraController(?initialDistance: float32, ?initialYaw: float32, ?initialP
 
             orbitAngles <- Vector2(orbitAngles.X + autoOrbitSpeed * deltaTime, orbitAngles.Y)
             this.RecalculateCameraState()
+            
+    
+    //============================
+    // Framing
+    //============================
+    
+    member this.Frame (center: Vector3, height: float32, fill: float32) =
+        target <- center
+        let fovY = MathF.PI/6.0f
+        let fitted = MathF.Max(height, 0.01f)/MathF.Max(fill, 0.05f)
+        distance <- MathF.Max(0.1f, fitted/(2.0f*MathF.Tan(fovY/2.0f)))
+        framedDistance <- distance
+        this.RecalculateCameraState()
+        
+    member _.ResetOrientation() =
+        orbitAngles <- Vector2.Zero
 
 
     //============================
@@ -86,6 +104,10 @@ type CameraController(?initialDistance: float32, ?initialYaw: float32, ?initialP
     member this.GetPosition() = position
     member this.GetTarget() = target
     member this.GetDistance() = distance
+    member _.Yaw = orbitAngles.X
+    member _.Pitch = orbitAngles.Y
+    member _.ZoomPercent =
+        if distance > 0.0001f then framedDistance/distance*100.0f else 100.0f
 
 
     //============================

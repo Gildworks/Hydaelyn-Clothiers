@@ -9,13 +9,22 @@ open GearItemService
 
 open xivModdingFramework.General.Enums
 
+
+let canCraft (profile: CrafterProfile) (recipe: CraftingInfo) : bool =
+    let levelOk =
+        match Map.tryFind recipe.Job profile.CrafterLevels with
+        | Some level -> level >= recipe.RecipeLevel
+        | None -> false
+    let book = int recipe.MasterBook.Book
+    levelOk && (book = int MasterBook.noBook || Set.contains book profile.MasterBooks)
+
 let FilterGear  (allGear: GearItem list) 
                 (restrictToRace: bool) (onlyCrafted: bool) (useProfile: bool)
                 (race: XivBaseRace) (gender: XivGender)
                 (filterJobs: Set<Job>) 
                 (characterLevel: int) (itemLevel: int) : GearItem List =
     // Load the user's config file in case they want to apply the Crafter Profile
-    let cfg = ConfigService.Load()
+    let cfg = ConfigService.Current()
 
     let filteredList =
         allGear
@@ -111,62 +120,9 @@ let FilterGear  (allGear: GearItem list)
         // In keeping with the trend of broad to specific, we'll first knock out any recipes the user doesn't have the Master Recipe book for
         |> List.filter (fun item ->
             if not useProfile then true else
-            match cfg with
-            | Some config ->
-                match config.CrafterProfile with
-                | Some profile ->
-                    // First we have to check if the item has a recipe in the first place.
-                    // In theory, it always should, since most users will apply both Only Crafted and Apply Crafter Profile
-                    // But we want to make sure that users have the option to select only one or the other and not have identical results
-                    let mutable compatibleBooks = false
-                    let masterRecipes =
-                        item.CraftingDetails
-                        |> List.filter (fun b -> (int b.MasterBook.Book) > 1)
-                    if masterRecipes.Length <= 0 then true else
-                    for row in masterRecipes do
-                        match Map.tryFind row.MasterBook.DisplayName profile.MasterBooks with
-                        | Some book ->
-                            compatibleBooks <- book
-                        | None -> ()
-                    compatibleBooks
-                | None ->
-                    // Right now, if the user hasn't set up a Crafter Profile, we just ignore the filter.
-                    // Eventually, we should instead prompt the user to fill out the Crafter Profile.
-                    // In that case, if the user opts out of creating the Crafter Profile, it should automatically deselect this filter.
-                    // Alternatively, we could, in the future, disable this filter option if there is no Crafter Profile
-                    // In which case, it should have a hover tooltip explaining that it is unavailable until the Crafter Profile has been generated.
-                    true
-            | None ->
-                // This option is only here for completeness. If the config file doesn't exist, no items will be displayed anyway, since the game data hasn't been set.
-                // That being said, in the future, if this is somehow hit, it might be useful to pop up the First Time Run dialog.
-                true
-        )
-
-        // Now that we've knocked those out, we can check the user level
-        // Eventually, I might want to also have Crafting and Control filters, but that will have to wait until after packet capture is implemented
-        // Mostly because Crafting and Control stats change so frequently that I doubt users will want to manually track those per-job
-        |> List.filter (fun item ->
-            if not useProfile then true else
-            match cfg with
-            | Some config ->
-                match config.CrafterProfile with
-                | Some profile ->
-                    let mutable classLvlOK = false
-                    for row in item.CraftingDetails do
-                        match Map.tryFind row.Job profile.CrafterLevels with
-                        | Some level ->
-                            if level >= row.RecipeLevel then classLvlOK <- true
-                        | None -> ()
-                    classLvlOK
-                | None -> 
-                    // Again, similar to above, if the user hasn't set up the Crafter Profile, we currently simply ignore the filter.
-                    // In the future, this should be more explicit as to what's happening.
-                    // Either disabling the filter option itself, or prompting the user to create one.
-                    true
-            | None -> 
-                // Once again, as above, this should, in theory, never be hit, and is included just to prevent "Incomplete Pattern Match" warnings.
-                // But if it is somehow hit, we should prompt the user to create the config file.
-                true
+            match cfg |> Option.bind (fun config -> config.CrafterProfile) with
+            | None -> true
+            | Some profile -> item.CraftingDetails |> List.exists (canCraft profile)
         )
 
         // Now we'll start filtering out by character specific details, starting with job

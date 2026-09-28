@@ -2,6 +2,8 @@ namespace Hydaelyn_Clothiers.Services
 
 open System.Threading.Tasks
 
+open ConfigService
+
 //Cache so that expensive data reads only have to run once on app load.
 type AsyncCache<'T>(load: unit -> Async<'T>) =
     let gate = obj ()

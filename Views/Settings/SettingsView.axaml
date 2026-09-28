@@ -1,0 +1,87 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             x:Class="Hydaelyn_Clothiers.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+	<Grid RowDefinitions="*, Auto" Margin="16">
+
+		<TabControl Grid.Row="0">
+
+			<TabItem Header="Game">
+				<ScrollViewer>
+					<StackPanel Spacing="24" Margin="0, 12, 12, 12">
+						<ContentControl Content="{Binding Game}" />
+
+						<StackPanel Classes="hc-field" Spacing="8">
+							<TextBlock Classes="hc-section" FontWeight="SemiBold" Text="Game data cache" />
+							<TextBlock Classes="hc-hint" TextWrapping="Wrap"
+									   Text="Item and model data read from your game files is kept in a cache. Rebuild it if items or models look out of date after a game patch." />
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<Button Classes="hc-cmd" Content="Rebuild cache"
+										Command="{Binding RebuildCacheCommand}" IsEnabled="{Binding IsCacheIdle}" />
+								<Button Classes="hc-cmd" Content="Clear temporary files"
+										Command="{Binding ClearTempCommand}" IsEnabled="{Binding IsCacheIdle}" />
+							</StackPanel>
+							<TextBlock Classes="hc-hint" TextWrapping="Wrap"
+									   Text="{Binding CacheMessage}" IsVisible="{Binding HasCacheMessage}" />
+						</StackPanel>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="Appearance">
+				<StackPanel Classes="hc-field" Spacing="8" Margin="0, 12">
+					<TextBlock Classes="hc-section" FontWeight="SemiBold" Text="Theme" />
+					<ComboBox ItemsSource="{Binding ThemeOptions}"
+							  SelectedItem="{Binding SelectedTheme, Mode=TwoWay}" MinWidth="220" />
+					<TextBlock Classes="hc-hint" TextWrapping="Wrap"
+							   Text="System follows your operating system's light or dark setting." />
+				</StackPanel>
+			</TabItem>
+
+			<TabItem Header="Character Defaults">
+				<ScrollViewer>
+					<StackPanel Spacing="24" Margin="0, 12, 12, 12">
+						<StackPanel Classes="hc-field" Spacing="8">
+							<TextBlock Classes="hc-section" FontWeight="SemiBold" Text="Default character" />
+							<TextBlock Classes="hc-hint" TextWrapping="Wrap"
+									   Text="A whole character, every choice in the Character view, for new characters to start as." />
+							<TextBlock Text="{Binding SavedCharacterSummary}" />
+							<StackPanel Orientation="Horizontal" Spacing="8">
+								<Button Classes="hc-cmd" Content="Use current character"
+										Command="{Binding UseCurrentCharacterCommand}" />
+								<Button Classes="hc-cmd" Content="Clear"
+										Command="{Binding ClearSavedDefaultCharCommand}" IsEnabled="{Binding HasSavedCharacter}" />
+							</StackPanel>
+						</StackPanel>
+
+						<StackPanel Classes="hc-field" Spacing="8">
+							<TextBlock Classes="hc-section" FontWeight="SemiBold" Text="Race, clan and gender" />
+							<ContentControl Content="{Binding Defaults}" />
+						</StackPanel>
+					</StackPanel>
+				</ScrollViewer>
+			</TabItem>
+
+			<TabItem Header="Crafter Profile">
+				<ContentControl Content="{Binding Crafter}" Margin="0, 12, 0, 0" />
+			</TabItem>
+
+			<TabItem Header="Patreon">
+				<ContentControl Content="{Binding Patreon}" Margin="0, 12" />
+			</TabItem>
+
+		</TabControl>
+
+		<Grid Grid.Row="1" ColumnDefinitions="Auto, *, Auto" Margin="0, 12, 0, 0">
+			<Button Grid.Column="0" Classes="hc-cmd" Content="Reset All To Default"
+					Command="{Binding ResetAllCommand}" />
+			<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+				<Button Classes="hc-cmd accent" Content="Save"
+						Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" />
+				<Button Classes="hc-cmd" Content="Cancel" IsCancel="True"
+						Command="{Binding CancelCommand}" />
+			</StackPanel>
+		</Grid>
+	</Grid>
+</UserControl>

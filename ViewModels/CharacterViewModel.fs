@@ -1,5 +1,6 @@
 ﻿namespace Hydaelyn_Clothiers.ViewModels
 
+open System.Windows.Input
 open Avalonia.Media
 
 open Constants
@@ -34,6 +35,11 @@ type PartOption(part: XivCharacter, iconId: int) =
     member _.HasIcon = iconId > 0
     //member val Icon = IconLoader(iconId)
     override _.ToString() = part.Name
+    override this.Equals (o: obj) =
+        match o with
+        | :? PartOption as other -> other.Number = this.Number
+        | _ -> false
+    override this.GetHashCode() = this.Number.GetHashCode()
 
 
 type CharacterViewModel() as this =
@@ -51,14 +57,17 @@ type CharacterViewModel() as this =
         CharacterOptions.tribeOptions character.GetCharacterRace
 
     // Part options per slot
-    let mutable _hairOptions        : XivCharacter list = List.empty
-    let mutable _faceOptions        : XivCharacter list = List.empty
-    let mutable _earOptions         : XivCharacter list = List.empty
-    let mutable _tailOptions        : XivCharacter list = List.empty
+    let mutable _hairOptions        : PartOption list = List.empty
+    let mutable _faceOptions        : PartOption list = List.empty
+    let mutable _earOptions         : PartOption list = List.empty
+    let mutable _tailOptions        : PartOption list = List.empty
 
     // Color palettes: raw render values for the materials, swatches for the UI
     let mutable _renderPalettes     : Map<ColorPalette.PaletteKind, ColorPalette.Palette> = Map.empty
     let mutable _swatches           : Map<ColorPalette.PaletteKind, ColorSwatch list> = Map.empty
+    
+    //Prevent color/part selections from resetting on every load
+    let mutable _initialized = false
 
     // Swatch selections (-1 = nothing picked yet, keeps the game defaults)
     let mutable _selectedSkinIndex      : int = -1
@@ -81,6 +90,12 @@ type CharacterViewModel() as this =
             Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
                 this.RaisePropertyChanged(cCharacterCustomizationsChanged)
             )
+        )
+        let self = WeakReference<CharacterViewModel>(this)
+        CharacterDocument.Replaced.Add(fun () ->
+            match self.TryGetTarget() with
+            | true, vm -> vm.ReloadFromState()
+            | _ -> ()
         )
 
 
@@ -131,10 +146,10 @@ type CharacterViewModel() as this =
                 options |> List.tryFind (fun p -> p.ModelInfo.SecondaryID = part.ModelInfo.SecondaryID))
             |> Option.orElse (List.tryHead options)
 
-        let refreshSlot (slot: GearItemSlot) (setOptions: XivCharacter list -> unit) =
-            let options = CharacterParts.partsForRace _allParts fullRace slot
-            setOptions options
-            character.SetCharacterPart slot (pickDefault options (character.GetCharacterPart slot))
+        let refreshSlot (slot: GearItemSlot) (setOptions: PartOption list -> unit) =
+            let parts = CharacterParts.partsForRace _allParts fullRace slot
+            setOptions (this.ToOptions parts Map.empty)
+            character.SetCharacterPart slot (pickDefault parts (character.GetCharacterPart slot))
 
         refreshSlot GearItemSlot.Hair (fun v -> _hairOptions <- v)
         refreshSlot GearItemSlot.Face (fun v -> _faceOptions <- v)
@@ -156,7 +171,6 @@ type CharacterViewModel() as this =
         this.RaisePropertyChanged(nameof this.SelectedFace)
         this.RaisePropertyChanged(nameof this.SelectedEar)
         this.RaisePropertyChanged(nameof this.SelectedTail)
-
 
     // Skin and hair palettes are race specific, so a new identity means new palettes
     member private this.LoadPalettesAsync() : Async<unit> =
@@ -182,6 +196,9 @@ type CharacterViewModel() as this =
                             kind,
                             ui.Colors |> List.mapi (fun i color -> { Color = ColorPalette.toAvaloniaColor color; Index = i })
                         )
+                        
+                // Apply default colors so that we don't get weird clowns every time we load a fresh character
+                this.ApplyPaletteDefaults()
 
                 this.RaisePropertyChanged(nameof this.SkinSwatches)
                 this.RaisePropertyChanged(nameof this.HairSwatches)
@@ -193,6 +210,83 @@ type CharacterViewModel() as this =
             with ex ->
                 Log.Error("Failed to load charamake color palettes: {Message}", ex.Message)
         }
+        
+    // Quick private members to actually apply default colors
+    member private _.Selections = character.GetCharacterCustomizations.ColorSelections
+    
+    member private this.SetSelection (update: CharacterService.CharacterColorSelections -> CharacterService.CharacterColorSelections) =
+        let customizations = character.GetCharacterCustomizations
+        character.SetCharacterCustomizations
+            { customizations with ColorSelections = update customizations.ColorSelections }
+    
+    member private this.ApplyPaletteDefaults() =
+        let resolve (kind: ColorPalette.PaletteKind) (stored: int) =
+            let available =
+                _renderPalettes |> Map.tryFind kind
+                |> Option.map (fun palette -> List.length palette.Colors)
+                |> Option.defaultValue 0
+            if stored >= 0 && stored < available then stored
+            else ColorPalette.Defaults.forPaletteKind kind
+        
+        let selections = this.Selections
+        let lipKind =
+            match character.GetCharacterCustomizations.Colors.LipIntensity with
+            | CharacterService.LipIntensity.Light -> ColorPalette.LipLight
+            | _ -> ColorPalette.LipDark
+        let skin = resolve ColorPalette.Skin selections.Skin
+        let hair = resolve ColorPalette.Hair selections.Hair
+        let highlights = resolve ColorPalette.Highlights selections.Highlights
+        let eye = resolve ColorPalette.EyeColor selections.Eye
+        let oddEye = if selections.OddEye >= 0 then resolve ColorPalette.EyeColor selections.OddEye else -1
+        let lip = resolve lipKind selections.Lip
+        let tattoo = resolve ColorPalette.Tattoo selections.Tattoo
+        
+        this.SetSelection (fun _ ->
+            {
+                Skin = skin
+                Hair = hair
+                Highlights = highlights
+                Eye = eye
+                OddEye = oddEye
+                Lip = lip
+                Tattoo = tattoo
+            }    
+        )
+        _selectedSkinIndex <- skin
+        _selectedHairIndex <- hair
+        _selectedHighlightIndex <- highlights
+        _selectedEyeIndex <- eye
+        _selectedLipIndex <- lip
+        _selectedTattooIndex <- tattoo
+        _selectedOddEyeIndex <- oddEye
+        let customizations = character.GetCharacterCustomizations
+        let colors = customizations.Colors
+        let colorFor kind index = this.RenderColorAt kind index
+        let updated =
+            { colors with
+                Skin = colorFor ColorPalette.Skin skin |> Option.defaultValue colors.Skin
+                Hair = colorFor ColorPalette.Hair hair |> Option.defaultValue colors.Hair
+                HairHighlight = colorFor ColorPalette.Highlights highlights
+                MainEye = colorFor ColorPalette.EyeColor eye |> Option.defaultValue colors.MainEye
+                OddEye = if oddEye >= 0 then colorFor ColorPalette.EyeColor oddEye else colors.OddEye
+                Lips = colorFor lipKind lip |> Option.defaultValue colors.Lips
+                Tattoo = colorFor ColorPalette.Tattoo tattoo |> Option.defaultValue colors.Tattoo
+            }
+        character.SetCharacterCustomizations { customizations with Colors = updated }
+        
+        for name in
+            [
+                nameof this.SelectedSkinIndex
+                nameof this.SelectedHairIndex
+                nameof this.SelectedHighlightIndex
+                nameof this.SelectedEyeIndex
+                nameof this.SelectedOddEyeIndex
+                nameof this.SelectedLipIndex
+                nameof this.SelectedTattooIndex
+            ] do
+            this.RaisePropertyChanged(name)
+        this.RaisePropertyChanged(cCharacterChangedColors)
+        
 
 
     // Race, tribe, or gender changed: every model, palette, and part list is stale
@@ -212,7 +306,10 @@ type CharacterViewModel() as this =
     // to render, and derives the part lists and palettes for the current identity
     member this.InitializeDataAsync : Async<unit> =
         async {
+            if _initialized then () else
+            _initialized <- true
             try
+                do! CharacterDocument.settled ()
                 let! gearList = GetCachedEquipment()
                 _fullGearList <- gearList
 
@@ -243,15 +340,14 @@ type CharacterViewModel() as this =
 
     member this.TribeOptions
         with get() = _tribeOptions
-        and private set(v) = this.SetValue(&_tribeOptions, v)
-
-
+        and private set v = this.SetValue(&_tribeOptions, v)
+    
     member this.SelectedRace
         with get() =
             CharacterOptions.raceOptions
             |> List.find (fun option -> option.Race = character.GetCharacterRace)
         and set(v: CharacterOptions.RaceOption) =
-            if v.Race <> character.GetCharacterRace then
+            if not (obj.ReferenceEquals(v, null)) && v.Race <> character.GetCharacterRace then
                 character.SetCharacterRace v.Race
                 this.TribeOptions <- CharacterOptions.tribeOptions v.Race
 
@@ -272,7 +368,7 @@ type CharacterViewModel() as this =
             |> List.tryFind (fun option -> option.Tribe = character.GetCharacterTribe)
             |> Option.defaultValue (List.head _tribeOptions)
         and set(v: CharacterOptions.TribeOption) =
-            if v.Tribe <> character.GetCharacterTribe then
+            if not (obj.ReferenceEquals(v, null)) && v.Tribe <> character.GetCharacterTribe then
                 character.SetCharacterTribe v.Tribe
                 this.RaisePropertyChanged(nameof this.SelectedTribe)
                 this.OnIdentityChanged()
@@ -283,10 +379,25 @@ type CharacterViewModel() as this =
             CharacterOptions.genderOptions
             |> List.find (fun option -> option.Gender = character.GetCharacterGender)
         and set(v: CharacterOptions.GenderOption) =
-            if v.Gender <> character.GetCharacterGender then
+            if not (obj.ReferenceEquals(v, null)) && v.Gender <> character.GetCharacterGender then
                 character.SetCharacterGender v.Gender
                 this.RaisePropertyChanged(nameof this.SelectedGender)
+                this.RaisePropertyChanged(nameof this.IsMasculine)
+                this.RaisePropertyChanged(nameof this.IsFeminine)
                 this.OnIdentityChanged()
+                
+    member this.IsMasculine = character.GetCharacterGender = XivGender.Male
+    member this.IsFeminine = character.GetCharacterGender = XivGender.Female
+    member this.SetGenderCommand : ICommand =
+        SimpleCommand(fun p ->
+            match p with
+            | :? string as name ->
+                let gender = if name = "Male" then XivGender.Male else XivGender.Female
+                CharacterOptions.genderOptions
+                |> List.tryFind (fun option -> option.Gender = gender)
+                |> Option.iter (fun option -> this.SelectedGender <- option)
+            | _ -> ()
+            )
 
 
     //===============================================================
@@ -300,10 +411,10 @@ type CharacterViewModel() as this =
             PartOption(part, icon)
         )
 
-    member this.HairOptions = this.ToOptions _hairOptions Map.empty
-    member this.FaceOptions = this.ToOptions _faceOptions Map.empty
-    member this.EarOptions  = this.ToOptions _earOptions Map.empty
-    member this.TailOptions = this.ToOptions _tailOptions Map.empty
+    member this.HairOptions = _hairOptions
+    member this.FaceOptions = _faceOptions
+    member this.EarOptions  = _earOptions
+    member this.TailOptions = _tailOptions
 
     // Races without the feature get no picker at all
     member this.HasEarOptions  = not _earOptions.IsEmpty
@@ -318,7 +429,7 @@ type CharacterViewModel() as this =
         |> Option.toObj
 
     // Ignores null: selectors briefly push null while their ItemsSource swaps during a
-    // race change, and a character never truly has "no face" â€” clearing a part that no
+    // race change, and a character never truly has "no face" clearing a part that no
     // longer applies is RefreshPartOptions' job, not the view's
     member private this.SetPart (slot: GearItemSlot) (changeName: string) (selectedName: string) (v: PartOption) =
         if not (obj.ReferenceEquals(v, null)) then
@@ -369,35 +480,43 @@ type CharacterViewModel() as this =
 
     member this.SelectedSkinIndex
         with get() = _selectedSkinIndex
-        and set(v) =
-            this.SetValue(&_selectedSkinIndex, v)
-            this.RenderColorAt ColorPalette.Skin v
-            |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedSkin (fun c -> { c with Skin = color }))
+        and set v =
+            if v >= 0 && v <> this.Selections.Skin then
+                this.SetSelection(fun sel -> {sel with Skin = v })
+                this.SetValue(&_selectedSkinIndex, v)
+                this.RenderColorAt ColorPalette.Skin v
+                |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedSkin (fun c -> { c with Skin = color }))
 
     member this.SelectedHairIndex
         with get() = _selectedHairIndex
-        and set(v) =
-            this.SetValue(&_selectedHairIndex, v)
-            this.RenderColorAt ColorPalette.Hair v
-            |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedHair (fun c -> { c with Hair = color }))
+        and set v =
+            if v >= 0 && v <> this.Selections.Hair then
+                this.SetSelection(fun sel -> {sel with Hair = v })
+                this.SetValue(&_selectedHairIndex, v)
+                this.RenderColorAt ColorPalette.Hair v
+                |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedHair (fun c -> { c with Hair = color }))
 
     member this.SelectedHighlightIndex
         with get() = _selectedHighlightIndex
-        and set(v) =
-            this.SetValue(&_selectedHighlightIndex, v)
-            this.RenderColorAt ColorPalette.Highlights v
-            |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedHighlight (fun c -> { c with HairHighlight = Some color }))
+        and set v =
+                if v >= 0 && v <> this.Selections.Highlights then
+                    this.SetSelection(fun sel -> {sel with Highlights = v })
+                this.SetValue(&_selectedHighlightIndex, v)
+                this.RenderColorAt ColorPalette.Highlights v
+                |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedHighlight (fun c -> { c with HairHighlight = Some color }))
 
     member this.SelectedEyeIndex
         with get() = _selectedEyeIndex
-        and set(v) =
-            this.SetValue(&_selectedEyeIndex, v)
-            this.RenderColorAt ColorPalette.EyeColor v
-            |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedEye (fun c -> { c with MainEye = color }))
+        and set v =
+            if v >= 0 && v <> this.Selections.Eye then
+                this.SetSelection(fun sel -> {sel with Eye = v })
+                this.SetValue(&_selectedEyeIndex, v)
+                this.RenderColorAt ColorPalette.EyeColor v
+                |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedEye (fun c -> { c with MainEye = color }))
 
     // iris.shpk blends m_LeftColor and m_RightColor by the eye mesh's own vertex
-    // colour, which is what makes two eye colours expressible at all. With
-    // heterochromia off both slots take the main eye colour and the blend
+    // color, which is what makes two eye colors expressible at all. With
+    // heterochromia off both slots take the main eye color and the blend
     // collapses to it.
     member this.Heterochromia
         with get() = character.GetCharacterCustomizations.Colors.Heterochromia
@@ -408,18 +527,20 @@ type CharacterViewModel() as this =
 
     member this.SelectedOddEyeIndex
         with get() = _selectedOddEyeIndex
-        and set(v) =
-            this.SetValue(&_selectedOddEyeIndex, v)
-            this.RenderColorAt ColorPalette.EyeColor v
-            |> Option.iter (fun color ->
-                this.ApplyColorChange cCharacterColorChangedEye (fun c -> { c with OddEye = Some color }))
+        and set v =
+            if v >= 0 then
+                this.SetSelection(fun sel -> { sel with OddEye = v })
+                this.SetValue(&_selectedOddEyeIndex, v)
+                this.RenderColorAt ColorPalette.EyeColor v
+                |> Option.iter (fun color ->
+                    this.ApplyColorChange cCharacterColorChangedEye (fun c -> { c with OddEye = Some color }))
 
     // m_OptionColor0. The ring is always evaluated -- the eye palette's alpha,
     // which is the ring strength, is 255 in every entry -- so leaving this unset
-    // means the ring takes the eye colour and is simply invisible.
+    // means the ring takes the eye color and is simply invisible.
     // m_OptionColor0 is one customize value the game presents under different
     // names per race. iris.shpk and charactertattoo.shpk read the same slot, so
-    // the app carries one colour for it too -- the tattoo colour -- and only the
+    // the app carries one color for it too -- the tattoo color -- and only the
     // label changes.
     member this.OptionColorLabel =
         match character.GetCharacterRace with
@@ -428,7 +549,7 @@ type CharacterViewModel() as this =
         | _ -> "Tattoo Color"
 
     // Only the limbal ring is something the iris shader draws, so it is the
-    // only presentation of that colour with anything to switch off.
+    // only presentation of that color with anything to switch off.
     member this.SupportsLimbalRing =
         CharacterColors.supportsLimbalRing character.GetCharacterRace
 
@@ -440,21 +561,25 @@ type CharacterViewModel() as this =
                 this.RaisePropertyChanged(nameof this.HasLimbalRing)
     member this.SelectedLipIndex
         with get() = _selectedLipIndex
-        and set(v) =
-            this.SetValue(&_selectedLipIndex, v)
-            let palette =
-                match character.GetCharacterCustomizations.Colors.LipIntensity with
-                | CharacterService.LipIntensity.Light -> ColorPalette.LipLight
-                | _ -> ColorPalette.LipDark
-            this.RenderColorAt palette v
-            |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedLip (fun c -> { c with Lips = color }))
+        and set v =
+            if v >= 0 && v <> this.Selections.Lip then
+                this.SetSelection(fun sel -> {sel with Lip = v })
+                this.SetValue(&_selectedLipIndex, v)
+                let palette =
+                    match character.GetCharacterCustomizations.Colors.LipIntensity with
+                    | CharacterService.LipIntensity.Light -> ColorPalette.LipLight
+                    | _ -> ColorPalette.LipDark
+                this.RenderColorAt palette v
+                |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedLip (fun c -> { c with Lips = color }))
 
     member this.SelectedTattooIndex
         with get() = _selectedTattooIndex
-        and set(v) =
-            this.SetValue(&_selectedTattooIndex, v)
-            this.RenderColorAt ColorPalette.Tattoo v
-            |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedTattoo (fun c -> { c with Tattoo = color }))
+        and set v =
+            if v >= 0 && v <> this.Selections.Tattoo then
+                this.SetSelection(fun sel -> {sel with Tattoo = v })
+                this.SetValue(&_selectedTattooIndex, v)
+                this.RenderColorAt ColorPalette.Tattoo v
+                |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedTattoo (fun c -> { c with Tattoo = color }))
 
 
     member this.ApplyHighlights
@@ -545,6 +670,20 @@ type CharacterViewModel() as this =
 
     // Bust only applies to bodies that have one
     member this.HasBustSlider = character.GetCharacterGender = XivGender.Female
+    
+    member this.ReloadFromState() =
+        if not _allParts.IsEmpty then
+            this.TribeOptions <- CharacterOptions.tribeOptions character.GetCharacterRace
+            for name in
+                [
+                    nameof this.SelectedRace; nameof this.SelectedTribe; nameof this.SelectedGender
+                    nameof this.IsMasculine; nameof this.IsFeminine
+                    nameof this.Height; nameof this.Bust; nameof this.TailLength; nameof this.EarLength
+                    nameof this.Heterochromia; nameof this.ApplyHighlights; nameof this.HasLimbalRing
+                    nameof this.IsLipDark; nameof this.IsLipLight; nameof this.IsLipNone; nameof this.LipSwatches
+                ] do
+                this.RaisePropertyChanged(name)
+            this.OnIdentityChanged()
 
 
     // Make initializable

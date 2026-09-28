@@ -3,8 +3,9 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
 			 xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
-			 xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers"
-			 xmlns:convert="clr-namespace:Hydaelyn_Clothiers.Converters;assembly=Hydaelyn Clothiers"
+			 xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers.Core"
+			 xmlns:convert="clr-namespace:Hydaelyn_Clothiers.Converters;assembly=Hydaelyn Clothiers.Core"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
              x:Class="Hydaelyn_Clothiers.Views.CharacterView"
 			 x:DataType="vm:CharacterViewModel">
@@ -23,34 +24,59 @@
 			<Setter Property="MinHeight" Value="0" />
 			<Setter Property="HorizontalContentAlignment" Value="Stretch" />
 		</Style>
+		<mi:MaterialIconStyles />
 	</UserControl.Styles>
 
-	<Grid ColumnDefinitions="*, 5, 3*, 5, *">
+	<Grid ColumnDefinitions="*, 5, 8*, 5, 2*">
 
 		<!-- Left Pane: Identity and Features -->
 		<ScrollViewer Grid.Column="0">
 			<StackPanel>
-				<GroupBox Header="Identity" >
-					<TextBlock Text="Race" Margin="10, 5, 10, 0" />
-					<ComboBox x:Name="RaceSelector"
-							  HorizontalAlignment="Stretch"
-							  Margin="10, 5"
-							  ItemsSource="{Binding RaceOptions}"
-							  SelectedItem="{Binding SelectedRace, Mode=TwoWay}" />
+				<GroupBox Header="Identity" Margin="7, 5, 5, 5">
+					<StackPanel>
+						<GroupBox Header="Race">
+							<ListBox Classes="hc-pill-list"
+							         ItemsSource="{Binding RaceOptions}"
+							         SelectedItem="{Binding SelectedRace, Mode=TwoWay}">
+								<ListBox.ItemsPanel>
+									<ItemsPanelTemplate>
+										<UniformGrid Columns="2" />
+									</ItemsPanelTemplate>
+								</ListBox.ItemsPanel>
+							</ListBox>
+						</GroupBox>
 
-					<TextBlock Text="Clan" Margin="10, 5, 10, 0" />
-					<ComboBox x:Name="TribeSelector"
-							  HorizontalAlignment="Stretch"
-							  Margin="10, 5"
-							  ItemsSource="{Binding TribeOptions}"
-							  SelectedItem="{Binding SelectedTribe, Mode=TwoWay}" />
+						<GroupBox Header="Tribe">
+							<ListBox Classes="hc-pill-list"
+							         ItemsSource="{Binding TribeOptions}"
+							         SelectedItem="{Binding SelectedTribe, Mode=TwoWay}" />
+						</GroupBox>
 
-					<TextBlock Text="Gender" Margin="10, 5, 10, 0" />
-					<ComboBox x:Name="GenderSelector"
-							  HorizontalAlignment="Stretch"
-							  Margin="10, 5"
-							  ItemsSource="{Binding GenderOptions}"
-							  SelectedItem="{Binding SelectedGender, Mode=TwoWay}" />
+						<GroupBox Header="Gender Expression">
+							<Border Classes="hc-seg-group" HorizontalAlignment="Stretch">
+								<Grid ColumnDefinitions="*, *">
+									<ToggleButton Classes="hc-seg" HorizontalAlignment="Stretch"
+									              HorizontalContentAlignment="Center"
+									              IsChecked="{Binding IsMasculine, Mode=OneWay}"
+									              Command="{Binding SetGenderCommand}" CommandParameter="Male">
+										<StackPanel Orientation="Horizontal" Spacing="6">
+											<mi:MaterialIcon Kind="GenderMale" Width="14" Height="14" />
+											<TextBlock Text="Masculine" />
+										</StackPanel>
+									</ToggleButton>
+									<ToggleButton Grid.Column="1" Classes="hc-seg" HorizontalAlignment="Stretch"
+									              HorizontalContentAlignment="Center"
+									              IsChecked="{Binding IsFeminine, Mode=OneWay}"
+									              Command="{Binding SetGenderCommand}" CommandParameter="Female">
+										<StackPanel Orientation="Horizontal" Spacing="6">
+											<mi:MaterialIcon Kind="GenderFemale" Width="14" Height="14" />
+											<TextBlock Text="Feminine" />
+										</StackPanel>
+									</ToggleButton>
+								</Grid>
+							</Border>
+						</GroupBox>
+					</StackPanel>
 				</GroupBox>
 
 				<Separator Margin="10, 15" />
@@ -85,15 +111,9 @@
 						  IsVisible="{Binding HasTailOptions}"
 						  ItemsSource="{Binding TailOptions}"
 						  SelectedItem="{Binding SelectedTail, Mode=TwoWay}" />
-
-				<Grid ColumnDefinitions="*">
-					<TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0, 20, 0, 20">
-						Camera Controls: <LineBreak />
-						LMB: Orbit | MMB: Pan | RMB/Wheel: Zoom
-					</TextBlock>
-				</Grid>
 			</StackPanel>
 		</ScrollViewer>
+
 		<GridSplitter Grid.Column="1" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
 
 		<!-- Middle / Render Pane -->

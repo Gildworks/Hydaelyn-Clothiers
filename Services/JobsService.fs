@@ -13,6 +13,9 @@ type Job =
     | ACN | SMN | SCH | ROG | NIN | MCH | DRK | AST
     | SAM | RDM | BLU | GNB | DNC | RPR | SGE
     | VPR | PCT
+    // Jobs/Classes added after I made the initial list (eg Beastmaster or any of the Evercold classes)
+    // Calling these out because they may make the ordering weird.
+    
     static member ToDisplayName = function
         | GLA -> "Gladiator" | PGL -> "Pugilist" | MRD -> "Marauder" | LNC -> "Lancer" | ARC -> "Archer" | CNJ -> "Conjurer" | THM -> "Thaumaturge"
         | CRP -> "Carpenter" | BSM -> "Blacksmith" | ARM -> "Armorer" | GSM -> "Goldsmith" | LTW -> "Leatherworker" | WVR -> "Weaver" | ALC -> "Alchemist" | CUL -> "Culinarian"
@@ -22,6 +25,15 @@ type Job =
         | SAM -> "Samurai" | RDM -> "Red Mage" | BLU -> "Blue Mage" | GNB -> "Gunbreaker" | DNC -> "Dancer" | RPR -> "Reaper" | SGE -> "Sage"
         | VPR -> "Viper" | PCT -> "Pictomancer"
 
+
+// Role Enum (With display names)
+type Role =
+    | Tank | Healer | MeleeDps | RangedDps | MagicDps | Crafter | Gatherer
+    static member ToDisplayName = function
+        | Tank -> "Tank" | Healer -> "Healer"
+        | MeleeDps -> "Melee DPS" | RangedDps -> "Physical Ranged DPS"
+        | MagicDps -> "Magic Ranged DPS" | Crafter -> "Disciples of the Hand"
+        | Gatherer -> "Disciples of the Land"
 
 // Jobs with reference to Exd data
 module Jobs =
@@ -42,7 +54,21 @@ module Jobs =
         27, ACN; 28, SMN; 29, SCH; 30, ROG; 31, NIN; 32, MCH; 33, DRK; 34, AST;
         35, SAM; 36, RDM; 37, BLU; 38, GNB; 39, DNC; 40, RPR; 41, SGE;
         42, VPR; 43, PCT ]
-
+        
+        
+    // Assign Jobs to Roles
+    let jobRole = function
+        | GLA | PLD | MRD | WAR | DRK | GNB                         -> Tank
+        | CNJ | WHM | SCH | AST | SGE                               -> Healer
+        | ARC | BRD | MCH | DNC                                     -> RangedDps
+        | PGL | MNK | LNC | DRG | ROG | NIN | SAM | RPR | VPR       -> MeleeDps
+        | THM | BLM | ACN | SMN | RDM | BLU | PCT                   -> MagicDps
+        | CRP | BSM | ARM | GSM | LTW | WVR | ALC | CUL             -> Crafter
+        | MIN | BTN | FSH                                           -> Gatherer
+        
+    let roleOrder = [Tank; Healer; RangedDps; MeleeDps; MagicDps; Crafter; Gatherer ]
+    let byRole : (Role * Job list) list =
+        roleOrder |> List.map (fun r -> r, all |> List.filter (fun j -> jobRole j = r))
 
     /// Parse a row to assign the jobs that can equip it
     let jobsFromRow (row: Ex.ExdRow) : Set<Job> =

@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             x:Class="Hydaelyn_Clothiers.Views.FirstRunView"
+             x:DataType="vm:FirstRunViewModel">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.setup-step">
+            <Setter Property="Opacity" Value="0.5" />
+        </Style>
+        <Style Selector="TextBlock.setup-step.done">
+            <Setter Property="Opacity" Value="0.8" />
+        </Style>
+        <Style Selector="TextBlock.setup-step.current">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+    </UserControl.Styles>
+    
+    <Grid RowDefinitions="Auto, Auto, Auto, *, Auto" Margin="40, 28" MaxWidth="1100">
+        <StackPanel Grid.Row="0" Spacing="8">
+            <TextBlock Text="Welcome to Hydaelyn Clothiers!" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock Classes="hc-muted" TextWrapping="Wrap" Text="{Binding Intro}" />
+        </StackPanel>
+        
+        <ItemsControl Grid.Row="1" ItemsSource="{Binding Steps}" Margin="0, 24, 0, 0">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="28" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:FirstRunStepViewModel">
+                    <TextBlock Classes="setup-step" Text="{Binding Label}"
+                               Classes.current="{Binding IsCurrent}"
+                               Classes.done="{Binding IsDone}" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        
+        <StackPanel Grid.Row="2" Spacing="4" Margin="0, 24, 0, 16">
+            <TextBlock Text="{Binding StepHeading}" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock Classes="hc-hint" TextWrapping="Wrap" Text="{Binding StepDescription}" />
+        </StackPanel>
+        
+        <Panel Grid.Row="3">
+            <ContentControl Content="{Binding CurrentSection}" IsEnabled="{Binding !IsBusy}" />
+            <StackPanel IsVisible="{Binding IsBusy}" Spacing="12"
+                        VerticalAlignment="Bottom" MaxWidth="640" HorizontalAlignment="Left">
+                <ProgressBar IsIndeterminate="True" />
+                <TextBlock Classes="hc-hint" TextWrapping="Wrap" Text="{Binding BusyMessage}" />
+            </StackPanel>
+        </Panel>
+
+        <StackPanel Grid.Row="4" Spacing="10" Margin="0, 16, 0, 0">
+            <TextBlock TextWrapping="Wrap" Foreground="OrangeRed"
+                       Text="{Binding ErrorMessage}" IsVisible="{Binding HasError}" />
+            <Grid ColumnDefinitions="Auto, *, Auto">
+                <Button Grid.Column="0" Classes="hc-cmd" Content="Back"
+                        Command="{Binding BackCommand}" IsVisible="{Binding CanGoBack}" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <Button Classes="hc-cmd" Content="Skip"
+                            Command="{Binding SkipCommand}" IsVisible="{Binding CanSkip}" />
+                    <Button Classes="hc-cmd accent" Content="{Binding PrimaryLabel}"
+                            Command="{Binding ContinueCommand}" IsEnabled="{Binding CanContinue}" />
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </Grid>
+</UserControl>

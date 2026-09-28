@@ -1,5 +1,7 @@
 ﻿namespace Hydaelyn_Clothiers.Services.Models
 
+open Constants
+
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.EquipSlot
 open Hydaelyn_Clothiers.Services.Materials
@@ -23,6 +25,7 @@ open xivModdingFramework.Models.Helpers
 open xivModdingFramework.Models.ModelTextures
 
 open xivModdingFramework.Mods
+open xivModdingFramework.Variants.FileTypes
 
 type MeshData =
     {
@@ -95,19 +98,56 @@ module GetGeometry =
             if localBoneIndex < mesh.Bones.Count && mesh.Bones.[localBoneIndex].Contains(boneName) then
                 influence <- influence + (float32 vert.Weights.[i]) / 255.0f
         influence
+        
+    let private shapingBoneOf
+        (boneNameFragment: string)
+        (mesh: TTMeshGroup)
+        (vert: TTVertex)
+        (skeleton: IDictionary<string, int>) : (string * float32) option =
+        let mutable bestName = ""
+        let mutable bestWeight = 0.0f
+        let mutable total = 0.0f
+        for i = 0 to vert.BoneIds.Length - 1 do
+            let localBoneIndex = int vert.BoneIds.[i]
+            if localBoneIndex < mesh.Bones.Count then
+                let name = mesh.Bones.[localBoneIndex]
+                if name.Contains(boneNameFragment) then
+                    let w = (float32 vert.Weights.[i])/255.0f
+                    total <- total + w
+                    if w > bestWeight && skeleton.ContainsKey name then
+                        bestWeight <- w
+                        bestName <- name
+        if bestName = "" || total <= 0.0f then None else Some (bestName, min total 1.0f)
 
     let private getRawVertices 
         (mesh: TTMeshGroup) 
         (skeleton: IDictionary<string, int>)
-        (bustCenter: SharpDX.Vector3)
+        (boneWorlds: Matrix4x4[])
+        (scales: BodyScaling.Scales)
         (customizations: CharacterService.CharacterCustomizations) =
         
         let materialPath = mesh.Material
         let vertexList = ResizeArray<HCVertex>()
         let indexList = ResizeArray<int16>()
-
-        let bustPercent = customizations.Bust |> Option.defaultValue 50 |> float32
-        let heightFactor = BodyScaling.heightScale (float32 customizations.Height)
+        
+        let heightFactor = scales.Height
+        
+        //Buncha weird rules and math on bones, matrix math escapes me, I'm gonna be so for real with anyone reading this:
+        //I fully had AI help with this part, I am ashamed, but I don't think it would have ever gotten done if I didn't.
+        //Someday, I expect to rewrite this, once I've had time to learn how to do matrix math and all that properly,
+        //instead of how I learned it in high school in goddamn 2006, but until then, AI slop it is, I'm so sorry
+        let uniform (f: float32) = Vector3(f, f, f)
+        let sameBone (name: string) = name
+        let tailRoot (_: string) = cTailRootBoneName
+        let earRoot (name: string) =
+            if name.EndsWith("_r") then cVieraEarRootRight
+            else cVieraEarRootLeft
+        let shapingRules =
+            [
+                cBustBoneName, sameBone, scales.Bust
+                cTailBoneName, tailRoot, uniform scales.Tail
+                cVieraEarBoneName, earRoot, uniform scales.Ear
+            ]
 
         for part in mesh.Parts do
             let vOffset = vertexList.Count
@@ -124,19 +164,33 @@ module GetGeometry =
                             boneWeights.[i] <- (float32 vert.Weights.[i])/255.0f
 
                 let handednessFloat = if vert.Handedness then 1.0f else 0.0f
+                let mutable shaped = false
 
                 let mutable scaledPosition = vert.Position
 
-                let bustInfluence = boneInfluence mesh vert Constants.cBustBoneName
-                if bustInfluence > 0.0f then
-                    let scale = BodyScaling.bustScale bustPercent
-                    let effectiveScale = 1.0f + (scale - 1.0f) * bustInfluence
-                    scaledPosition <- bustCenter + (scaledPosition - bustCenter) * effectiveScale
+                for (fragment, frameBoneOf, scale) in shapingRules do
+                    if not shaped then
+                        match shapingBoneOf fragment mesh vert skeleton with
+                        | Some (matchedBone, influence) when skeleton.ContainsKey(frameBoneOf matchedBone) ->
+                            let boneIndex = skeleton.[frameBoneOf matchedBone]
+                            let mutable inverse = Matrix4x4.Identity
+                            if boneIndex < boneWorlds.Length
+                                && Matrix4x4.Invert(boneWorlds.[boneIndex], &inverse) then
+                                let world = boneWorlds.[boneIndex]
+                                let p = Vector3(scaledPosition.X, scaledPosition.Y, scaledPosition.Z)
+                                let local = Vector3.Transform(p, inverse)
+                                let scaled =
+                                    Vector3(local.X*scale.X, local.Y*scale.Y, local.Z*scale.Z)
+                                let moved = Vector3.Transform(scaled, world)
+                                let blended = Vector3.Lerp(p, moved, influence)
+                                scaledPosition <- SharpDX.Vector3(blended.X, blended.Y, blended.Z)
+                                shaped <- true
+                        | _ -> ()
 
                 scaledPosition <- scaledPosition * heightFactor
 
                 vertexList.Add(HCVertex(
-                    SharpToNumerics.vec3 vert.Position,
+                    SharpToNumerics.vec3 scaledPosition,
                     SharpToNumerics.vec3 vert.Normal,
                     SharpToNumerics.convertColor vert.VertexColor,
                     SharpToNumerics.convertColor vert.VertexColor2,
@@ -157,10 +211,10 @@ module GetGeometry =
         (materialPath, vertexList, indexList)
 
     // Okay, now bone transforms, maybe?
-    let private calculateBoneTransforms (skel: SkeletonData list) : Matrix4x4[] =
+    let private calculateBoneTransforms (skel: SkeletonData list) : Matrix4x4[] * Matrix4x4[] =
         let boneCount = skel.Length
         if boneCount = 0 then
-            [| |]
+            [| |], [| |]
         else
             let worldMatrices = Array.create boneCount Matrix4x4.Identity
             let finalTransforms = Array.create boneCount Matrix4x4.Identity
@@ -199,7 +253,7 @@ module GetGeometry =
 
                 finalTransforms.[i] <- Matrix4x4.Transpose(skinningMatrix)
 
-            finalTransforms
+            finalTransforms, worldMatrices
 
 
     //Now gathering everything that contributes to the bones (which is pretty much everything, I think?)
@@ -218,6 +272,20 @@ module GetGeometry =
                 |> Option.map (fun part -> slot, part :> IItemModel)
             )
         gearItems @ charaItems
+        
+        
+    let private currentScales () : BodyScaling.Scales =
+        let characterState = CharacterState.character
+        let customizations = characterState.GetCharacterCustomizations
+        let percent (v: int option) = v |> Option.defaultValue 50 |> float32
+        BodyScaling.scalesFor
+            characterState.GetCharacterTribe
+            characterState.GetCharacterGender
+            (float32 customizations.Height)
+            (percent customizations.Bust)
+            (percent customizations.TailLength)
+            (percent customizations.EarLength)
+        |> Async.RunSynchronously
 
 
     let buildSkeletonState () : SkeletonState =
@@ -236,10 +304,12 @@ module GetGeometry =
                     None
             )
         let skel = getSkeleton slotModels race
+        let transforms, worlds = calculateBoneTransforms skel
         {   
             Skeleton = skel
             BoneLookup = boneLookupByIndex skel
-            BoneTransforms = calculateBoneTransforms skel
+            BoneTransforms = transforms
+            BoneWorlds = worlds
         }
 
     let private modelCenter (model: TTModel) : SharpDX.Vector3 =
@@ -260,20 +330,36 @@ module GetGeometry =
         (colors: CustomModelColors)
         (visibility: VisibilityFlags.ActiveFlags)
         (race: XivRace) (tribe: XivSubRace)
-        (boneLookup: IDictionary<string, int>) : (MeshData * SlotMaterialData * XivMtrl) list =
+        (boneLookup: IDictionary<string, int>)
+        (boneWorlds: Matrix4x4[]) : (MeshData * SlotMaterialData * XivMtrl) list =
 
         let customizations = CharacterState.character.GetCharacterCustomizations
+        let variantMask =
+            try
+                if Imc.UsesImc item then
+                    let entry = Imc.GetImcInfo(item) |> Async.AwaitTask |> Async.RunSynchronously
+                    if isNull (box entry) then 0xFFFFus else entry.AttributeMask
+                else 0xFFFFus
+            with ex ->
+                Log.Warning("No IMC entry for {Item}; Drawing all mesh parts: {Message}", item.Name, ex.Message)
+                0xFFFFus
+                
+        let hasTail =
+            match CharacterState.character.GetCharacterRace with
+            | XivBaseRace.AuRa | XivBaseRace.Miqote -> true
+            | _ -> false
 
         let model =
             ModelLoader.loadTTModel item race slot
             |> Async.AwaitTask |> Async.RunSynchronously
             |> fun m -> fixModel m race
-            |> VisibilityFlags.applyMeshFlags visibility
+            |> VisibilityFlags.applyVariantMask variantMask
+            |> VisibilityFlags.applyMeshFlags visibility hasTail slot
 
-        let bustCenter = modelCenter model
+        let scales = currentScales ()
 
         [ for mesh in model.MeshGroups do
-            let (matPath, verts, inds) = getRawVertices mesh boneLookup bustCenter customizations
+            let (matPath, verts, inds) = getRawVertices mesh boneLookup boneWorlds scales customizations
             let mtrl = ResolveMaterial.resolveMtrl model race tribe matPath item |> Async.RunSynchronously
             if mtrl.ShaderPack <> ShaderHelpers.EShaderPack.CharacterOcclusion then
                 let materialData =

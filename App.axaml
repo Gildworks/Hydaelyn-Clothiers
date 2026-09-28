@@ -8,7 +8,7 @@
 
     <Application.Styles>
         <FluentTheme />
-		<StyleInclude Source="avares://Hydaelyn Clothiers/Themes/Styles.axaml" />
+		<StyleInclude Source="avares://Hydaelyn Clothiers.Core/Themes/Styles.axaml" />
     </Application.Styles>
 	<Application.DataTemplates>
 		<local:ViewLocator />

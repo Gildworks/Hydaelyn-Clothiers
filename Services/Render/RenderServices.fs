@@ -35,6 +35,9 @@ type PreparedLiveGearMaterial =
         EmissiveMultiplier  : float32[]
         AlphaMultiplier     : float32
         AllowTranslucency   : bool
+        NormalScale         : float32
+        TileLodBias         : float32
+        OcclusionFloor      : float32
     }
 
 
@@ -54,6 +57,24 @@ type PreparedLiveCharacterMaterial =
         SecondBonusRole     : int
         IsHrothgar          : bool
         AlphaFromUv2        : bool
+        LinearizeDiffuseInShader : bool
+        AlphaThreshold      : float32
+        NormalScale         : float32
+        VertexAlphaBlend    : float32
+        LodBias             : float32
+        LipRoughness        : float32
+        IrisSpecular        : float32
+        IrisSize            : float32
+        IrisRingRadii       : float32[]
+        IrisRingSoftness    : float32[]
+        IrisSkinTintRange   : float32[]
+        IrisOptionMix       : float32
+        IrisRingBlend       : float32
+        IrisRingColor       : float32[]
+        TileScale           : float32[]
+        TileLayer           : float32
+        TileStrength        : float32
+        TileLodBias         : float32
     }
 
 
@@ -186,12 +207,15 @@ module MaterialPreparation =
             EmissiveMultiplier = data.EmissiveMultiplier
             AlphaMultiplier = data.AlphaMultiplier
             AllowTranslucency = data.AllowTranslucency
+            NormalScale = data.NormalScale
+            TileLodBias = data.TileLodBias
+            OcclusionFloor = data.OcclusionFloor
         }
 
 
     let prepareLiveCharacter (data: LiveCharacterData) : PreparedLiveCharacterMaterial =
         {
-            Diffuse = data.Diffuse |> Option.map (fun raw -> prepareFromRaw raw true Filtered)
+            Diffuse = data.Diffuse |> Option.map (fun raw -> prepareFromRaw raw (not data.LinearizeDiffuseInShader) Filtered)
             Normal = prepareFromRaw data.Normal false Filtered
             Mask = data.Mask |> Option.map (fun raw -> prepareFromRaw raw false Filtered)
             DiffuseMultiplier = data.DiffuseMultiplier
@@ -205,4 +229,22 @@ module MaterialPreparation =
             SecondBonusRole = data.SecondBonusRole
             IsHrothgar = data.IsHrothgar
             AlphaFromUv2 = data.AlphaFromUv2
+            LinearizeDiffuseInShader = data.LinearizeDiffuseInShader
+            AlphaThreshold = data.AlphaThreshold
+            NormalScale = data.NormalScale
+            VertexAlphaBlend = data.VertexAlphaBlend
+            LodBias = data.LodBias
+            LipRoughness = data.LipRoughness
+            IrisSpecular = data.IrisSpecular
+            IrisSize = data.IrisSize
+            IrisRingRadii = data.IrisRingRadii
+            IrisRingSoftness = data.IrisRingSoftness
+            IrisSkinTintRange = data.IrisSkinTintRange
+            IrisOptionMix = data.IrisOptionMix
+            IrisRingBlend = data.IrisRingBlend
+            IrisRingColor = data.IrisRingColor
+            TileScale = data.TileScale
+            TileLayer = data.TileLayer
+            TileStrength = data.TileStrength
+            TileLodBias = data.TileLodBias
         }

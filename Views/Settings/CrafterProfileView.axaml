@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             x:Class="Hydaelyn_Clothiers.Views.CrafterProfileView"
+             x:DataType="vm:CrafterProfileViewModel">
+	<Grid RowDefinitions="Auto, Auto, Auto, Auto, *" >
+		<TextBlock Grid.Row="0" Classes="hc-hint" Text="Reading the crafter data..."
+				   IsVisible="{Binding IsLoading}" />
+
+		<TextBlock Grid.Row="1" Classes="hc-section" FontWeight="SemiBold" Text="Levels" />
+		<ItemsControl Grid.Row="2" ItemsSource="{Binding Levels}" Margin="0, 8, 0, 20">
+			<ItemsControl.ItemsPanel>
+				<ItemsPanelTemplate>
+					<UniformGrid Columns="4" />
+				</ItemsPanelTemplate>
+			</ItemsControl.ItemsPanel>
+			<ItemsControl.ItemTemplate>
+				<DataTemplate DataType="vm:CrafterLevelViewModel">
+					<Grid ColumnDefinitions="Auto, *" ColumnSpacing="8" Margin="0, 4, 16, 4"
+						  ToolTip.Tip="{Binding Name}">
+						<Image Grid.Column="0" Source="{Binding Icon}" Width="32" Height="32" />
+						<NumericUpDown Grid.Column="1" Minimum="1" Maximum="{Binding MaxLevel}"
+									   Increment="1" FormatString="0"
+									   Value="{Binding Level, Mode=TwoWay}" />
+					</Grid>
+				</DataTemplate>
+			</ItemsControl.ItemTemplate>
+		</ItemsControl>
+
+		<TextBlock Grid.Row="3" Classes="hc-section" FontWeight="SemiBold" Text="Master recipe books" />
+		<TabControl Grid.Row="4" ItemsSource="{Binding Crafters}" Margin="0, 8, 0, 0">
+			<TabControl.ItemTemplate>
+				<DataTemplate DataType="vm:CrafterBooksViewModel">
+					<StackPanel Orientation="Horizontal" Spacing="6">
+						<Image Source="{Binding Icon}" Width="18" Height="18" />
+						<TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+					</StackPanel>
+				</DataTemplate>
+			</TabControl.ItemTemplate>
+			<TabControl.ContentTemplate>
+				<DataTemplate DataType="vm:CrafterBooksViewModel">
+					<Grid RowDefinitions="Auto, *">
+						<StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0, 8">
+							<Button Classes="hc-cmd" Content="Select all" Command="{Binding SelectAllCommand}" />
+							<Button Classes="hc-cmd" Content="Select none" Command="{Binding SelectNoneCommand}" />
+						</StackPanel>
+						<ScrollViewer Grid.Row="1">
+							<ItemsControl ItemsSource="{Binding Books}">
+								<ItemsControl.ItemsPanel>
+									<ItemsPanelTemplate>
+										<UniformGrid Columns="3" />
+									</ItemsPanelTemplate>
+								</ItemsControl.ItemsPanel>
+								<ItemsControl.ItemTemplate>
+									<DataTemplate DataType="vm:MasterBookViewModel">
+										<CheckBox Content="{Binding Name}" IsChecked="{Binding IsOwned, Mode=TwoWay}"
+												  Margin="0, 2" />
+									</DataTemplate>
+								</ItemsControl.ItemTemplate>
+							</ItemsControl>
+						</ScrollViewer>
+					</Grid>
+				</DataTemplate>
+			</TabControl.ContentTemplate>
+		</TabControl>
+	</Grid>
+</UserControl>

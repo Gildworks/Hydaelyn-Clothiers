@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             x:Class="Hydaelyn_Clothiers.Views.GameSettingsView"
+             x:DataType="vm:GameSettingsViewModel">
+    <StackPanel Spacing="24">
+        <StackPanel Classes="hc-field" Spacing="8">
+            <TextBlock Classes="hc-section" FontWeight="SemiBold" Text="Game install folder" />
+            <Grid ColumnDefinitions="*, Auto" ColumnSpacing="8">
+                <TextBox Grid.Column="0" Text="{Binding InstallFolder, Mode=TwoWay}"
+                         PlaceholderText="FINAL FANTASY XIV - A Realm Reborn" />
+                <Button Grid.Column="1" Classes="hc-cmd" Content="Browse..."
+                        Command="{Binding BrowseCommand}" />
+            </Grid>
+            <TextBlock Classes="hc-hint" TextWrapping="Wrap"
+                       Text="{Binding Message}" IsVisible="{Binding HasMessage}" />
+        </StackPanel>
+
+        <StackPanel Classes="hc-field" Spacing="8">
+            <TextBlock Classes="hc-section" FontWeight="SemiBold" Text="Game language" />
+            <ComboBox ItemsSource="{Binding Languages}"
+                      SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}" MinWidth="220" />
+            <TextBlock Classes="hc-hint" TextWrapping="Wrap"
+                       Text="Item names and other game text are read in this language." />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

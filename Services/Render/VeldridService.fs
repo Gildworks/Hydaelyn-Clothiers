@@ -64,6 +64,7 @@ type SkeletonState = {
     Skeleton                : SkeletonData list
     BoneLookup              : IDictionary<string, int>
     BoneTransforms          : Matrix4x4[]
+    BoneWorlds              : Matrix4x4[]
 }
 
 
@@ -209,6 +210,8 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             ResourceLayoutElementDescription("tex_Diffuse", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
             ResourceLayoutElementDescription("tex_Normal", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
             ResourceLayoutElementDescription("tex_Mask", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("tex_TileNorm", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("tex_TileOrb", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
             ResourceLayoutElementDescription("SharedSampler", ResourceKind.Sampler, ShaderStages.Fragment),
             ResourceLayoutElementDescription("CharParams", ResourceKind.UniformBuffer, ShaderStages.Fragment)
         ))
@@ -219,7 +222,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         ))
 
     let paletteBuffer =
-        factory.CreateBuffer(BufferDescription(96u, BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
+        factory.CreateBuffer(BufferDescription(112u, BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
 
     let paletteSet = factory.CreateResourceSet(ResourceSetDescription(paletteLayout, paletteBuffer))
 
@@ -678,11 +681,13 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
                 | None -> createSolidTexture [| 255uy; 255uy; 0uy; 255uy |] false
 
             let paramData = [|
-                data.EmissiveMultiplier.[0]; data.EmissiveMultiplier.[1]; data.EmissiveMultiplier.[2]; 0.0f
+                data.EmissiveMultiplier.[0]; data.EmissiveMultiplier.[1]; data.EmissiveMultiplier.[2]
+                data.NormalScale
                 data.AlphaMultiplier
                 (if data.AllowTranslucency then 1.0f else 0.0f)
                 (if data.Diffuse.IsSome then 1.0f else 0.0f)
-                16.0f
+                data.TileLodBias
+                data.OcclusionFloor; 0.0f; 0.0f; 0.0f
             |]
             let paramBuf = factory.CreateBuffer(BufferDescription(uint32 (paramData.Length * sizeof<float32>), BufferUsage.UniformBuffer))
             device.UpdateBuffer(paramBuf, 0u, paramData)
@@ -716,6 +721,10 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             failwith "Tile arrays are not initialized; call EnsureTileArrays before building live materials"
 
     member _.BuildCharacterMaterial (prepared: PreparedLiveCharacterMaterial) : LiveCharacterSet =
+        let tileNorm, tileOrb =
+            match tileNormArray, tileOrbArray with
+            | Some n, Some o -> n, o
+            | _ -> failwith "Tile arrays are not initialized, call EnsureTileArrays before building character materials"
         let diffuse =
             match prepared.Diffuse with
             | Some p -> uploadPreparedTexture p
@@ -729,7 +738,8 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         let paramData = [|
             prepared.DiffuseMultiplier.[0]; prepared.DiffuseMultiplier.[1]; prepared.DiffuseMultiplier.[2]; 0.0f
             prepared.EmissiveMultiplier.[0]; prepared.EmissiveMultiplier.[1]; prepared.EmissiveMultiplier.[2]; 0.0f
-            prepared.SecondaryColor.[0]; prepared.SecondaryColor.[1]; prepared.SecondaryColor.[2]; 0.0f
+            prepared.SecondaryColor.[0]; prepared.SecondaryColor.[1]; prepared.SecondaryColor.[2]
+            prepared.IrisSpecular
             prepared.AlphaMultiplier
             (if prepared.AllowTranslucency then 1.0f else 0.0f)
             (if prepared.Diffuse.IsSome then 1.0f else 0.0f)
@@ -738,7 +748,18 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             (if prepared.BonusBlends then 1.0f else 0.0f)
             float32 prepared.SecondBonusRole
             (if prepared.IsHrothgar then 1.0f else 0.0f)
-            (if prepared.AlphaFromUv2 then 1.0f else 0.0f); 0.0f; 0.0f; 0.0f
+            (if prepared.AlphaFromUv2 then 1.0f else 0.0f)
+            prepared.LipRoughness
+            prepared.TileScale.[0]; prepared.TileScale.[1]
+            prepared.AlphaThreshold; prepared.NormalScale
+            prepared.VertexAlphaBlend; prepared.LodBias
+            prepared.IrisSize; prepared.IrisRingRadii.[0]
+            prepared.IrisRingRadii.[1]; prepared.IrisOptionMix
+            prepared.IrisRingSoftness.[0]; prepared.IrisRingSoftness.[1]
+            prepared.IrisSkinTintRange.[0]; prepared.IrisSkinTintRange.[1]
+            prepared.IrisRingColor.[0]; prepared.IrisRingColor.[1]
+            prepared.IrisRingColor.[2]; prepared.IrisRingBlend
+            prepared.TileLayer; prepared.TileStrength; prepared.TileLodBias; 0.0f
         |]
         let paramBuf =
             factory.CreateBuffer(
@@ -752,6 +773,8 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
                     diffuse      :> BindableResource,
                     normal       :> BindableResource,
                     mask         :> BindableResource,
+                    tileNorm     :> BindableResource,
+                    tileOrb      :> BindableResource,
                     anisoSampler :> BindableResource,
                     paramBuf     :> BindableResource
                 ))
@@ -781,7 +804,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
 
 
     member _.UpdateCharacterPalette (colors: float32[]) =
-        if colors.Length = 24 then device.UpdateBuffer(paletteBuffer, 0u, colors)
+        if colors.Length = 28 then device.UpdateBuffer(paletteBuffer, 0u, colors)
 
     member _.UpdateBones (bones: Matrix4x4[]) =
         device.UpdateBuffer(bBuff, 0u, bones)

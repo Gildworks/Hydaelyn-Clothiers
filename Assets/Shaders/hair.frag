@@ -19,25 +19,38 @@ layout(location = 2) in vec2 fs_UV2_VS;
 layout(location = 3) in vec3 fs_Normal_VS;
 layout(location = 4) in vec3 fs_Tangent_VS;
 layout(location = 5) in vec3 fs_BiTangent_VS;
+layout(location = 6) in vec4 fs_Color_VS;
 
-// charTexLayout. Hair has no diffuse texture in the game data at all -- only a
-// normal and a mask -- so binding 0 is present for the layout and unread.
+// charTexLayout, shared with character_colored.frag. Every binding in it must
+// be declared here with the same type even where hair never reads it, or the
+// pipeline fails validation against the layout rather than at compile time.
+//
+// Hair has no diffuse texture in the game data at all -- only a normal and a
+// mask -- and hair.shpk samples no tile arrays, so bindings 0, 3 and 4 are
+// present for the layout and unread.
 layout(set = 1, binding = 0) uniform texture2D tex_Diffuse;
 layout(set = 1, binding = 1) uniform texture2D tex_Normal;   // b: highlight influence, a: alpha
 layout(set = 1, binding = 2) uniform texture2D tex_Mask;     // r: spec, g: roughness, b: sss, a: light
-layout(set = 1, binding = 3) uniform sampler SharedSampler;
+layout(set = 1, binding = 3) uniform texture2DArray tex_TileNorm;
+layout(set = 1, binding = 4) uniform texture2DArray tex_TileOrb;
+layout(set = 1, binding = 5) uniform sampler SharedSampler;
 
-layout(set = 1, binding = 4) uniform CharParams {
+layout(set = 1, binding = 6) uniform CharParams {
     vec4 diffuseMul;
     vec4 emissiveMul;
     vec4 secondary;
     vec4 misc;      // x: alpha multiplier, y: allow translucency, z: has diffuse, w: metalness
     vec4 roles;     // x: bonus colour role
-    vec4 flags;     // x: this mesh has usable UV2
+    vec4 flags;     // x: sample alpha from UV2 (PART_HAIR) rather than UV1
+    // Constants hair.shpk reads directly, by their real ids:
+    // x g_AlphaThreshold 0x29AC0223, y g_NormalScale 0xB5545FBB,
+    // z vertex alpha blend 0xAD94E254, w LOD bias 0x39551220
+    vec4 hairParams;
 } charParams;
 
 layout(set = 3, binding = 0) uniform CharacterPalette {
-    vec4 colors[6]; // 0 skin, 1 hair, 2 hair highlight, 3 eye, 4 lip, 5 tattoo
+    vec4 colors[7]; // 0 skin, 1 hair, 2 highlight, 3 eye(left), 4 lip,
+                // 5 m_OptionColor0, 6 eye(right)
 } palette;
 
 #ifdef OIT_PASS
@@ -51,10 +64,6 @@ const vec3 LIGHT_VECTOR_TO_SOURCE = normalize(-vec3(10.5, 10.8, -10.6));
 const vec3 LIGHT_COLOR         = vec3(1.0, 0.947, 0.888);
 const vec3 AMBIENT_LIGHT_COLOR = vec3(0.154, 0.203, 0.33);
 
-// Fragments at or above this alpha draw in the depth-writing core pass;
-// everything below it accumulates through the OIT pass instead.
-const float CORE_ALPHA_THRESHOLD = 1;
-
 // How far back a back-facing hair fragment is pushed to break depth ties with
 // a coincident front face. Depth is [0,1] with 0 nearest, so this is a very
 // small fraction of the range: large enough to win the comparison reliably,
@@ -62,34 +71,63 @@ const float CORE_ALPHA_THRESHOLD = 1;
 const float BACKFACE_DEPTH_NUDGE = 2e-6;
 
 void main(){
-    vec4 normalSample = texture(sampler2D(tex_Normal, SharedSampler), fs_UV_VS);
-    vec4 maskSample   = texture(sampler2D(tex_Mask,   SharedSampler), fs_UV_VS);
+    vec4 normalSample =
+        texture(sampler2D(tex_Normal, SharedSampler), fs_UV_VS, charParams.hairParams.w);
+    vec4 maskSample =
+        texture(sampler2D(tex_Mask, SharedSampler), fs_UV_VS, charParams.hairParams.w);
 
-    // Some hair meshes address their cutout through UV2 rather than UV1, and
-    // nothing in the game data says which: hair materials declare no shader
-    // keys and there are no UV2-suffixed samplers to key off. Two tests, and
-    // both are load bearing.
+    // Which UV set the alpha comes from is declared by the material, not
+    // guessed from the geometry. Shader key 0x24826489 picks one of two pixel
+    // shader permutations that differ by exactly one operand:
     //
-    // flags.x is decided once per mesh from its vertices (see GetGeometry) and
-    // rules out meshes with no usable second set at all. The per-fragment test
-    // then covers what a mesh-wide answer cannot: a fragment whose interpolated
-    // UV2.x is zero has nothing to address with, whatever the rest of the mesh
-    // does. Faces are exactly that -- the eyelash and eyebrow mesh carries
-    // UV2 = (0, something) throughout, so it has to fall back to UV1 or it
-    // samples an empty column and disappears.
+    //   PART_HAIR   sample_b r0.z, v2.zwzz, t0.xywz, s0, r0.z   -> UV2
+    //   PART_FACE   sample_b r0.z, v2.xyxx, t0.xywz, s0, r0.z   -> UV1
     //
-    // This reads the alpha from the normal map directly. It used to come from
-    // the baked diffuse's alpha channel, which the bake had copied out of this
-    // very texture.
+    // Hair proper reads UV2; face parts -- eyelashes, eyebrows -- read UV1.
+    // This replaces a heuristic that tested UV2.x against zero, which worked
+    // only because eyelash meshes happen to carry UV2.x = 0 and happen to be
+    // PART_FACE. Their normal map has alpha of zero down its whole leftmost
+    // column, so sampling there discarded them entirely.
     vec2 alphaUV = (charParams.flags.x > 0.5) ? fs_UV2_VS : fs_UV_VS;
-    float outAlpha = texture(sampler2D(tex_Normal, SharedSampler), alphaUV).a;
-    // No alpha multiplier here. Unlike the skin and tattoo branches, the hair
-    // mapper applies none -- it takes normal.Alpha through the translucency
-    // test alone.
-    if (charParams.misc.y < 0.5) outAlpha = (outAlpha < 1.0) ? 0.0 : 1.0;
+
+    // Alpha, transliterated from hair.shpk:
+    //   add  r0.x, -v1.w, l(1.0)
+    //   mad  r0.x, cb0[15].x, r0.x, v1.w        vertex alpha blended toward 1
+    //   add  r0.z, cb0[16].x + m_MipBias, -4.0  the cutout samples 4 LODs sharper
+    //   sample_b r0.z, <uv>, t0.w, s0, r0.z
+    //   mad  r0.x, r0.z, r0.x, -cb0[0].w        * blend - threshold
+    //   discard_nz (r0.x < 0)
+    float vertexAlphaTerm =
+        charParams.hairParams.z * (1.0 - fs_Color_VS.a) + fs_Color_VS.a;
+    float alphaLod = charParams.hairParams.w - 4.0;
+    float outAlpha =
+        texture(sampler2D(tex_Normal, SharedSampler), alphaUV, alphaLod).a
+        * vertexAlphaTerm;
+
+    // The game's next instruction is a hard discard below the threshold. That
+    // is the one line in this shader that is a COMPOSITING decision rather than
+    // material evaluation, and it is not optional for the game: a G-buffer
+    // stores one surface per pixel, so a deferred pass cannot represent a
+    // half-transparent fragment at all. Hair is alpha TESTED there, and the
+    // softness comes from temporal accumulation -- which is also why two of its
+    // five render targets are motion vectors.
+    //
+    // This renderer has no TAA, so a hard cutout gives crunchy strand edges;
+    // OIT is what replaced that. Discarding the sub-threshold remainder
+    // wholesale therefore erased exactly what the OIT pass exists to
+    // accumulate, and took eyelashes and eyebrows with it -- their material
+    // declares a threshold of 1.0, so nothing at all survived.
+    //
+    // So the threshold is kept as the split point between the two passes rather
+    // than as a cutoff. That is more faithful than what it replaced, not less:
+    // the split was a hardcoded 1.0 for every material and is now whatever
+    // g_AlphaThreshold each one declares.
+    //
+    // If TAA ever lands here, the game-exact answer flips back to a hard cutout
+    // and this split becomes redundant.
 
 #ifdef HAIR_CORE
-    if (outAlpha < CORE_ALPHA_THRESHOLD) discard;
+    if (outAlpha < charParams.hairParams.x) discard;
 
     // Parts of these hair meshes carry the same card twice with opposite
     // winding. Back-face culling used to pick one of each pair; drawing
@@ -105,12 +143,25 @@ void main(){
     gl_FragDepth = gl_FragCoord.z + (gl_FrontFacing ? 0.0 : BACKFACE_DEPTH_NUDGE);
 #endif
 #ifdef OIT_PASS
-    if (outAlpha >= CORE_ALPHA_THRESHOLD) discard;  // already drawn by the core pass
-    if (outAlpha < 0.003) discard;                  // nothing worth accumulating
+    if (outAlpha >= charParams.hairParams.x) discard;  // already drawn by the core pass
+    if (outAlpha < 0.003) discard;                     // nothing worth accumulating
 #endif
 
-    // --- Hair colour, from the player's palette (ModelTexture's Hair branch) ---
-    float bonusInfluence = normalSample.b;
+    // --- Albedo, transliterated from hair.shpk ---
+    //
+    //   sample_b r0.y, <alphaUV>, t0.z          highlight influence, from the
+    //   add      r0.y, r0.y, l(-0.015)          SAME uv set as the alpha, not UV1
+    //   mul_sat  r0.y, r0.y, l(1.015228)
+    //   add/mad  lerp(cb4[2], cb4[3], r0.y)     hair -> highlight
+    //   mul      * r1.y                         mask.a squared
+    //   mul      * v1.xyz                       vertex colour
+    //   mul      * cb0[0].xyz squared           g_DiffuseColor
+    //   sqrt     o2.xyz                         G-buffer stores the root; a
+    //                                           forward path keeps the value
+    float rawInfluence =
+        texture(sampler2D(tex_Normal, SharedSampler), alphaUV, charParams.hairParams.w).b;
+    float bonusInfluence = clamp((rawInfluence - 0.015) * 1.015228, 0.0, 1.0);
+
     float lightInfluence = maskSample.a * maskSample.a;
 
     vec3 hairColor  = palette.colors[1].rgb;
@@ -118,14 +169,18 @@ void main(){
     vec3 bonusColor = (bonusRole <= 0) ? hairColor
                                        : palette.colors[clamp(bonusRole - 1, 0, 5)].rgb;
 
-    vec3 baseColor = mix(hairColor, bonusColor, bonusInfluence);
-    baseColor *= charParams.diffuseMul.rgb;
-    baseColor *= lightInfluence;
+    vec3 baseColor = mix(hairColor, bonusColor, bonusInfluence)
+                   * lightInfluence
+                   * fs_Color_VS.rgb
+                   * charParams.diffuseMul.rgb;
 
-    // The mapper's second occlusion multiply and its specular reshaping both sit
-    // inside `if (!GeneratePbrMaps)`, and this app bakes with pbrMaps = true, so
-    // neither runs. Specular is the raw mask channel.
-    vec3  specColorMap  = vec3(maskSample.r);
+    // The specular mask is SQUARED. The same instruction that squares mask.a
+    // into the light influence squares mask.r alongside it, and only the second
+    // half of that pair had been carried across:
+    //
+    //   mul r1.xy, r1.xwxx, r1.xwxx          mask.r^2 and mask.a^2
+    //   dp3 o1.x, r1.xxxx, l(0.298910, ...)  the specular G-buffer channel
+    vec3  specColorMap  = vec3(maskSample.r * maskSample.r);
     float roughCombined = clamp(maskSample.g, 0.0, 1.0);
     vec3  emissive      = charParams.emissiveMul.rgb;
 
@@ -135,9 +190,21 @@ void main(){
     vec3 B = normalize(fs_BiTangent_VS);
     T = normalize(T - N * dot(N, T));
     mat3 TBN = mat3(T, B, N);
-    vec3 n_ts = vec3(normalSample.xy * 2.0 - 1.0,
-                     sqrt(max(1.0 - dot(normalSample.xy * 2.0 - 1.0,
-                                        normalSample.xy * 2.0 - 1.0), 0.0)));
+    // Normal, transliterated. Note the game does NOT rescale xy to [-1,1]: it
+    // subtracts 0.5 and leaves the half-length vector, so the implied z uses
+    // 0.25 rather than 1.0. g_NormalScale then scales xy only, AFTER z is
+    // derived from the unscaled pair -- scaling first would change the implied
+    // slope rather than the strength of it.
+    //
+    //   add  r2.xy, r2.xy, l(-0.5)
+    //   dp2  r1.w, r2.xy, r2.xy
+    //   mul  r2.xy, r2.xy, cb0[11].yyyy
+    //   add  r1.w, -r1.w, l(0.25)
+    //   max  r1.w, r1.w, l(0.000001)
+    //   sqrt r2.z, r1.w
+    vec2 rawNXY = normalSample.xy - 0.5;
+    float nz = sqrt(max(0.25 - dot(rawNXY, rawNXY), 0.000001));
+    vec3 n_ts = normalize(vec3(rawNXY * charParams.hairParams.y, nz));
     N = normalize(TBN * n_ts);
 
     vec3 V = normalize(-fs_Position_VS);

@@ -82,6 +82,20 @@ type VeldridControl() as this =
     let mutable buildRunning = false
     let mutable buildCts : CancellationTokenSource option = None
     let mutable pendingResult : BuildResult option = None
+    
+    let slotBounds = Dictionary<GearItemSlot, struct (Vector3 * Vector3)>()
+    let mutable initialFramePending = true
+    
+    let publishSceneBounds () =
+        if slotBounds.Count = 0 then CameraState.sceneBounds <- None
+        else
+            let mutable min = Vector3(Single.MaxValue)
+            let mutable max = Vector3(Single.MinValue)
+            for kv in slotBounds do
+                let struct (bmin, bmax) = kv.Value
+                min <- Vector3.Min(min, bmin)
+                max <- Vector3.Max(max, bmax)
+            CameraState.sceneBounds <- Some (min, max)
 
     let camera : CameraController = CameraState.camera
     let mutable uiEventsAttached = false
@@ -164,10 +178,14 @@ type VeldridControl() as this =
 
         if paletteDirty then
             paletteDirty <- false
+            let colors = CharacterState.character.GetCharacterCustomizations.Colors
             r.UpdateCharacterPalette(
-                CharacterColors.toPalette (
-                    CharacterColors.toCustomModelColors
-                        CharacterState.character.GetCharacterCustomizations.Colors))
+                CharacterColors.toPalette
+                    (CharacterColors.toCustomModelColors colors)
+                    (if colors.Heterochromia then colors.OddEye else None)
+                    (colors.HasLimbalRing
+                     && CharacterColors.supportsLimbalRing
+                            CharacterState.character.GetCharacterRace))
 
         if firstLoadPending then
             let equipped =
@@ -334,7 +352,8 @@ type VeldridControl() as this =
 
     member private this.ApplyResult (r: VeldridRenderer) (result: BuildResult) =
         activeFlags <- result.Flags
-        result.Tiles |> Option.iter r.EnsureTileArrays
+            
+        result.Tiles |> Option.iter r.EnsureTileArrays       
 
         match result.Skeleton with
         | Some skeleton ->
@@ -345,8 +364,20 @@ type VeldridControl() as this =
         for (slot, outcome) in result.GeometryOutcomes do
             match outcome with
             | SlotHidden | SlotEmpty ->
+                slotBounds.Remove slot |> ignore
                 r.ClearSlot slot
             | SlotGeometry meshes ->
+                let mutable bmin = Vector3(Single.MaxValue)
+                let mutable bmax = Vector3(Single.MinValue)
+                for (meshData, _, _) in meshes do
+                    let verts = meshData.Vertices
+                    for i in 0 .. verts.Length - 1 do
+                        bmin <- Vector3.Min(bmin, verts.[i].Position)
+                        bmax <- Vector3.Max(bmax, verts.[i].Position)
+                    if bmin.X <= bmax.X then
+                        slotBounds.[slot] <-
+                            struct (Vector3.Multiply(bmin, 2.5f),
+                                    Vector3.Multiply(bmax, 2.5f))
                 let baseMats = Dictionary<string, XivMtrl>()
                 let batches =
                     meshes
@@ -376,6 +407,12 @@ type VeldridControl() as this =
                     match lookup.TryGetValue path with
                     | true, floats -> Some floats
                     | _ -> None)
+        publishSceneBounds ()
+        let sceneSettled =
+            Set.isEmpty dirtyGeometrySlots && Set.isEmpty dirtyMaterialSlots && not buildRunning
+        if initialFramePending && sceneSettled && CameraState.sceneBounds.IsSome then
+            initialFramePending <- false
+            CameraState.frameScene ()
 
 
     member private this.HandleUiEvent (eventName: string) =
@@ -390,7 +427,10 @@ type VeldridControl() as this =
                 | Some slot when List.contains slot SceneBuilder.renderableSlots ->
                     dirtyMaterialSlots <- Set.add slot dirtyMaterialSlots
                 | _ -> ()
-            | Constants.cCharacterChangedIdentity
+            | Constants.cCharacterChangedIdentity ->
+                initialFramePending <- true
+                skeletonInvalidated <- true
+                dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
             | Constants.cCharacterChangedHair
             | Constants.cCharacterChangedFace
             | Constants.cCharacterChangedEar

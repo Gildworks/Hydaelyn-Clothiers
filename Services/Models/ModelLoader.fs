@@ -1,5 +1,6 @@
 ﻿namespace Hydaelyn_Clothiers.Services.Models
 
+open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.Services.EquipSlot
 
 open Constants
@@ -13,8 +14,10 @@ open System.Threading.Tasks
 
 open xivModdingFramework.Items.Interfaces
 open xivModdingFramework.General.Enums
+open xivModdingFramework.General.DataContainers
 open xivModdingFramework.Models.DataContainers
 open xivModdingFramework.Models.FileTypes
+open xivModdingFramework.SqPack.FileTypes
 
 
 // TODO: Rewrite to not use modules, break up each section to its own function, call the functions directly.
@@ -117,16 +120,47 @@ module ModelLoader =
 
 module BodyScaling =
 
-    let private scaleCurve (percent: float32) : Vector3 =
-        let p = Math.Clamp(percent, 0.0f, 300.0f)
-        Vector3(
-            0.92f + p * 0.0016f,
-            0.816f + p * 0.00368f,
-            0.8f + p * 0.004f
-        )
-
-    let bustScale (percent: float32) : float32 =
-        (scaleCurve percent).Z
-
-    let heightScale (percent: float32) : float32 =
-        (scaleCurve percent).Y
+    let private lerp (min: float32) (max: float32) (percent: float32) =
+        let t = Math.Clamp(percent, 0.0f, 100.0f)/100.0f
+        min + (max - min)*t
+        
+    let private loadParameterSet () : Async<CharaMakeParameterSet> =
+        async {
+            let! data = Dat.ReadFile(cCmpPath, true) |> Async.AwaitTask
+            return CharaMakeParameterSet(data)
+        }
+        
+    let private parameterCache =
+        AsyncCache<CharaMakeParameterSet>(loadParameterSet)
+        
+    type Scales =
+        {
+            Height  : float32
+            Bust    : Vector3
+            Tail    : float32
+            Ear     : float32
+        }
+        static member Neutral =
+            { Height = 1.0f; Bust = Vector3.One; Tail = 1.0f; Ear = 1.0f }
+            
+    let scalesFor (tribe: XivSubRace) (gender: XivGender)
+                  (heightPercent: float32) (bustPercent: float32)
+                  (tailPercent: float32) (earsPercent: float32) : Async<Scales> =
+        async {
+            try
+                let! parameters = parameterCache.Get()
+                let p = parameters.GetScalingParameter(tribe, gender)
+                return {
+                    Height = lerp p.MinSize p.MaxSize heightPercent
+                    Bust =
+                        Vector3(
+                            lerp p.BustMinX p.BustMaxX bustPercent,
+                            lerp p.BustMinY p.BustMaxY bustPercent,
+                            lerp p.BustMinZ p.BustMaxZ bustPercent
+                        )
+                    Tail = lerp p.MinTail p.MaxTail tailPercent
+                    Ear = lerp p.MinTail p.MaxTail earsPercent
+                }
+            with _ ->
+                return Scales.Neutral
+        }

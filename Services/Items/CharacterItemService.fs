@@ -125,9 +125,10 @@ module CharacterParts =
 
     //Private method to get the race specific variant of the character parts
     let private raceSpecificParts (allParts: XivCharacter list) (race: XivRace) (category: string) : XivCharacter list =
+        let raceName = race.GetDisplayName()
         allParts
         |> List.filter (fun part ->
-            part.TertiaryCategory = race.GetDisplayName()
+            part.TertiaryCategory = raceName
             && part.SecondaryCategory = category
         )
         |> List.sortBy (fun part -> part.ModelInfo.SecondaryID)
@@ -188,14 +189,14 @@ module ColorPalette =
         let skin            = 3
         let hair            = 103
         let highlights      = 0
-        let eyeColor        = 27
-        let lipDark         = 19
-        let lipLight        = 19
+        let eyeColor        = 30
+        let lipDark         = 35
+        let lipLight        = 35
         let tattoo          = 0
         let facePaintDark   = 0
         let facePaintLight  = 0
 
-        let forPaletteKind (kind: PaletteKind) =
+        let forPaletteKind (kind: PaletteKind)=
             match kind with
             | Skin -> skin
             | Hair -> hair
@@ -205,7 +206,7 @@ module ColorPalette =
             | LipLight -> lipLight
             | Tattoo -> tattoo
             | FacePaintDark -> facePaintDark
-            | FacePaintLight -> facePaintLight
+            | FacePaintLight -> facePaintLight      
 
 
     [<Literal>]

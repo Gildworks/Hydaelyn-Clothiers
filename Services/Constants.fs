@@ -27,6 +27,12 @@ let cTailSuffix : string = "til"
 
 // Bone names
 let cBustBoneName : string = "j_mune"
+let cTailBoneName : string = "n_sippo"
+let cVieraEarBoneName : string = "j_zera"
+
+let cTailRootBoneName : string = "n_sippo_a"
+let cVieraEarRootLeft : string = "j_zera_a_l"
+let cVieraEarRootRight : string = "j_zera_a_r"
 
 
 // Property Changed Names
@@ -173,6 +179,62 @@ let cScleraColorConstantId  = 0x11C90091u
 let cMetalnessConstantId    = 0x59BDA0B1u
 
 [<Literal>]
+let cNormalScaleConstantId  = 0xB5545FBBu
+
+[<Literal>]
+let cVertexAlphaConstantId  = 0xAD94E254u
+
+[<Literal>]
+let cLodBiasConstantId      = 0x39551220u
+
+[<Literal>]
+let cTileLodBiasConstantId  = 0x6421DD30u
+
+[<Literal>]
+let cOcclusionFloorConstantId = 0xB61D7498u
+
+[<Literal>]
+let cIrisSizeConstantId       = 0x37DEA328u
+
+[<Literal>]
+let cIrisRingRadiiConstantId  = 0xE18398AEu
+
+[<Literal>]
+let cIrisRingSoftConstantId   = 0x5B608CFEu
+
+[<Literal>]
+let cIrisSkinTintConstantId   = 0x1A60F60Eu
+
+[<Literal>]
+let cIrisOptionMixConstantId  = 0x29253809u
+
+[<Literal>]
+let cIrisRingBlendConstantId  = 0x285F72D2u
+
+[<Literal>]
+let cIrisRingColorConstantId  = 0x58DE06E2u
+
+[<Literal>]
+let cTileScaleConstantId      = 0x2E60B071u
+
+[<Literal>]
+let cTileLayerConstantId      = 0x4255F2F4u
+
+[<Literal>]
+let cTileStrengthConstantId   = 0x12C6AC9Fu
+
+[<Literal>]
+let cSkinTileLodBiasConstId   = 0x6421DD30u
+
+[<Literal>]
+let cLipRoughnessConstantId   = 0x3632401Au
+
+[<Literal>]
+let cIrisSpecularConstantId   = 0xCB0338DCu
+
+
+
+[<Literal>]
 let cSkinCompatKeyId        = 0xB616DC5Au
 
 [<Literal>]
@@ -236,8 +298,12 @@ let cColorsetLegacy = 1
 //Also adding some commonly accessed paths here, though not as literals because I think they might count as dynamic?
 let cDummyTexturePattern = Regex("bgcommon\\/texture\\/.*dummy.*\\.tex")
 
+//These paths are literals though.
 [<Literal>]
 let cTileNormPath = "chara/common/texture/tile_norm_array.tex"
 
 [<Literal>]
 let cTileOrbPath = "chara/common/texture/tile_orb_array.tex"
+
+[<Literal>]
+let cCmpPath = "chara/xls/charamake/human.cmp"

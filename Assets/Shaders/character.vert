@@ -44,6 +44,8 @@ layout(location = 2) out vec2 fs_UV2_VS;
 layout(location = 3) out vec3 fs_Normal_VS;
 layout(location = 4) out vec3 fs_Tangent_VS;
 layout(location = 5) out vec3 fs_BiTangent_VS;
+// Restored for hair: the game's shader multiplies albedo by it directly
+layout(location = 6) out vec4 fs_Color_VS;
 
 void main() {
     // Linear blend skinning against the bone palette. Meshes with no skinning
@@ -72,4 +74,5 @@ void main() {
 
     fs_UV_VS  = in_UV;
     fs_UV2_VS = in_UV2;
+    fs_Color_VS = in_Color;
 }

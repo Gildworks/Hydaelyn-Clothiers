@@ -35,6 +35,19 @@ module CharacterService =
             Tattoo          : SharpDX.Color
             Facepaint       : SharpDX.Color
         }
+        
+    type CharacterColorSelections =
+        {
+            Skin            : int
+            Hair            : int
+            Highlights      : int
+            Eye             : int
+            OddEye          : int
+            Lip             : int
+            Tattoo          : int
+        }
+        static member Unset =
+            { Skin = -1; Hair = -1; Highlights = -1; Eye = -1; OddEye = -1; Lip = -1; Tattoo = -1 }
 
     type CharacterCustomizations =
         {
@@ -48,6 +61,7 @@ module CharacterService =
             HasTailSlider   : bool
             TailLength      : int option
             Colors          : CharacterColorCustomizations
+            ColorSelections : CharacterColorSelections
         }
 
     type CharacterModel =
@@ -97,7 +111,6 @@ module CharacterService =
     //========================================================================
     //      Defaults
     //========================================================================
-
     //================================
     //      Character
     //================================
@@ -113,7 +126,7 @@ module CharacterService =
             HasLimbalRing = false
             Skin = SharpDX.Color.Tan
             Lips = SharpDX.Color.Red
-            LipIntensity = LipIntensity.Dark
+            LipIntensity = LipIntensity.NoColor
             Tattoo = SharpDX.Color.BlueViolet
             Facepaint = SharpDX.Color.AliceBlue
         }
@@ -130,6 +143,7 @@ module CharacterService =
             HasTailSlider = false
             TailLength = None
             Colors = _defaultColors
+            ColorSelections = CharacterColorSelections.Unset
         }
 
     let _defaultCharacter : CharacterModel =
@@ -409,22 +423,29 @@ module CharacterColors =
 
     let supportsLimbalRing (race: XivBaseRace) = race = XivBaseRace.AuRa
 
-    let toPalette (colors: CustomModelColors) : float32[] =
+    let toPalette
+        (colors: CustomModelColors)
+        (oddEye: SharpDX.Color option)
+        (limbalRingEnabled: bool) : float32[] =
         let raw (c: SharpDX.Color) =
             [| float32 c.R / 255.0f; float32 c.G / 255.0f; float32 c.B / 255.0f; float32 c.A / 255.0f |]
-        let squared (c: SharpDX.Color) =
-            let v = raw c
-            [| v.[0] * v.[0]; v.[1] * v.[1]; v.[2] * v.[2]; v.[3] |]
-
+            
         let highlight =
             if colors.HairHighlightColor.HasValue then colors.HairHighlightColor.Value
             else colors.HairColor
+            
+        let ringStrength = if limbalRingEnabled then 1.0f else 0.0f
+        let eyeSlot (c: SharpDX.Color) =
+            let v = raw c
+            v.[3] <- ringStrength
+            v
 
         Array.concat [
             raw colors.SkinColor
             raw colors.HairColor
             raw highlight
-            squared colors.EyeColor
-            squared colors.LipColor
+            eyeSlot colors.EyeColor
+            raw colors.LipColor
             raw colors.TattooColor
+            eyeSlot (defaultArg oddEye colors.EyeColor)
         ]
