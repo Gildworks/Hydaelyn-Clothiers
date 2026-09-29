@@ -1,7 +1,9 @@
 ﻿module GameInstall
 
 open System
+open System.Globalization
 open System.IO
+open System.Threading
 
 open xivModdingFramework
 open xivModdingFramework.Cache
@@ -10,7 +12,7 @@ open xivModdingFramework.General.Enums
 let private relativePath = Path.Combine("sqpack", "ffxiv")
 let private fromRoot = Path.Combine("game", "sqpack", "ffxiv")
 let languages : string list =
-    [ "English"; "Japanese"; "German"; "French"; "Korean"; "Chinese"; "Chinese (Traditional)" ]
+    [ "English"; "Japanese"; "German"; "French"; "Korean"; "Chinese (Simplified)"; "Chinese (Traditional)" ]
 let defaultLanguage = "English"
 
 let resolve (input: string) : string option =
@@ -55,6 +57,7 @@ let cacheDirectory =
     
 let stringToXivLanguage (language: string option) : XivLanguage =
     match language with
+    | Some "Chinese (Simplified)"   -> XivLanguage.Chinese
     | Some "Chinese"                -> XivLanguage.Chinese
     | Some "Chinese (Traditional)"  -> XivLanguage.TraditionalChinese
     | Some "French"                 -> XivLanguage.French
@@ -62,6 +65,23 @@ let stringToXivLanguage (language: string option) : XivLanguage =
     | Some "Japanese"               -> XivLanguage.Japanese
     | Some "Korean"                 -> XivLanguage.Korean
     | _                             -> XivLanguage.English
+    
+let toCulture (language: XivLanguage) : CultureInfo =
+    match language with
+    | XivLanguage.Japanese           -> "ja-JP"
+    | XivLanguage.German             -> "de-DE"
+    | XivLanguage.French             -> "fr-FR"
+    | XivLanguage.Korean             -> "ko-KR"
+    | XivLanguage.Chinese            -> "zh-CN"
+    | XivLanguage.TraditionalChinese -> "zh-TW"
+    | _                              -> "en-US"
+    |> CultureInfo.GetCultureInfo
+    
+
+let applyUICulture (language: string option) =
+    let culture = toCulture (stringToXivLanguage language)
+    CultureInfo.DefaultThreadCurrentUICulture <- culture
+    Thread.CurrentThread.CurrentUICulture <- culture
     
     
 let initialize (sqpackPath: string) (language: string option) : Async<Result<unit, string>> =

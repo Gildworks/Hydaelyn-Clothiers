@@ -17,8 +17,10 @@
 		<DataTemplate x:Key="GearSlotTemplate" DataType="vm:GearSlotViewModel">
 			<Expander VerticalAlignment="Top" HorizontalAlignment="Stretch" Header="{Binding Title}">
 				<StackPanel>
-					
-					<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *">
+					<TextBlock Text="{Binding BlockedBy, StringFormat=' {0} occupies this slot.'}"
+					           IsVisible="{Binding IsLocked}"
+					           TextWrapping="Wrap" Margin="10, 10, 10, 0" />
+					<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *" IsEnabled="{Binding IsEnabled}">
 						<TextBox HorizontalAlignment="Stretch"
 						         Text="{Binding Search, Mode=TwoWay}"
 						         PlaceholderText="Search this slot..."
@@ -55,7 +57,7 @@
 					</Grid>
 					
 					<TextBlock Text="Dye Slots" />
-					<Grid ColumnDefinitions="4*, Auto, 4*, Auto">
+					<Grid ColumnDefinitions="4*, Auto, 4*, Auto" IsEnabled="{Binding IsEnabled}">
 						<ComboBox IsEnabled="{Binding EnableDye1}"
 						          ItemsSource="{Binding DyeList}"
 						          SelectedIndex="{Binding Dye1, Mode=TwoWay}"

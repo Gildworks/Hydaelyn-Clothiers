@@ -7,6 +7,8 @@ open Hydaelyn_Clothiers.Services.EquipSlot
 
 open GearItemService
 
+open Serilog
+
 open xivModdingFramework.General.Enums
 
 
@@ -127,11 +129,9 @@ let FilterGear  (allGear: GearItem list)
 
         // Now we'll start filtering out by character specific details, starting with job
         |> List.filter (fun item ->
-            if filterJobs.Count <= 0 then true else
-            let mutable canEquip = false
-            for job in filterJobs do
-                if Jobs.canEquip job item.CanEquip then canEquip <- true else ()
-            canEquip
+            if filterJobs.Count <= 0 then true
+            elif Set.isEmpty item.CanEquip then true
+            else filterJobs |> Set.exists (fun job -> Jobs.canEquip job item.CanEquip)
         )
 
         // Next is character level
@@ -149,28 +149,30 @@ let FilterGear  (allGear: GearItem list)
     filteredList
 
 
+//Matching Default Gear by ItemID now, so that this doesn't break with other languages.
+let private defaultItemIds : Map<GearItemSlot, int> =
+    Map [
+        Head,       10032        // The Emperor's New Hat
+        Body,       10033        // The Emperor's New Robe
+        Hand,       10034        // The Emperor's New Gloves
+        Legs,       10035        // The Emperor's New Breeches
+        Feet,       10036        // The Emperor's New Boots
+        Ears,        9293        // The Emperor's New Earrings
+        Neck,        9292        // The Emperor's New Necklace
+        Wrists,      9294        // The Emperor's New Bracelet
+        FingerL,     9295        // The Emperor's New Ring
+        FingerR,     9295
+        MainHand,   13775        // The Emperor's New Fists
+        OffHand,    30067        // The Emperor's New Shield
+    ]
+    
 let GetDefaultItem (gearList: GearItem list) (gearSlot: GearItemSlot) =
-    let slot =
-            match gearSlot with
-            | Head -> GearItemService.Head
-            | Body -> GearItemService.Body
-            | Hand -> GearItemService.Gloves
-            | Legs -> GearItemService.Legs
-            | Feet -> GearItemService.Feet
-            | MainHand          -> GearItemService.MainHand
-            | OffHand           -> GearItemService.OffHand
-            | Ears              -> GearItemService.Ears
-            | Neck              -> GearItemService.Neck
-            | Wrists            -> GearItemService.Wrists
-            | FingerL           -> GearItemService.FingerL
-            | FingerR           -> GearItemService.FingerR
-
-    let tryFindByName (fragment: string) =
-        gearList
-        |> List.filter(fun i -> i.Item.Name.Contains(fragment))
-        |> List.filter(fun i -> List.contains i.EquipSlot slot)
-        |> List.tryHead
-
-    match tryFindByName "Emperor's" with
-    | Some item -> Some item
-    | None -> tryFindByName "SmallClothes"
+    match Map.tryFind gearSlot defaultItemIds with
+    | None -> None
+    | Some itemId ->
+        let slotCategories = GearItemService.categoriesFor gearSlot
+        match gearList |> List.filter(fun i -> i.Item.ExdID = itemId && Set.contains i.EquipSlot slotCategories) with
+        | item :: _ -> Some item
+        | [] ->
+            Log.Warning("No default item could be matched.")
+            None

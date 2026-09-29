@@ -17,16 +17,37 @@ type GearSlotViewModel(slot: GearItemSlot,
                        gearChanged: string,
                        dyeChanged: int -> string,
                        listFor: string -> GearItem list,
-                       removeTo: unit -> GearItem) as this =
+                       removeTo: unit -> GearItem,
+                       changed: unit -> unit) as this =
     inherit ViewModelBase()
     
     let character = CharacterState.character
     let mutable items : GearItem list = List.Empty
     let mutable search : string = String.Empty
+    let mutable blockedBy: string option = None
     
     member _.Slot = slot
     member _.Title = title
     member _.DyeList = cDyeList
+    
+    member _.BlockedBy = blockedBy |> Option.defaultValue ""
+    member _.IsLocked = blockedBy.IsSome
+    member _.IsEnabled = blockedBy.IsNone
+    
+    member private this.RaiseLock() =
+        for name in [ nameof this.BlockedBy; nameof this.IsLocked; nameof this.IsEnabled ] do
+            this.RaisePropertyChanged(name)
+            
+    member internal this.Lock (blocker: string) =
+        if blockedBy <> Some blocker then
+            blockedBy <- Some blocker
+            this.Remove()
+            this.RaiseLock()
+            
+    member internal this.Unlock() =
+        if blockedBy.IsSome then
+            blockedBy <- None
+            this.RaiseLock()
     
     member this.Items
         with get() = items
@@ -55,7 +76,7 @@ type GearSlotViewModel(slot: GearItemSlot,
             | Some worn -> worn.Item
             | None -> Unchecked.defaultof<GearItem>
         and set (v: GearItem) =
-            if not (obj.ReferenceEquals(v, null)) then
+            if not (obj.ReferenceEquals(v, null)) && blockedBy.IsNone then
                 match character.GetGearSlot slot with
                 | Some worn when obj.ReferenceEquals(worn.Item.Item, v.Item) -> ()
                 | _ -> this.Wear(Some { Item = v; DyeSlot1 = None; DyeSlot2 = None })
@@ -64,6 +85,7 @@ type GearSlotViewModel(slot: GearItemSlot,
         character.SetGearSlot slot next
         this.RaisePropertyChanged(gearChanged)
         this.RaiseDyes()
+        changed ()
                 
     member this.Remove() =
         let item = removeTo ()
@@ -85,6 +107,7 @@ type GearSlotViewModel(slot: GearItemSlot,
                 else { worn with DyeSlot2 = value }
             character.SetGearSlot slot (Some updated)
             this.RaisePropertyChanged(dyeChanged channel)
+            this.RaisePropertyChanged(if channel = 1 then nameof this.Dye1 else nameof this.Dye2)
         | None -> ()
         
     member private _.CanDye (channel: int) : bool =

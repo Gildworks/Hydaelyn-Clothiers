@@ -296,6 +296,85 @@ module VisibilityFlags =
         if isUsed EquipmentParameterFlag.HeadHideNeck then
             rule GearItemSlot.Body [ "atr_nek"; "atr_nek2" ] (Some "shp_nek")
 
+        // --- Headgear over the head: the CHARACTER'S OWN parts get out of the way ---
+        //
+        // These were missing entirely, which is why hair came through hats: the
+        // rules above all name gear slots, and hair, face, ears and tail are
+        // built through the same path but were never a rule's target. Hiding a
+        // part outright is `hiddenSlots`; this is everything short of that.
+        //
+        // Every hair and face model of six identities, 30 hair models of each of
+        // the other twelve, and 250 head models were censused on 2026-09-28.
+        // The complete inventory, and what becomes of each:
+        //
+        //   HAIR
+        //     atr_kam   637 models  removed by bit 41, below
+        //     atr_bak   611         KEPT: this is what is left under a hat. The
+        //                          lowest-hanging locks of the longest styles
+        //                          carry it or carry nothing at all, so hair
+        //                          still falls below a helmet, as in game.
+        //     atr_lod   227         KEPT, see the note above on atr_lod
+        //     atr_top   163         removed with the ears, below
+        //     atr_sta   142         KEPT: complements atr_kam rather than
+        //                          duplicating it -- it sits lower and behind,
+        //                          and stays on under a hat
+        //     atr_fv_e  8           }  variant tags; character parts have no IMC
+        //     atr_hv_a/c/d 1-3 each }  entry, so nothing masks them either way
+        //     atr_bak1/3/4, atr_bakh, atr_bakHh, atr_bakHHH: one model each,
+        //                          spellings of atr_bak that nothing references
+        //     shp_hib   610         applied by bit 41, below
+        //     shp_hic   2           MEASURED INERT: on the one model carrying
+        //                          both, it moves the same 129 vertices by the
+        //                          same 0.0106, so shp_hib already covers it
+        //
+        //   FACE
+        //     atr_mim   72   atr_hrn 14   atr_top 26   removed with the ears
+        //     atr_fv_a..g   the face's own variant mask; no IMC entry, as above
+        //     atr_kao   15   the face itself        atr_hig 12  the beard
+        //     atr_lod   25                          no flag governs these
+        //     shp_brw/chk/etc/eye/irs/mth/nse/sdw: character creator features,
+        //                          chosen by the player, not by equipment
+        //
+        //   HEAD GEAR
+        //     atr_mv_a..f   the IMC part mask, applied in applyVariantMask
+        //     atr_inr   34  removed by BodyHideGorget, above
+        //     atr_lod, atr_vsr, atr_del, atr_tls: 1-2 models each; atr_tls is
+        //                          the tail cutout handled above
+        //     no head model carries a shape key at all
+        //
+        // The framework's own note on bit 41 is what the hair rule follows:
+        // "When set alone, hides top(hat part) of hair" -- the scalp comes off
+        // and `shp_hib` reshapes what is left to sit under the hat. Set together
+        // with bit 42 it hides everything, which `hiddenSlots` already does.
+        if isUsed EquipmentParameterFlag.HeadHideScalp then
+            rule GearItemSlot.Hair [ "atr_kam" ] (Some "shp_hib")
+
+        // Ears and horns are parts of the FACE model, not of any ear slot: the
+        // Viera ear slot is a separate model and is hidden whole.
+        //
+        // `shp_hrn` and `shp_top`, which the live app applied beside these, are
+        // on no part model in the census. They were doing nothing, so they are
+        // not carried over.
+        if isUsed EquipmentParameterFlag.HeadShowEarHuman then
+            rule GearItemSlot.Face [ "atr_mim" ] None
+        if isUsed EquipmentParameterFlag.HeadShowEarAura then
+            rule GearItemSlot.Face [ "atr_hrn" ] None
+
+        // An ear is fur as well as flesh, and the fur is part of the HAIR.
+        // Hiding only the face's share left the hair's ears standing in the
+        // middle of the helmet -- the clipping that survived the first pass.
+        //
+        // Measured: an `atr_top` part is ~130 vertices, always at |X| 0.04..0.13
+        // and level with the top of that race's face model, on every Miqo'te
+        // hair model of both genders and on some Hrothgar ones. That is an ear,
+        // at the same place as the face's own 32-vertex ear piece, and it is
+        // 10-14% of a Miqo'te hairstyle. The Hrothgar models follow this flag
+        // too: they carry the same attribute in the same place, and the game
+        // gives their ears no flag of their own.
+        if isUsed EquipmentParameterFlag.HeadShowEarMiqo then
+            rule GearItemSlot.Face [ "atr_top" ] None
+            rule GearItemSlot.Hair [ "atr_top" ] None
+
         // Groups that lost every part have nothing left to draw
         model.MeshGroups <-
             model.MeshGroups

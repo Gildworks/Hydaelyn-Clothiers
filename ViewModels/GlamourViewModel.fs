@@ -61,6 +61,12 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
             | true, vm -> vm.ReloadFromState()
             | _ -> ()
         )
+        UIEvents.Raised.Add(fun name ->
+            if name = Constants.cCharacterChangedIdentity then
+                match self.TryGetTarget() with
+                | true, vm -> vm.ScheduleFilter()
+                | _ -> ()
+        )
 
 
     //Don't reinitialize on view switches, we don't need to keep reloading gear, that's wasteful
@@ -70,24 +76,16 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
     // Internal functions
     
     let belongsIn (slot: GearItemSlot) (item: GearItem) : bool =
-        let fits equipSlots = List.contains item.EquipSlot equipSlots
+        let fits = Set.contains slot (GearItemService.slotsOccupiedBy item)
         match slot with
-        | GearItemSlot.Head     -> fits GearItemService.Head
-        | GearItemSlot.Body     -> fits GearItemService.Body
-        | GearItemSlot.Hand     -> fits GearItemService.Gloves
-        | GearItemSlot.Legs     -> fits GearItemService.Legs
-        | GearItemSlot.Feet     -> fits GearItemService.Feet
-        | GearItemSlot.MainHand -> fits GearItemService.MainHand && not (item.Item.Name.Contains("Off Hand"))
-        | GearItemSlot.OffHand  -> fits GearItemService.OffHand && not (item.Item.Name.Contains("Main Hand"))
-        | GearItemSlot.Ears     -> fits GearItemService.Ears
-        | GearItemSlot.Neck     -> fits GearItemService.Neck
-        | GearItemSlot.Wrists   -> fits GearItemService.Wrists
-        | GearItemSlot.FingerL  -> fits GearItemService.FingerL && item.Item.Name.Contains("Left")
-        | GearItemSlot.FingerR  -> fits GearItemService.FingerR && item.Item.Name.Contains("Right")
-        | _ -> false
+        | GearItemSlot.MainHand -> fits && not (item.Item.Name.Contains("Off Hand"))
+        | GearItemSlot.OffHand  -> fits && not (item.Item.Name.Contains("Main Hand"))
+        | GearItemSlot.FingerL  -> fits && item.Item.Name.Contains("Left")
+        | GearItemSlot.FingerR  -> fits && item.Item.Name.Contains("Right")
+        | _ -> fits
         
     let slotFor (slot: GearItemSlot) (title: string) (gearChanged: string) (dyeChanged: int -> string) (removeTo: unit -> GearItem) =
-        GearSlotViewModel(slot, title, gearChanged, dyeChanged, (fun search -> this.SlotList slot search), removeTo)
+        GearSlotViewModel(slot, title, gearChanged, dyeChanged, (fun search -> this.SlotList slot search), removeTo, (fun () -> this.ReconcileCoverage()))
         
     let armor slot title gearChanged dye1 dye2 =
         slotFor slot title gearChanged (fun channel -> if channel = 1 then dye1 else dye2) (fun () -> this.DefaultGear slot)
@@ -119,6 +117,8 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
     let allSlots = equipment @ accessories
     let armorSlots =
         [ GearItemSlot.Head; GearItemSlot.Body; GearItemSlot.Hand; GearItemSlot.Legs; GearItemSlot.Feet ]
+        
+    let mutable reconciling = false
 
     
     // Internal Methods
@@ -151,40 +151,39 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
         for slot in allSlots do
             slot.Refresh()
 
-    member private this.ScheduleFilter() =
+    member internal this.ScheduleFilter() =
         filterDebounce.Stop()
         filterDebounce.Start()
+        
+    member internal this.ReconcileCoverage() =
+        if not reconciling then
+            reconciling <- true
+            try
+                let coveredBy =
+                    allSlots
+                    |> List.choose(fun source ->
+                        if obj.ReferenceEquals(source.SelectedItem, null) then None else
+                        let covered = GearItemService.slotsBlockedBy source.SelectedItem
+                        if Set.isEmpty covered then None else Some (source, covered)
+                    )
+                let blockerOf (slot: GearItemSlot) =
+                    coveredBy
+                    |> List.tryPick(fun (source, covered) ->
+                        if Set.contains slot covered && source.Slot <> slot then Some source else None    
+                    )
+                for target in allSlots do
+                    match blockerOf target.Slot with
+                    | Some source -> target.Lock source.SelectedItem.Item.Name
+                    | None -> target.Unlock()
+            finally
+                reconciling <- false
 
     // Default "Naked" Gear
     // Grabs the default "Naked" gear for the provided slot. Prefers "The Emperor's New [slot]" over SmallClothes
     // Useful to have so that the user can safely remove gear even when filters are applied to the gear lists
     member private this.DefaultGear(slot: GearItemSlot) : GearItem =
-        let equipSlot =
-            match slot with
-            | Head -> GearItemService.Head
-            | Body -> GearItemService.Body
-            | Hand -> GearItemService.Gloves
-            | Legs -> GearItemService.Legs
-            | Feet -> GearItemService.Feet
-            | MainHand          -> GearItemService.MainHand
-            | OffHand           -> GearItemService.OffHand
-            | Ears              -> GearItemService.Ears
-            | Neck              -> GearItemService.Neck
-            | Wrists            -> GearItemService.Wrists
-            | FingerL           -> GearItemService.FingerL
-            | FingerR           -> GearItemService.FingerR
-        let tryGetEmperorsGear = _fullGearList 
-                                |> List.filter(fun i -> i.Item.Name.Contains("Emperor's"))
-                                |> List.filter (fun i -> List.contains i.EquipSlot equipSlot)
-                                |> List.tryHead
-        if tryGetEmperorsGear.IsNone then
-            let tryGetSmallClothes = _fullGearList
-                                        |> List.filter(fun i -> i.Item.Name.Contains("SmallClothes"))
-                                        |> List.filter (fun i -> List.contains i.EquipSlot equipSlot)
-                                        |> List.tryHead
-            tryGetSmallClothes.Value
-        else
-            tryGetEmperorsGear.Value
+        GearFilterService.GetDefaultItem _fullGearList slot
+        |> Option.defaultValue Unchecked.defaultof<GearItem>
 
 
     // Initialize the data
@@ -200,6 +199,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
                     if List.contains slot.Slot armorSlots && character.GetGearSlot(slot.Slot).IsNone then
                         slot.SelectedItem <- this.DefaultGear(slot.Slot)
                 this.ApplyFilters()
+                this.ReconcileCoverage()
             with ex ->
                 Log.Fatal("Could not populate equipment list! {Message}", ex.Message)
         }
@@ -301,6 +301,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
             this.ApplyFilters()
             for slot in allSlots do
                 slot.Reload()
+            this.ReconcileCoverage()
 
     // Make initializable
     interface IInitializableViewModel with
