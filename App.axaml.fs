@@ -6,11 +6,13 @@ open Avalonia.Markup.Xaml
 
 open ConfigService
 
+open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.ViewModels.Navigation
 open Hydaelyn_Clothiers.ViewModels
 open Hydaelyn_Clothiers.Views
 
 open Serilog
+open Serilog.Events
 
 open System
 open System.IO
@@ -30,12 +32,17 @@ type App() =
             .WriteTo.Console()
             .WriteTo.File(
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                                "Hydaelytn Clothiers", "logs", "hc-.log"),
+                                "Hydaelyn Clothiers", "logs", "hc-.log"),
+                restrictedToMinimumLevel = LogEventLevel.Error,
                 rollingInterval = RollingInterval.Day,
                 retainedFileCountLimit = 7,
                 shared = true)
             .Enrich.WithProperty("Application", "Hydaelyn Clothiers")
             .CreateLogger()
+            
+    do
+        Log.Logger <- logger
+        Log.Information("Logging Started")
 
 
     // Get the XIVModdingFramework Initialization state
@@ -55,18 +62,28 @@ type App() =
 
     // Set up the base navigator
     let nav = Navigator(obj()) :> INavigator
-    let homeVm = HomeViewModel(tryFFInit, nav)
+    let icons = IconService() :> IIconService
+    let homeVm : obj =
+        match tryFFInit with
+        | InitializationState.ValidConfig _ -> HomeViewModel(tryFFInit, nav, icons)
+        | _ -> FirstRunViewModel(tryFFInit, nav, icons)
 
     override this.Initialize() =
             AvaloniaXamlLoader.Load(this)
 
     override this.OnFrameworkInitializationCompleted() =
+        ThemeService.initialize ()
+        
+        Startup.run tryFFInit
+        
         match this.ApplicationLifetime with
         | :? IClassicDesktopStyleApplicationLifetime as desktopLifetime ->   
             nav.Navigate(homeVm)
-            desktopLifetime.MainWindow <- MainWindow(DataContext = MainViewModel(tryFFInit, nav))
+            let window = MainWindow(DataContext = MainViewModel(tryFFInit, nav, icons))
+            window.Opened.Add(fun _ -> Async.Start(UpdateService.checkForUpdates ()))
+            desktopLifetime.MainWindow <- window
         | :? ISingleViewApplicationLifetime as singleViewLifetime ->
-            singleViewLifetime.MainView <- MainView(DataContext = MainViewModel(tryFFInit, nav))
+            singleViewLifetime.MainView <- MainView(DataContext = MainViewModel(tryFFInit, nav, icons))
         | _ -> ()
 
         base.OnFrameworkInitializationCompleted()

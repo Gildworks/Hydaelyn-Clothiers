@@ -5,11 +5,11 @@ open Avalonia
 
 open GearFilterService
 open GearItemService
+open Constants
 
 open Hydaelyn_Clothiers
 open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.Services.EquipSlot
-open Hydaelyn_Clothiers.Services.Models
 open Hydaelyn_Clothiers.Services.CharacterService
 
 
@@ -20,15 +20,18 @@ open System.Windows.Input
 open System.Numerics
 
 
-type GlamourViewModel() as this =
+type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as this =
     inherit ViewModelBase()
 
     // Current character state
     let character = CharacterState.character
 
     // Filter pane fields
-    let mutable isPaneOpen : bool = false
-    let mutable filterButtonMargin  : Thickness = Thickness(0)
+    let mutable isFilterPaneOpen: bool = false
+    let mutable isQuickChangePaneOpen: bool = false
+    let jobs = JobsViewModel(icons, crafterLevels)
+    do
+        jobs.SelectionChanged.Add(fun () -> this.ScheduleFilter())
 
     // Gear cache fields
     // Separate lists for the full fear list and the filtered list
@@ -36,228 +39,170 @@ type GlamourViewModel() as this =
     let mutable _fullGearList       : GearItem list = List.empty
     let mutable _filteredGearList   : GearItem list = List.empty
 
-    // Slot-specific gear fields
-    // Main Gear
-    let mutable _headGear           : GearItem list = List.empty
-    let mutable _bodyGear           : GearItem list = List.empty
-    let mutable _handGear           : GearItem list = List.empty
-    let mutable _legsGear           : GearItem list = List.empty
-    let mutable _feetGear           : GearItem list = List.empty
-
-    // Slot-specific Search Fields
-    // Main Gear
-    let mutable _headSearch         : string        = String.Empty
-    let mutable _bodySearch         : string        = String.Empty
-    let mutable _handSearch         : string        = String.Empty
-    let mutable _legsSearch         : string        = String.Empty
-    let mutable _feetSearch         : string        = String.Empty
-
-    // Accessories
-    let mutable _primaryTools       : GearItem list = List.empty
-    let mutable _secondaryTools     : GearItem list = List.empty
-    let mutable _earringItems       : GearItem list = List.empty
-    let mutable _necklaceItems      : GearItem list = List.empty
-    let mutable _braceletItems      : GearItem list = List.empty
-    let mutable _leftRingItems      : GearItem list = List.empty
-    let mutable _rightRingItems     : GearItem list = List.empty
-
-
     // Filter fields
     let mutable _racialRestrictions     : bool      = false
     let mutable _onlyCrafted            : bool      = false
     let mutable _useProfile             : bool      = false
-    let mutable _filterJobs             : Set<Job>  = Set.empty
-    let mutable _characterLevel         : int       = 1
+    let mutable _characterLevel         : int       = 100
     let mutable _itemLevel              : int       = 9999
+    
+    //Filter debounce so that rapid changes don't flood the system
+    let filterDebounce =
+        let t = new Timers.Timer(200.0)
+        t.AutoReset <- false
+        t
+    do
+        filterDebounce.Elapsed.Add(fun _ ->
+            Avalonia.Threading.Dispatcher.UIThread.Post(fun () -> this.ApplyFilters())
+        )
+        let self = WeakReference<GlamourViewModel>(this)
+        GlamourFile.Replaced.Add( fun () ->
+            match self.TryGetTarget() with
+            | true, vm -> vm.ReloadFromState()
+            | _ -> ()
+        )
+        UIEvents.Raised.Add(fun name ->
+            if name = Constants.cCharacterChangedIdentity then
+                match self.TryGetTarget() with
+                | true, vm -> vm.ScheduleFilter()
+                | _ -> ()
+        )
+
+
+    //Don't reinitialize on view switches, we don't need to keep reloading gear, that's wasteful
+    let mutable _initialized : bool = false
 
 
     // Internal functions
+    
+    let belongsIn (slot: GearItemSlot) (item: GearItem) : bool =
+        let fits = Set.contains slot (GearItemService.slotsOccupiedBy item)
+        match slot with
+        | GearItemSlot.MainHand -> fits && not (item.Item.Name.Contains("Off Hand"))
+        | GearItemSlot.OffHand  -> fits && not (item.Item.Name.Contains("Main Hand"))
+        | GearItemSlot.FingerL  -> fits && item.Item.Name.Contains("Left")
+        | GearItemSlot.FingerR  -> fits && item.Item.Name.Contains("Right")
+        | _ -> fits
+        
+    let slotFor (slot: GearItemSlot) (title: string) (gearChanged: string) (dyeChanged: int -> string) (removeTo: unit -> GearItem) =
+        GearSlotViewModel(slot, title, gearChanged, dyeChanged, (fun search -> this.SlotList slot search), removeTo, (fun () -> this.ReconcileCoverage()))
+        
+    let armor slot title gearChanged dye1 dye2 =
+        slotFor slot title gearChanged (fun channel -> if channel = 1 then dye1 else dye2) (fun () -> this.DefaultGear slot)
+        
+    let optional slot title name =
+        slotFor slot title (cGearChangedPrefix + name) (fun channel -> $"{cDyeChangedPrefix}{name}Slot{channel}")
+            (fun () -> Unchecked.defaultof<GearItem>)
+            
+    let equipment =
+        [
+            optional GearItemSlot.MainHand "Primary Weapon/Tool" "MainHand"
+            armor GearItemSlot.Head "Head" cGearChangeHeadSlot cDyeChangeHeadSlot1 cDyeChangeHeadSlot2
+            armor GearItemSlot.Body "Body" cGearChangeBodySlot cDyeChangeBodySlot1 cDyeChangeBodySlot2
+            armor GearItemSlot.Hand "Hand" cGearChangeHandSlot cDyeChangeHandSlot1 cDyeChangeHandSlot2
+            armor GearItemSlot.Legs "Legs" cGearChangeLegsSlot cDyeChangeLegsSlot1 cDyeChangeLegsSlot2
+            armor GearItemSlot.Feet "Feet" cGearChangeFeetSlot cDyeChangeFeetSlot1 cDyeChangeFeetSlot2
+        ]
 
-    // Clear Equipment Slot
-    let clearEquip (p: obj) =
-        match p with
-        | :? GearItemSlot as slot ->
-            let defaultItem = this.DefaultGear(slot)
-            match slot with
-            | Head -> this.SelectedHeadItem <- defaultItem
-            | Body -> this.SelectedBodyItem <- defaultItem
-            | Hand -> this.SelectedHandItem <- defaultItem
-            | Legs -> this.SelectedLegsItem <- defaultItem
-            | Feet -> this.SelectedFeetItem <- defaultItem
-            | MainHand -> this.SelectedPrimaryTool <- defaultItem
-            | OffHand -> this.SelectedSecondaryTool <- defaultItem
-            | Ears -> this.SelectedEarringItem <- defaultItem
-            | Neck -> this.SelectedNecklaceItem <- defaultItem
-            | Wrists -> this.SelectedBraceletItem <- defaultItem
-            | FingerL -> this.SelectedLeftRingItem <- defaultItem
-            | FingerR -> this.SelectedRightRingItem <- defaultItem
-        | _ ->
-            Log.Error("Clear button pressed, but somehow no slot was provided. Probably a code error.")
+    let accessories =
+        [
+            optional GearItemSlot.OffHand "Secondary Weapon/Tool" "OffHand"
+            optional GearItemSlot.Ears "Earring" "Earring"
+            optional GearItemSlot.Neck "Necklace" "Necklace"
+            optional GearItemSlot.Wrists "Bracelet" "Bracelet"
+            optional GearItemSlot.FingerL "Left Ring" "LRing"
+            optional GearItemSlot.FingerR "Right Ring" "RRing"
+        ]
+        
+    let allSlots = equipment @ accessories
+    let armorSlots =
+        [ GearItemSlot.Head; GearItemSlot.Body; GearItemSlot.Hand; GearItemSlot.Legs; GearItemSlot.Feet ]
+        
+    let mutable reconciling = false
 
-
+    
     // Internal Methods
+    
+    member private this.WithEquipped (slot: GearItemSlot) (items: GearItem list) : GearItem list =
+        match character.GetGearSlot slot with
+        | Some worn when not (items |> List.exists (fun i -> obj.ReferenceEquals(i.Item, worn.Item.Item))) ->
+            worn.Item :: items
+        | _ -> items
+        
+    member private this.SlotList (slot: GearItemSlot) (search: string) : GearItem list =
+        let term = search.ToLowerInvariant()
+        _filteredGearList
+        |> List.filter (belongsIn slot)
+        |> List.filter (fun i -> i.Item.Name.ToLowerInvariant().Contains(term))
+        |> this.WithEquipped slot
 
     // Apply Filters
     member private this.ApplyFilters() =
+        //First get any applied filter parameters
+        
         // First, we feed the gear list into the filter logic to get the filtered list
-        _filteredGearList <- FilterGear _fullGearList _racialRestrictions _onlyCrafted _useProfile character.GetCharacterRace character.GetCharacterGender _filterJobs _characterLevel _itemLevel
+        _filteredGearList <-
+            FilterGear _fullGearList _racialRestrictions _onlyCrafted _useProfile
+                character.GetCharacterRace character.GetCharacterGender
+                jobs.SelectedJobs _characterLevel _itemLevel
 
         // We then use that to populate the per-slot lists
         this.FilteredGear <- _filteredGearList
-        //Main Gear
-        this.HeadGear <- this.FilteredGear |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Head)
-        this.BodyGear <- this.FilteredGear |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Body)
-        this.HandGear <- this.FilteredGear |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Gloves)
-        this.LegsGear <- this.FilteredGear |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Legs)
-        this.FeetGear <- this.FilteredGear |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Feet)
+        for slot in allSlots do
+            slot.Refresh()
 
-        // Accessories
-        this.PrimaryTool <- this.FilteredGear   |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.MainHand)     |> List.filter(fun i -> not (i.Item.Name.Contains("Off Hand")))
-        this.SecondaryTool <- this.FilteredGear |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.OffHand)      |> List.filter(fun i -> not (i.Item.Name.Contains("Main Hand")))
-        this.Earrings <- this.FilteredGear      |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Ears)
-        this.Necklace <- this.FilteredGear      |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Neck)
-        this.Bracelets <- this.FilteredGear     |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Wrists)
-        this.LeftRing <- this.FilteredGear      |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.FingerL)      |> List.filter(fun i -> i.Item.Name.Contains("Left"))
-        this.RightRing <- this.FilteredGear     |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.FingerR)      |> List.filter(fun i -> i.Item.Name.Contains("Right"))
-
-
-    // Search Functionality
-    member private this.SlotSearch (slot: GearItemSlot) (searchTerm: string) =
-        match slot with
-        | Head ->
-            this.HeadGear <-
-                this.FilteredGear
-                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Head)
-                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
-        | Body ->
-            this.BodyGear <-
-                this.FilteredGear
-                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Body)
-                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
-        | Hand ->
-            this.HandGear <-
-                this.FilteredGear
-                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Gloves)
-                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
-        | Legs ->
-            this.LegsGear <-
-                this.FilteredGear
-                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Legs)
-                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
-        | Feet ->
-            this.FeetGear <-
-                this.FilteredGear
-                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Feet)
-                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
-        | MainHand ->
-            this.PrimaryTool <-
-                this.FilteredGear
-                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.MainHand)
-                |> List.filter(fun i -> not (i.Item.Name.Contains("Off Hand")))
-                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
-        | OffHand ->
-            this.SecondaryTool <-
-                this.FilteredGear
-                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.OffHand)
-                |> List.filter(fun i -> not (i.Item.Name.Contains("Main Hand")))
-                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
-        | Ears ->
-            this.Earrings <-
-                this.FilteredGear
-                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Ears)
-                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
-        | Neck ->
-            this.Necklace <-
-                this.FilteredGear
-                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Neck)
-                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
-        | Wrists ->
-            this.Bracelets <-
-                this.FilteredGear
-                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.Wrists)
-                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
-        | FingerL ->
-            this.LeftRing <-
-                this.FilteredGear
-                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.FingerL)
-                |> List.filter(fun i -> not (i.Item.Name.Contains("Right")))
-                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
-        | FingerR ->
-            this.RightRing <-
-                this.FilteredGear
-                |> List.filter(fun i -> List.contains i.EquipSlot GearItemService.FingerR)
-                |> List.filter(fun i -> not (i.Item.Name.Contains("Left")))
-                |> List.filter(fun i -> i.Item.Name.ToLowerInvariant().Contains(searchTerm.ToLowerInvariant()))
-
+    member internal this.ScheduleFilter() =
+        filterDebounce.Stop()
+        filterDebounce.Start()
+        
+    member internal this.ReconcileCoverage() =
+        if not reconciling then
+            reconciling <- true
+            try
+                let coveredBy =
+                    allSlots
+                    |> List.choose(fun source ->
+                        if obj.ReferenceEquals(source.SelectedItem, null) then None else
+                        let covered = GearItemService.slotsBlockedBy source.SelectedItem
+                        if Set.isEmpty covered then None else Some (source, covered)
+                    )
+                let blockerOf (slot: GearItemSlot) =
+                    coveredBy
+                    |> List.tryPick(fun (source, covered) ->
+                        if Set.contains slot covered && source.Slot <> slot then Some source else None    
+                    )
+                for target in allSlots do
+                    match blockerOf target.Slot with
+                    | Some source -> target.Lock source.SelectedItem.Item.Name
+                    | None -> target.Unlock()
+            finally
+                reconciling <- false
 
     // Default "Naked" Gear
     // Grabs the default "Naked" gear for the provided slot. Prefers "The Emperor's New [slot]" over SmallClothes
     // Useful to have so that the user can safely remove gear even when filters are applied to the gear lists
     member private this.DefaultGear(slot: GearItemSlot) : GearItem =
-        let equipSlot =
-            match slot with
-            | Head -> GearItemService.Head
-            | Body -> GearItemService.Body
-            | Hand -> GearItemService.Gloves
-            | Legs -> GearItemService.Legs
-            | Feet -> GearItemService.Feet
-            | MainHand          -> GearItemService.MainHand
-            | OffHand           -> GearItemService.OffHand
-            | Ears              -> GearItemService.Ears
-            | Neck              -> GearItemService.Neck
-            | Wrists            -> GearItemService.Wrists
-            | FingerL           -> GearItemService.FingerL
-            | FingerR           -> GearItemService.FingerR
-        let tryGetEmperorsGear = _fullGearList 
-                                |> List.filter(fun i -> i.Item.Name.Contains("Emperor's"))
-                                |> List.filter (fun i -> List.contains i.EquipSlot equipSlot)
-                                |> List.tryHead
-        if tryGetEmperorsGear.IsNone then
-            let tryGetSmallClothes = _fullGearList
-                                        |> List.filter(fun i -> i.Item.Name.Contains("SmallClothes"))
-                                        |> List.filter (fun i -> List.contains i.EquipSlot equipSlot)
-                                        |> List.tryHead
-            tryGetSmallClothes.Value
-        else
-            tryGetEmperorsGear.Value
+        GearFilterService.GetDefaultItem _fullGearList slot
+        |> Option.defaultValue Unchecked.defaultof<GearItem>
 
 
     // Initialize the data
     // Populates the gear cache, assigns default gear to empty slots, then applies basic global filters
     member this.InitializeDataAsync =
         async {
+            if _initialized then () else
+            _initialized <- true            
             try
-                let! loadedGear = GetEquipment() |> Async.StartAsTask |> Async.AwaitTask
+                let! loadedGear = GetCachedEquipment()
                 _fullGearList <- loadedGear
-                if character.GetGearSlot(GearItemSlot.Head).IsNone then
-                    this.SelectedHeadItem <- this.DefaultGear(GearItemSlot.Head)
-                if character.GetGearSlot(GearItemSlot.Body).IsNone then
-                    this.SelectedBodyItem <- this.DefaultGear(GearItemSlot.Body)
-                if character.GetGearSlot(GearItemSlot.Hand).IsNone then
-                    this.SelectedHandItem <- this.DefaultGear(GearItemSlot.Hand)
-                if character.GetGearSlot(GearItemSlot.Legs).IsNone then
-                    this.SelectedLegsItem <- this.DefaultGear(GearItemSlot.Legs)
-                if character.GetGearSlot(GearItemSlot.Feet).IsNone then
-                    this.SelectedFeetItem <- this.DefaultGear(GearItemSlot.Feet)
-                if character.GetGearSlot(GearItemSlot.MainHand).IsNone then
-                    this.SelectedPrimaryTool <- this.DefaultGear(GearItemSlot.MainHand)
-                if character.GetGearSlot(GearItemSlot.OffHand).IsNone then
-                    this.SelectedSecondaryTool <- this.DefaultGear(GearItemSlot.OffHand)
-                if character.GetGearSlot(GearItemSlot.Ears).IsNone then
-                    this.SelectedEarringItem <- this.DefaultGear(GearItemSlot.Ears)
-                if character.GetGearSlot(GearItemSlot.Neck).IsNone then
-                    this.SelectedNecklaceItem <- this.DefaultGear(GearItemSlot.Neck)
-                if character.GetGearSlot(GearItemSlot.Wrists).IsNone then
-                    this.SelectedBraceletItem <- this.DefaultGear(GearItemSlot.Wrists)
-                if character.GetGearSlot(GearItemSlot.FingerL).IsNone then
-                    this.SelectedLeftRingItem <- this.DefaultGear(GearItemSlot.FingerL)
-                if character.GetGearSlot(GearItemSlot.FingerR).IsNone then
-                    this.SelectedRightRingItem <- this.DefaultGear(GearItemSlot.FingerR)
+                for slot in allSlots do
+                    if List.contains slot.Slot armorSlots && character.GetGearSlot(slot.Slot).IsNone then
+                        slot.SelectedItem <- this.DefaultGear(slot.Slot)
                 this.ApplyFilters()
+                this.ReconcileCoverage()
             with ex ->
                 Log.Fatal("Could not populate equipment list! {Message}", ex.Message)
         }
-
 
     // Binding Members
     // These are the actual values that are accessible and editable by the UI
@@ -265,20 +210,50 @@ type GlamourViewModel() as this =
     // Filter pane
     // Simple Boolean Toggle that flips based on if the filter panel is open or not
     member this.IsFilterOpen
-        with get() = isPaneOpen
-        and set(v) =
-            this.SetValue(&isPaneOpen, v)
-            this.FilterButtonMargin <- (if v then Thickness(10) else Thickness(0))
-
-
-    // Filter Button Margin
-    // This needs to change based on whether the pane is open or not.
-    // There is probably a better way, but I like the cleanliness of this.
-    member this.FilterButtonMargin
-        with get() = filterButtonMargin
-        and set(v) =
-            if v <> filterButtonMargin then
-                this.SetValue(&filterButtonMargin, v)
+        with get() = isFilterPaneOpen
+        and set v = this.SetValue(&isFilterPaneOpen, v)
+            
+    member _.Jobs = jobs            
+            
+    // Quick Change Pane
+    member this.IsQuickChangeOpen
+        with get() = isQuickChangePaneOpen
+        and set v = this.SetValue(&isQuickChangePaneOpen, v)
+            
+            
+    //===============================================================
+    //  Filter Members
+    //===============================================================
+    
+    member this.CharacterLevel
+        with get() = _characterLevel
+        and set v =
+            this.SetValue(&_characterLevel, v)
+            this.ApplyFilters()
+        
+    member this.ItemLevel
+        with get() = _itemLevel
+        and set v =
+            this.SetValue(&_itemLevel, v)
+            this.ApplyFilters()
+        
+    member this.OnlyCrafted
+        with get() = _onlyCrafted
+        and set v =
+            this.SetValue(&_onlyCrafted, v)
+            this.ApplyFilters()
+        
+    member this.ApplyCrafterProfile
+        with get() = _useProfile
+        and set v =
+            this.SetValue(&_useProfile, v)
+            this.ApplyFilters()
+        
+    member this.EnforceRestricts
+        with get() = _racialRestrictions
+        and set v =
+            this.SetValue(&_racialRestrictions, v)
+            this.ApplyFilters()
 
 
     //===============================================================
@@ -290,181 +265,8 @@ type GlamourViewModel() as this =
         with get() = _filteredGearList
         and set(v) = this.SetValue(&_filteredGearList, v)
 
-    // Head Gear
-    member this.HeadGear
-        with get() = _headGear
-        and private set(v) = this.SetValue(&_headGear, v)
-    member this.HeadSearch
-        with get() = _headSearch
-        and private set(t) = 
-            this.SetValue(&_headSearch, t)
-            this.SlotSearch Head _headSearch
-    
-    // Body Gear
-    member this.BodyGear
-        with get() = _bodyGear
-        and private set(v) = this.SetValue(&_bodyGear, v)
-        member this.BodySearch
-            with get() = _bodySearch
-            and private set(t) =
-                this.SetValue(&_bodySearch, t)
-                this.SlotSearch Body _bodySearch
-
-    // Hand Gear
-    member this.HandGear
-        with get() = _handGear
-        and private set(v) = this.SetValue(&_handGear, v)
-    member this.HandSearch
-            with get() = _handSearch
-            and private set(t) =
-                this.SetValue(&_handSearch, t)
-                this.SlotSearch Hand _handSearch
-
-    // Legs Gear
-    member this.LegsGear
-        with get() = _legsGear
-        and private set(v) = this.SetValue(&_legsGear, v)
-    member this.LegsSearch
-            with get() = _legsSearch
-            and private set(t) =
-                this.SetValue(&_legsSearch, t)
-                this.SlotSearch Legs _legsSearch
-
-    // Feet Gear
-    member this.FeetGear
-        with get() = _feetGear
-        and private set(v) = this.SetValue(&_feetGear, v)
-    member this.FeetSearch
-            with get() = _feetSearch
-            and private set(t) =
-                this.SetValue(&_feetSearch, t)
-                this.SlotSearch Feet _feetSearch
-
-    // Primary Tool
-    member this.PrimaryTool
-        with get() = _primaryTools
-        and private set(v) = this.SetValue(&_primaryTools, v)
-
-    // Secondary Tool
-    member this.SecondaryTool
-        with get() = _secondaryTools
-        and private set(v) = this.SetValue(&_secondaryTools, v)
-
-    // Earrings
-    member this.Earrings
-        with get() = _earringItems
-        and private set(v) = this.SetValue(&_earringItems, v)
-
-    // Necklace
-    member this.Necklace
-        with get() = _necklaceItems
-        and private set(v) = this.SetValue(&_necklaceItems, v)
-
-    // Bracelets
-    member this.Bracelets
-        with get() = _braceletItems
-        and private set(v) = this.SetValue(&_braceletItems, v)
-
-    // Left Ring
-    member this.LeftRing
-        with get() = _leftRingItems
-        and private set(v) = this.SetValue(&_leftRingItems, v)
-
-    // Right Ring
-    member this.RightRing
-        with get() = _rightRingItems
-        and private set(v) = this.SetValue(&_rightRingItems, v)
-
-
-    //===============================================================
-    // Selected Items
-    //===============================================================
-
-    //============================
-    // Helper Methods
-    //============================
-
-    member private this.GetSlotItem (slot: GearItemSlot) =
-        character.GetGearSlot(slot)
-        |> Option.map (fun dg -> dg.Item)
-        |> Option.toObj
-
-    member private this.SetSlotItem (slot: GearItemSlot) (prop: string) (v: GearItem) =
-        let next : CharacterService.DyedGear option =
-            if obj.ReferenceEquals(v, null) then None
-            else Some { Item = v; DyeSlot1 = None; DyeSlot2 = None }
-        character.SetGearSlot slot next
-        this.RaisePropertyChanged(prop)
-
-
-    //============================
-    // Main Gear
-    //============================
-
-    // Head Gear
-    member this.SelectedHeadItem
-        with get() = this.GetSlotItem(GearItemSlot.Head)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Head (nameof this.SelectedHeadItem) v
-
-    // Body Gear
-    member this.SelectedBodyItem
-        with get() = this.GetSlotItem(GearItemSlot.Body)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Body (nameof this.SelectedBodyItem) v
-
-    // Hand Gear
-    member this.SelectedHandItem
-        with get() = this.GetSlotItem(GearItemSlot.Hand)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Hand (nameof this.SelectedHandItem) v
-
-    // Legs Gear
-    member this.SelectedLegsItem
-        with get() = this.GetSlotItem(GearItemSlot.Legs)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Legs (nameof this.SelectedLegsItem) v
-
-    // Feet Gear
-    member this.SelectedFeetItem
-        with get() = this.GetSlotItem(GearItemSlot.Feet)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Feet (nameof this.SelectedFeetItem) v
-
-
-    //============================
-    // Accessories
-    //============================
-
-    // Primary Tool
-    member this.SelectedPrimaryTool
-        with get() = this.GetSlotItem(GearItemSlot.MainHand)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.MainHand (nameof this.SelectedPrimaryTool) v
-
-    // Secondary Tool
-    member this.SelectedSecondaryTool
-        with get() = this.GetSlotItem(GearItemSlot.OffHand)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.OffHand (nameof this.SelectedSecondaryTool) v
-
-    // Earring Item
-    member this.SelectedEarringItem
-        with get() = this.GetSlotItem(GearItemSlot.Ears)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Ears (nameof this.SelectedEarringItem) v
-
-    // Necklace Item
-    member this.SelectedNecklaceItem
-        with get() = this.GetSlotItem(GearItemSlot.Neck)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Neck (nameof this.SelectedNecklaceItem) v
-
-    // Bracelet Item
-    member this.SelectedBraceletItem
-        with get() = this.GetSlotItem(GearItemSlot.Wrists)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.Wrists (nameof this.SelectedBraceletItem) v
-
-    // Left Ring Item
-    member this.SelectedLeftRingItem
-        with get() = this.GetSlotItem(GearItemSlot.FingerL)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.FingerL (nameof this.SelectedLeftRingItem) v
-
-    // Right Ring Item
-    member this.SelectedRightRingItem
-        with get() = this.GetSlotItem(GearItemSlot.FingerR)
-        and set(v: GearItem) = this.SetSlotItem GearItemSlot.FingerR (nameof this.SelectedRightRingItem) v
+    member _.EquipmentSlots : GearSlotViewModel list = equipment
+    member _.AccessorySlots : GearSlotViewModel list = accessories
 
 
     //===============================================================
@@ -483,14 +285,23 @@ type GlamourViewModel() as this =
     // Toggles whether the filter panel is open or closed.
     member val FilterToggleCommand : ICommand =
         SimpleCommand(fun _ ->
+            if this.IsQuickChangeOpen then this.IsQuickChangeOpen <- not this.IsQuickChangeOpen
             this.IsFilterOpen <- not this.IsFilterOpen
         )
-
-
-    // Clear Slot
-    // Removes the currently selected item, replacing it with the default for that slot
-    member val ClearSlotCommand : ICommand =
-        SimpleCommand(clearEquip) :> ICommand
+        
+    //Quick Change Panel Toggle
+    member val QuickChangeToggleCommand : ICommand =
+        SimpleCommand(fun _ ->
+            if this.IsFilterOpen then this.IsFilterOpen <- not this.IsFilterOpen
+            this.IsQuickChangeOpen <- not this.IsQuickChangeOpen    
+        )
+        
+    member this.ReloadFromState() =
+        if not _fullGearList.IsEmpty then
+            this.ApplyFilters()
+            for slot in allSlots do
+                slot.Reload()
+            this.ReconcileCoverage()
 
     // Make initializable
     interface IInitializableViewModel with

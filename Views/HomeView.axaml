@@ -16,7 +16,7 @@
 			<Button Content="New Glamour" Command="{Binding NewGlamourCommand}" />
 			<Button Content="Recent Files" />
 			<Button Content="Open Character" />
-			<Button Content="Open Glamour" />
+			<Button Content="Open Glamour" Command="{Binding OpenGlamourCommand}"/>
 			<Button Content="Explore Glamours" />
 		</StackPanel>
 		<GridSplitter Grid.Column="1" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />

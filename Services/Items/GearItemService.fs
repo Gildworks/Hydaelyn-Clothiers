@@ -1,6 +1,7 @@
 ﻿module GearItemService
 
 open Hydaelyn_Clothiers.Services
+open Hydaelyn_Clothiers.Services.EquipSlot
 
 open System.Collections.Generic
 
@@ -82,6 +83,7 @@ type EquipRestriction =
 // Crafting information
 type CraftingInfo =
     {
+        RecipeId                    : int
         Job                         : string
         RecipeLevel                 : int
         RecipeStars                 : int
@@ -104,22 +106,62 @@ type GearItem =
     }
     override this.ToString (): string = 
         this.Item.Name
+        
+type SlotCategory =
+    {
+        Occupies        : Set<GearItemSlot>
+        Blocks          : Set<GearItemSlot>
+    }
+    static member Empty = { Occupies = Set.empty; Blocks = Set.empty }
+    
+let private categoryColumns : GearItemSlot option list =
+    [
+        Some MainHand; Some OffHand; Some Head; Some Body; Some Hand
+        None
+        Some Legs; Some Feet; Some Ears; Some Neck; Some Wrists
+        Some FingerR; Some FingerL
+        None
+    ]
+    
+let mutable private slotCategories : Map<int, SlotCategory> = Map.empty
 
-
-// Quick lists to help with slot selection later
-let MainHand = [ 1; 13; 14 ]
-let OffHand = [ 2; 14]
-let Head = [ 3; ]
-let Body = [ 4; 15; 16; 19; 20; 21; 22; 23]
-let Gloves = [ 5; ]
-let Waist = [ 6; ]
-let Legs = [ 7; ]
-let Feet = [ 8; ]
-let Ears = [ 9; ]
-let Neck = [ 10; ]
-let Wrists = [ 11; ]
-let FingerL = [ 12; ]
-let FingerR = [12; ]
+let private readSlotCategories () : Async<Map<int, SlotCategory>> =
+    async {
+        let ex = Ex()
+        let! rows = ex.ReadExData(XivEx.equipslotcategory) |> Async.AwaitTask
+        return
+            rows
+            |> Seq.map(fun kvp ->
+                let row = kvp.Value
+                let mutable occupies = Set.empty
+                let mutable blocks = Set.empty
+                categoryColumns
+                |> List.iteri(fun column slot ->
+                    match slot with
+                    | None -> ()
+                    | Some slot when column < row.Columns.Count ->
+                        match row.GetColumn(column) :?> sbyte |> int with
+                        | 1 -> occupies <- Set.add slot occupies
+                        | -1 -> blocks <- Set.add slot blocks
+                        | _ -> ()
+                    | Some _ -> ())
+                kvp.Key, { Occupies = occupies; Blocks = blocks }
+                )
+            |> Map.ofSeq
+    }
+    
+let categoryOf (category: int) : SlotCategory =
+    slotCategories |> Map.tryFind category |> Option.defaultValue SlotCategory.Empty
+    
+let categoriesFor (slot: GearItemSlot) : Set<int> =
+    slotCategories
+    |> Map.filter(fun _ category -> Set.contains slot category.Occupies)
+    |> Map.toSeq
+    |> Seq.map fst
+    |> Set.ofSeq
+    
+let slotsOccupiedBy (item: GearItem) : Set<GearItemSlot> = (categoryOf item.EquipSlot).Occupies
+let slotsBlockedBy (item: GearItem) : Set<GearItemSlot> = (categoryOf item.EquipSlot).Blocks
 
 
 //===       Data Processing Methods         ===///
@@ -151,6 +193,8 @@ let GetEquipment() : Async<GearItem list> =
                 let gear = new Gear()
                 return! gear.GetGearList() |> Async.AwaitTask
             } |> Async.StartChild
+            
+        let! slotCategoriesAsync        = readSlotCategories ()                 |> Async.StartChild
 
         // Item data from Exd Sheets
         let! itemExdAsync               = getExdData(XivEx.item)                |> Async.StartChild
@@ -164,6 +208,9 @@ let GetEquipment() : Async<GearItem list> =
         //===           Get Async Results           ===///
 
         // Item related lists
+        let! categories                 = slotCategoriesAsync
+        slotCategories <- categories
+        
         let! gearList                   = gearListAsync
         let! itemExd                    = itemExdAsync
         let! classJobCategoryExd        = classJobCategoryAsync
@@ -240,6 +287,7 @@ let GetEquipment() : Async<GearItem list> =
                                                 levelRow.GetColumn(0) :?> byte |> int, levelRow.GetColumn(1) :?> byte |> int
                                             | None -> 0, 0
                                         Some {
+                                            RecipeId = recipeId;
                                             Job = jobName;
                                             RecipeLevel = requiredLevel;
                                             RecipeStars = recipeStars;
@@ -265,3 +313,10 @@ let GetEquipment() : Async<GearItem list> =
             )
         return gearItems
     }
+
+
+//Caching the gear list app-wide so it only loads the one time.
+let private equipmentCache = Hydaelyn_Clothiers.Services.AsyncCache<GearItem list>(GetEquipment)
+
+let GetCachedEquipment() : Async<GearItem list> =
+    equipmentCache.Get()

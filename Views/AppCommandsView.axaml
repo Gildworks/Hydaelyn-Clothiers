@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             x:Class="Hydaelyn_Clothiers.Views.AppCommandsView"
+             x:DataType="vm:AppCommandsViewModel">
+    <Menu VerticalAlignment="Center">
+        <MenuItem Header="_File">
+            <MenuItem Header="_Open" Command="{Binding OpenCommand}" />
+            <MenuItem Header="_Save" Command="{Binding SaveCommand}" />
+            <MenuItem Header="Save _As" Command="{Binding SaveAsCommand}" />
+            <Separator />
+            <MenuItem Header="_Export..." >
+                <MenuItem Header="..._TeamCraft" Command="{Binding TeamCraftExportCommand}" />
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="E_xit" Command="{Binding ExitCommand}" />
+        </MenuItem>
+        <MenuItem Header="_Edit">
+            <MenuItem Header="Set Character _Default" Command="{Binding DefaultCharacterCommand}" />
+            <Separator />
+            <MenuItem Header="_Settings" Command="{Binding OpenSettingsCommand}" />
+        </MenuItem>
+    </Menu>
+</UserControl>

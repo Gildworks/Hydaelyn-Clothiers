@@ -5,34 +5,148 @@ open Avalonia.Controls
 open Avalonia.Media
 open Avalonia.Media.Imaging
 open Avalonia.Platform
-open Avalonia.Threading
 
+open Hydaelyn_Clothiers.Services.CharacterItem
+open Hydaelyn_Clothiers.Services.CharacterService
+open Hydaelyn_Clothiers.Services.EquipSlot
+open Hydaelyn_Clothiers.Services.Materials
+open Hydaelyn_Clothiers.Services.Models
 open Hydaelyn_Clothiers.Services.Render
-open Hydaelyn_Clothiers.Converters
+
+open CameraService
+open Constants
 
 open System
+open System.Collections.Generic
 open System.Numerics
-open System.Runtime.InteropServices
+open System.Threading
 
 open Veldrid
 
-open xivModdingFramework.Models.FileTypes
-open xivModdingFramework.Models.DataContainers
-open xivModdingFramework.General.Enums
+open xivModdingFramework.Materials.DataContainers
+open xivModdingFramework.Items.Interfaces
+
+
+type RenderSurfaceHost() as this =
+    inherit Panel()
+
+    let publish () =
+        if not this.IsEffectivelyVisible then () else
+        match RenderPane.referenceVisual with
+        | Some reference when reference.Bounds.Width > 0.0 ->
+            let translated = this.TranslatePoint(Point(0.0, 0.0), reference)
+            if translated.HasValue then
+                let origin = translated.Value
+                let size = this.Bounds.Size
+                let available = reference.Bounds.Size
+                RenderPane.setMargin (
+                    Thickness(
+                        origin.X,
+                        origin.Y,
+                        max 0.0 (available.Width - (origin.X + size.Width)),
+                        max 0.0 (available.Height - (origin.Y + size.Height))))
+        | _ -> ()
+
+    do
+        this.IsHitTestVisible <- false
+        this.LayoutUpdated.Add(fun _ -> publish ())
+
+    override this.OnAttachedToVisualTree(e) =
+        base.OnAttachedToVisualTree(e)
+        RenderPane.addHost ()
+        publish ()
+
+    override this.OnDetachedFromVisualTree(e) =
+        base.OnDetachedFromVisualTree(e)
+        RenderPane.removeHost ()
 
 
 type VeldridControl() as this =
     inherit Control()
- 
+
     let mutable renderer : VeldridRenderer option = None
     let mutable frontBitmap : WriteableBitmap option = None
     let mutable backBitmap : WriteableBitmap option = None
     let mutable renderCallbackAttached = false
     let mutable isDisposed = false
- 
-    /// The clear color Veldrid will use.  Cornflower blue by default — a classic.
-    let mutable clearColor = RgbaFloat.Grey
- 
+    let mutable isAttached = false
+
+    let mutable dirtyGeometrySlots  : Set<GearItemSlot> = Set.empty
+    let mutable dirtyMaterialSlots  : Set<GearItemSlot> = Set.empty
+    let mutable skeletonInvalidated = false
+    let mutable firstLoadPending = true
+    let mutable currentSkeleton : SkeletonState option = None
+    let mutable activeFlags : VisibilityFlags.ActiveFlags = VisibilityFlags.empty
+
+    let mutable paletteDirty = true
+    let mutable buildRunning = false
+    let mutable buildCts : CancellationTokenSource option = None
+    let mutable pendingResult : BuildResult option = None
+    
+    let slotBounds = Dictionary<GearItemSlot, struct (Vector3 * Vector3)>()
+    let mutable initialFramePending = true
+    
+    let publishSceneBounds () =
+        if slotBounds.Count = 0 then CameraState.sceneBounds <- None
+        else
+            let mutable min = Vector3(Single.MaxValue)
+            let mutable max = Vector3(Single.MinValue)
+            for kv in slotBounds do
+                let struct (bmin, bmax) = kv.Value
+                min <- Vector3.Min(min, bmin)
+                max <- Vector3.Max(max, bmax)
+            CameraState.sceneBounds <- Some (min, max)
+
+    let camera : CameraController = CameraState.camera
+    let mutable uiEventsAttached = false
+    let mutable isDragging : bool = false
+
+    let getSlotFromProp (propName: string) : GearItemSlot option =
+        match propName with
+        | Constants.cGearChangeHeadSlot
+        | Constants.cDyeChangeHeadSlot1
+        | Constants.cDyeChangeHeadSlot2 -> Some GearItemSlot.Head
+
+        | Constants.cGearChangeBodySlot
+        | Constants.cDyeChangeBodySlot1
+        | Constants.cDyeChangeBodySlot2 -> Some GearItemSlot.Body
+
+        | Constants.cGearChangeHandSlot
+        | Constants.cDyeChangeHandSlot1
+        | Constants.cDyeChangeHandSlot2 -> Some GearItemSlot.Hand
+
+        | Constants.cGearChangeLegsSlot
+        | Constants.cDyeChangeLegsSlot1
+        | Constants.cDyeChangeLegsSlot2 -> Some GearItemSlot.Legs
+
+        | Constants.cGearChangeFeetSlot
+        | Constants.cDyeChangeFeetSlot1
+        | Constants.cDyeChangeFeetSlot2 -> Some GearItemSlot.Feet
+
+        | _ -> None
+
+    let colorAffectedPacks (propName: string) : ShaderHelpers.EShaderPack list option =
+        match propName with
+        | Constants.cCharacterColorChangedSkin -> Some [ ShaderHelpers.EShaderPack.Skin ]
+        | Constants.cCharacterColorChangedHair
+        | Constants.cCharacterColorChangedHighlight -> Some [ ShaderHelpers.EShaderPack.Hair ]
+        | Constants.cCharacterColorChangedEye -> Some [ ShaderHelpers.EShaderPack.Iris ]
+        | Constants.cCharacterColorChangedLip -> Some [ ShaderHelpers.EShaderPack.Skin ]
+        | Constants.cCharacterColorChangedTattoo ->
+            Some [ ShaderHelpers.EShaderPack.Skin; ShaderHelpers.EShaderPack.CharacterTattoo ]
+        | _ -> None
+
+    let slotsWithPacks (packs: ShaderHelpers.EShaderPack list) : Set<GearItemSlot> =
+        match renderer with
+        | None -> Set.empty
+        | Some r ->
+            SceneBuilder.renderableSlots
+            |> List.filter (fun slot ->
+                match r.GetSlotState slot with
+                | Some state -> state.Batches |> List.exists (fun b -> List.contains b.ShaderPack packs)
+                | None -> false)
+            |> Set.ofList
+
     let ensureBitmaps (w: int) (h: int) =
         let needsRecreate =
             match frontBitmap with
@@ -45,137 +159,64 @@ type VeldridControl() as this =
             let dpi = Vector(96.0, 96.0)
             frontBitmap <- Some(new WriteableBitmap(size, dpi, Avalonia.Platform.PixelFormat.Rgba8888, AlphaFormat.Unpremul))
             backBitmap <- Some(new WriteableBitmap(size, dpi, Avalonia.Platform.PixelFormat.Rgba8888, AlphaFormat.Unpremul))
- 
+
     let renderFrame () =
-        if isDisposed then () else
- 
+        if isDisposed || not isAttached then () else
+
         let bounds = this.Bounds
         let w = int bounds.Width
         let h = int bounds.Height
         if w <= 0 || h <= 0 then () else
 
-        //Random dummy model to test geometry
-        //This is going to be way too much code, but I want to see *something* tonight
-        let mdlPath = "chara/equipment/e0755/model/c0101e0755_top.mdl"
-        let vertList = ResizeArray<HCVertex>()
-        let indList = ResizeArray<int16>()
-
-        let ttModel = 
-            async {
-                let! res = Mdl.GetTTModel(mdlPath) |> Async.AwaitTask
-                return res
-            } |> Async.RunSynchronously
-
-        let modelList = Collections.Generic.List<string>()
-        modelList.Add(ttModel.Source)
-        let masterBoneDict = TTModel.ResolveFullBoneHeirarchy(XivRace.Hyur_Highlander_Male, modelList, (fun isWarning msg -> printfn $"{msg}" ))
-        let mutable skeleton : List<SkeletonData> = []
-        skeleton <- masterBoneDict.Values |> Seq.sortBy (fun bone -> bone.BoneNumber) |> Seq.toList
-        let masterBoneIndexLookup =
-            skeleton
-            |> List.indexed
-            |> List.map (fun (i, bone) -> (bone.BoneName, i))
-            |> dict
-
-        let calculateBoneTranforms (skeleton: List<SkeletonData>) : Matrix4x4[] =
-            let boneCount = skeleton.Length
-            if boneCount = 0 then
-                [| |]
-            else
-                let worldMatrices = Array.create boneCount Matrix4x4.Identity
-                let finalTransforms = Array.create boneCount Matrix4x4.Identity
-
-                // Build world matrices WITHOUT custom scaling first
-                for i = 0 to boneCount - 1 do
-                    let bone = skeleton.[i]
-                    let parentIndex = bone.BoneParent
-        
-                    let localMatrix = 
-                        Matrix4x4(
-                            bone.PoseMatrix.[0], bone.PoseMatrix.[1], bone.PoseMatrix.[2], bone.PoseMatrix.[3],
-                            bone.PoseMatrix.[4], bone.PoseMatrix.[5], bone.PoseMatrix.[6], bone.PoseMatrix.[7],
-                            bone.PoseMatrix.[8], bone.PoseMatrix.[9], bone.PoseMatrix.[10], bone.PoseMatrix.[11],
-                            bone.PoseMatrix.[12], bone.PoseMatrix.[13], bone.PoseMatrix.[14], bone.PoseMatrix.[15]
-                        ) 
-                        |> Matrix4x4.Transpose
-    
-                    if parentIndex > -1 then
-                        worldMatrices.[i] <- localMatrix * worldMatrices.[parentIndex]
-                    else
-                        worldMatrices.[i] <- localMatrix
-
-                // Apply custom scaling in the final skinning matrix calculation
-                for i = 0 to boneCount - 1 do
-                    let bone = skeleton.[i]
-
-                    let invBindMatrix = new Matrix4x4(
-                        bone.InversePoseMatrix.[0], bone.InversePoseMatrix.[1], bone.InversePoseMatrix.[2], bone.InversePoseMatrix.[3],
-                        bone.InversePoseMatrix.[4], bone.InversePoseMatrix.[5], bone.InversePoseMatrix.[6], bone.InversePoseMatrix.[7],
-                        bone.InversePoseMatrix.[8], bone.InversePoseMatrix.[9], bone.InversePoseMatrix.[10], bone.InversePoseMatrix.[11],
-                        bone.InversePoseMatrix.[12], bone.InversePoseMatrix.[13], bone.InversePoseMatrix.[14], bone.InversePoseMatrix.[15]
-                    )
-
-                    let skinningMatrix = worldMatrices.[i] * invBindMatrix
-
-                    finalTransforms.[i] <- Matrix4x4.Transpose(skinningMatrix)
-
-                finalTransforms
-        
-        for mesh in ttModel.MeshGroups do
-            for part in mesh.Parts do
-                let vOffset = vertList.Count
-                for vertex in part.Vertices do
-                    let mutable boneIndices = Array.create 4 0.0f
-                    let mutable boneWeights = Array.create 4 0.0f
-                    for i=0 to 3 do
-                        let localBoneIndex = int vertex.BoneIds.[i]
-                        if localBoneIndex < mesh.Bones.Count then
-                            let boneName = mesh.Bones.[localBoneIndex]
-                            if masterBoneIndexLookup.ContainsKey(boneName) then
-                                boneIndices.[i] <- float32 masterBoneIndexLookup.[boneName]
-                                boneWeights.[i] <- (float32 vertex.Weights.[i]) / 255.0f
-                    let handednessFloat = if vertex.Handedness then 1.0f else 0.0f
-                    vertList.Add(HCVertex(
-                        SharpToNumerics.vec3 vertex.Position,
-                        SharpToNumerics.vec3 vertex.Normal,
-                        SharpToNumerics.convertColor vertex.VertexColor,
-                        SharpToNumerics.convertColor vertex.VertexColor2,
-                        SharpToNumerics.vec2 vertex.UV1,
-                        SharpToNumerics.vec2 vertex.UV2,
-                        SharpToNumerics.vec2 vertex.UV3,
-                        SharpToNumerics.vec3 vertex.Tangent,
-                        SharpToNumerics.vec3 vertex.Binormal,
-                        SharpToNumerics.vec3 vertex.FlowDirection,
-                        handednessFloat,
-                        Vector4(boneIndices.[0], boneIndices.[1], boneIndices.[2], boneIndices.[3]),
-                        Vector4(boneWeights.[0], boneWeights.[1], boneWeights.[2], boneWeights.[3])
-                    ))
-                for index in part.TriangleIndices do
-                    let test = int16 (vOffset + index)
-                    indList.Add(test)
-
-        // END DUMMY MODEL SECTION
-
-
- 
-        // Lazily create the Veldrid renderer.
         let r =
             match renderer with
             | Some r -> r
             | None ->
-                let r = new VeldridRenderer(w, h, Some (vertList.ToArray()), Some (indList.ToArray()), Some (calculateBoneTranforms skeleton))
+                let r = new VeldridRenderer(w, h, None, camera)
                 renderer <- Some r
                 r
- 
-        // Handle resize.
+
+        if paletteDirty then
+            paletteDirty <- false
+            let colors = CharacterState.character.GetCharacterCustomizations.Colors
+            r.UpdateCharacterPalette(
+                CharacterColors.toPalette
+                    (CharacterColors.toCustomModelColors colors)
+                    (if colors.Heterochromia then colors.OddEye else None)
+                    (colors.HasLimbalRing
+                     && CharacterColors.supportsLimbalRing
+                            CharacterState.character.GetCharacterRace))
+
+        if firstLoadPending then
+            let equipped =
+                SceneBuilder.renderableSlots
+                |> List.filter (fun s -> (SceneBuilder.slotItem s).IsSome)
+            if not (List.isEmpty equipped) then
+                firstLoadPending <- false
+                for s in equipped do dirtyGeometrySlots <- Set.add s dirtyGeometrySlots
+
+        match pendingResult with
+        | Some result ->
+            pendingResult <- None
+            this.ApplyResult r result
+        | None -> ()
+
+        let anyDirty =
+            not (Set.isEmpty dirtyGeometrySlots) || not (Set.isEmpty dirtyMaterialSlots)
+        if anyDirty then
+            if buildRunning then
+                buildCts |> Option.iter (fun cts -> cts.Cancel())
+            else
+                this.StartBuild r
+
         r.Resize(w, h) |> ignore
         ensureBitmaps w h
- 
+
         match backBitmap with
         | None -> ()
         | Some bmp ->
             let pixels = r.RenderAndReadback()
- 
+
             // Write pixels into the back bitmap.
             use locked = bmp.Lock()
             let rowPitch = locked.RowBytes
@@ -183,21 +224,27 @@ type VeldridControl() as this =
             for row in 0 .. h - 1 do
                 let dst = nativeint locked.Address + nativeint (row * rowPitch)
                 System.Runtime.InteropServices.Marshal.Copy(pixels, row * pixelWidth, dst, pixelWidth)
- 
+
             // Swap front and back.
             let tmp = frontBitmap
             frontBitmap <- backBitmap
             backBitmap <- tmp
- 
+
             this.InvalidateVisual()
- 
+
     let onRenderTick (elapsed: TimeSpan) =
         renderFrame ()
- 
-    override _.OnAttachedToVisualTree(e) =
+
+    override this.OnAttachedToVisualTree(e) =
         base.OnAttachedToVisualTree(e)
+        isAttached <- true
+
+        if not uiEventsAttached then
+            uiEventsAttached <- true
+            UIEvents.Raised.Add(fun name -> this.HandleUiEvent name)
+            RenderPane.cleanup <- Some (fun () -> this.Cleanup())
+
         if not renderCallbackAttached then
-            // Hook into the compositor's render tick.
             let topLevel = TopLevel.GetTopLevel(this)
             if topLevel <> null then
                 topLevel.RequestAnimationFrame(
@@ -209,7 +256,21 @@ type VeldridControl() as this =
                     )
                 )
                 renderCallbackAttached <- true
- 
+
+    member private this.ReleaseGpuResources() =
+        buildCts |> Option.iter (fun cts -> cts.Cancel())
+        renderer |> Option.iter (fun r -> (r :> IDisposable).Dispose())
+        renderer <- None
+        frontBitmap |> Option.iter (fun b -> b.Dispose())
+        backBitmap |> Option.iter (fun b -> b.Dispose())
+        frontBitmap <- None
+        backBitmap <- None
+        renderCallbackAttached <- false
+
+    override this.OnDetachedFromVisualTree(e) =
+        base.OnDetachedFromVisualTree(e)
+        isAttached <- false
+
     member private this.ReRegisterRenderCallback() =
         let topLevel = TopLevel.GetTopLevel(this)
         if topLevel <> null && not isDisposed then
@@ -220,24 +281,213 @@ type VeldridControl() as this =
                         this.ReRegisterRenderCallback()
                 )
             )
- 
+
     override _.Render(context: DrawingContext) =
         match frontBitmap with
         | Some bmp ->
             let dest = Rect(0.0, 0.0, this.Bounds.Width, this.Bounds.Height)
             context.DrawImage(bmp, dest)
         | None -> ()
- 
-    member _.ClearColor
-        with get () = clearColor
-        and set v = clearColor <- v
- 
-    member _.Cleanup() =
+
+
+    member private this.StartBuild (r: VeldridRenderer) =
+        let geometry = dirtyGeometrySlots
+        let materials = dirtyMaterialSlots - geometry
+        dirtyGeometrySlots <- Set.empty
+        dirtyMaterialSlots <- Set.empty
+
+        let rebuildSkeleton = skeletonInvalidated || currentSkeleton.IsNone
+        skeletonInvalidated <- false
+        let snapshots =
+            materials
+            |> Set.toList
+            |> List.choose (fun slot ->
+                match r.GetSlotState slot, SceneBuilder.slotItem slot with
+                | Some state, Some (_, dye1, dye2) ->
+                    Some {
+                        Slot = slot
+                        LivePaths =
+                            state.Batches
+                            |> List.choose (fun b ->
+                                match b.Material with
+                                | Live _ -> Some b.MaterialPath
+                                | Colored _ -> None)
+                            |> List.distinct
+                        BaseMaterials = state.BaseMaterials
+                        Dye1 = dye1
+                        Dye2 = dye2
+                    }
+                | _ -> None)
+
+        let request : BuildRequest =
+            { GeometrySlots = geometry; MaterialSlots = materials; RebuildSkeleton = rebuildSkeleton }
+
+        let cts = new CancellationTokenSource()
+        buildCts <- Some cts
+        buildRunning <- true
+
+        let buildOffThread =
+            async {
+                do! Async.SwitchToThreadPool()
+                return! SceneBuilder.build request snapshots currentSkeleton activeFlags cts.Token
+            }
+
+        Async.StartWithContinuations(
+            buildOffThread,
+            (fun result ->
+                Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
+                    buildRunning <- false
+                    pendingResult <- Some result)),
+            (fun ex ->
+                //Log.Error("Scene build failed: {Message}", ex.Message)
+                Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
+                    buildRunning <- false)),
+            (fun _ ->
+                Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
+                    buildRunning <- false
+                    dirtyGeometrySlots <- Set.union dirtyGeometrySlots request.GeometrySlots
+                    dirtyMaterialSlots <- Set.union dirtyMaterialSlots request.MaterialSlots
+                    if request.RebuildSkeleton then skeletonInvalidated <- true)),
+            cts.Token)
+
+    member private this.ApplyResult (r: VeldridRenderer) (result: BuildResult) =
+        activeFlags <- result.Flags
+            
+        result.Tiles |> Option.iter r.EnsureTileArrays       
+
+        match result.Skeleton with
+        | Some skeleton ->
+            currentSkeleton <- Some skeleton
+            r.UpdateBones skeleton.BoneTransforms
+        | None -> ()
+
+        for (slot, outcome) in result.GeometryOutcomes do
+            match outcome with
+            | SlotHidden | SlotEmpty ->
+                slotBounds.Remove slot |> ignore
+                r.ClearSlot slot
+            | SlotGeometry meshes ->
+                let mutable bmin = Vector3(Single.MaxValue)
+                let mutable bmax = Vector3(Single.MinValue)
+                for (meshData, _, _) in meshes do
+                    let verts = meshData.Vertices
+                    for i in 0 .. verts.Length - 1 do
+                        bmin <- Vector3.Min(bmin, verts.[i].Position)
+                        bmax <- Vector3.Max(bmax, verts.[i].Position)
+                    if bmin.X <= bmax.X then
+                        slotBounds.[slot] <-
+                            struct (Vector3.Multiply(bmin, 2.5f),
+                                    Vector3.Multiply(bmax, 2.5f))
+                let baseMats = Dictionary<string, XivMtrl>()
+                let batches =
+                    meshes
+                    |> List.map (fun (meshData, prepared, baseMtrl) ->
+                        let vBuf = r.Factory.CreateBuffer(BufferDescription(uint32 (meshData.Vertices.Length * sizeof<HCVertex>), BufferUsage.VertexBuffer))
+                        r.Device.UpdateBuffer(vBuf, 0u, meshData.Vertices)
+
+                        let iBuf = r.Factory.CreateBuffer(BufferDescription(uint32 (meshData.Indices.Length * sizeof<uint16>), BufferUsage.IndexBuffer))
+                        r.Device.UpdateBuffer(iBuf, 0u, meshData.Indices)
+
+                        if not (baseMats.ContainsKey meshData.MaterialPath) then
+                            baseMats.[meshData.MaterialPath] <- baseMtrl
+                        {
+                            MaterialPath = meshData.MaterialPath
+                            ShaderPack = baseMtrl.ShaderPack
+                            VertexBuffer = vBuf
+                            IndexBuffer = iBuf
+                            IndexCount = meshData.Indices.Length
+                            Material = r.RealizeMaterial prepared
+                        })
+                r.SetSlotBatches slot batches (baseMats :> IDictionary<_,_>)
+
+        for update in result.MaterialUpdates do
+            if not (List.isEmpty update.LiveColorSets) then
+                let lookup = dict update.LiveColorSets
+                r.UpdateLiveColorSets update.Slot (fun path ->
+                    match lookup.TryGetValue path with
+                    | true, floats -> Some floats
+                    | _ -> None)
+        publishSceneBounds ()
+        let sceneSettled =
+            Set.isEmpty dirtyGeometrySlots && Set.isEmpty dirtyMaterialSlots && not buildRunning
+        if initialFramePending && sceneSettled && CameraState.sceneBounds.IsSome then
+            initialFramePending <- false
+            CameraState.frameScene ()
+
+
+    member private this.HandleUiEvent (eventName: string) =
+            match eventName with
+            | name when name.StartsWith("GearChange") ->
+                match getSlotFromProp name with
+                | Some slot when List.contains slot SceneBuilder.renderableSlots ->
+                    dirtyGeometrySlots <- Set.add slot dirtyGeometrySlots
+                | _ -> ()
+            | name when name.StartsWith("DyeChanged_") ->
+                match getSlotFromProp name with
+                | Some slot when List.contains slot SceneBuilder.renderableSlots ->
+                    dirtyMaterialSlots <- Set.add slot dirtyMaterialSlots
+                | _ -> ()
+            | Constants.cCharacterChangedIdentity ->
+                initialFramePending <- true
+                skeletonInvalidated <- true
+                dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+            | Constants.cCharacterChangedHair
+            | Constants.cCharacterChangedFace
+            | Constants.cCharacterChangedEar
+            | Constants.cCharacterChangedTail ->
+                skeletonInvalidated <- true
+                dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+            | Constants.cCharacterCustomizationsChanged ->
+                dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+            | Constants.cCharacterChangedColors ->
+                paletteDirty <- true
+                dirtyMaterialSlots <- Set.ofList SceneBuilder.renderableSlots
+            | name ->
+                match colorAffectedPacks name with
+                | Some packs ->
+                    paletteDirty <- true
+                    let stillBaked =
+                        packs |> List.filter (fun p -> not (MaterialParams.isColoredPack p))
+                    if not (List.isEmpty stillBaked) then
+                        dirtyMaterialSlots <- Set.union dirtyMaterialSlots (slotsWithPacks stillBaked)
+                | None -> ()
+
+
+    member this.Cleanup() =
         if not isDisposed then
             isDisposed <- true
-            renderer |> Option.iter (fun r -> (r :> IDisposable).Dispose())
-            renderer <- None
-            frontBitmap |> Option.iter (fun b -> b.Dispose())
-            backBitmap |> Option.iter (fun b -> b.Dispose())
-            frontBitmap <- None
-            backBitmap <- None
+            this.ReleaseGpuResources()
+
+    //===============================================================
+    // Input Handlers/Camera Controls
+    //===============================================================
+
+    override this.OnPointerPressed (e: Input.PointerPressedEventArgs): unit = 
+        base.OnPointerPressed(e: Input.PointerPressedEventArgs)
+        let posPoint = e.GetPosition(this)
+        let pos = Vector2(float32 posPoint.X, float32 posPoint.Y)
+        let point = e.GetCurrentPoint(this)
+        if point.Properties.IsLeftButtonPressed then camera.StartOrbit(pos)
+        elif point.Properties.IsRightButtonPressed then camera.StartDolly(pos)
+        elif point.Properties.IsMiddleButtonPressed then camera.StartPan(pos)
+        isDragging <- true
+
+
+    override this.OnPointerReleased (e: Input.PointerReleasedEventArgs): unit =
+        base.OnPointerReleased(e: Input.PointerReleasedEventArgs)
+        isDragging <- false
+        camera.Stop()
+
+
+    override this.OnPointerMoved (e: Input.PointerEventArgs): unit =
+        base.OnPointerMoved(e: Input.PointerEventArgs)
+        if isDragging then
+            let posPoint = e.GetPosition(this)
+            let pos = Vector2(float32 posPoint.X, float32 posPoint.Y)
+            camera.MouseMove(pos)
+
+
+    override this.OnPointerWheelChanged(e: Input.PointerWheelEventArgs): unit =
+        base.OnPointerWheelChanged(e: Input.PointerWheelEventArgs)
+        let scroll = float32 e.Delta.Y
+        camera.Zoom(scroll*0.25f)

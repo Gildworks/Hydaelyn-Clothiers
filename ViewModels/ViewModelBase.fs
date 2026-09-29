@@ -19,7 +19,9 @@ type ViewModelBase() =
 
 
     member this.RaisePropertyChanged([<CallerMemberName>] ?name) =
-        propertyChanged.Trigger(this, PropertyChangedEventArgs(defaultArg name ""))
+        let propertyName = defaultArg name ""
+        propertyChanged.Trigger(this, PropertyChangedEventArgs(propertyName))
+        UIEvents.publish propertyName
 
 
     member this.SetValue<'T>(field: byref<'T>, value: 'T, [<CallerMemberName>] ?name: string) =

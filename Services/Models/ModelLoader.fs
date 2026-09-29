@@ -1,18 +1,23 @@
 ﻿namespace Hydaelyn_Clothiers.Services.Models
 
+open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.Services.EquipSlot
 
 open Constants
 
 open Serilog
 
+open System
 open System.Collections.Generic
+open System.Numerics
 open System.Threading.Tasks
 
 open xivModdingFramework.Items.Interfaces
 open xivModdingFramework.General.Enums
+open xivModdingFramework.General.DataContainers
 open xivModdingFramework.Models.DataContainers
 open xivModdingFramework.Models.FileTypes
+open xivModdingFramework.SqPack.FileTypes
 
 
 // TODO: Rewrite to not use modules, break up each section to its own function, call the functions directly.
@@ -39,18 +44,20 @@ module ModelLoader =
         let raceCode = race.GetRaceCode()
         let mdlPath =
             if item.ModelInfo.PrimaryID > 0 then
-                $"chara/equipment/e{item.ModelInfo.PrimaryID:D4}/model/c{raceCode}/e{item.ModelInfo.PrimaryID:D4}_{category}.mdl"
+                $"chara/equipment/e{item.ModelInfo.PrimaryID:D4}/model/c{raceCode}e{item.ModelInfo.PrimaryID:D4}_{category}.mdl"
             else
                 $"chara/equipment/e0279/model/c{raceCode}e0279_{category}.mdl"
 
         task {
-            let! model = 
-                try
-                    Mdl.GetTTModel(mdlPath, true)
-                with ex ->
-                    Log.Error("Failed to load model for {Item}: {Message}", item.Name, ex.Message)
-                    raise ex
-            return model
+            try
+                let! res = Mdl.GetTTModel(mdlPath, true) |> Async.AwaitTask
+                if obj.ReferenceEquals(res, null) then
+                    Log.Debug("Couldn't find a model in this step, trying the next race.")
+                    raise (exn "Couldn't find a model in this step, trying the next race.")
+                return res
+            with ex ->
+                Log.Error("Failed to load model for {Item}: {Message}", item.Name, ex.Message)
+                return raise ex
         }
 
 
@@ -109,4 +116,51 @@ module ModelLoader =
                 with _ ->
                     Log.Debug("No model for selected race, walking race tree...")
                     return! walkRaceTree item raceTree race slot
+        }
+
+module BodyScaling =
+
+    let private lerp (min: float32) (max: float32) (percent: float32) =
+        let t = Math.Clamp(percent, 0.0f, 100.0f)/100.0f
+        min + (max - min)*t
+        
+    let private loadParameterSet () : Async<CharaMakeParameterSet> =
+        async {
+            let! data = Dat.ReadFile(cCmpPath, true) |> Async.AwaitTask
+            return CharaMakeParameterSet(data)
+        }
+        
+    let private parameterCache =
+        AsyncCache<CharaMakeParameterSet>(loadParameterSet)
+        
+    type Scales =
+        {
+            Height  : float32
+            Bust    : Vector3
+            Tail    : float32
+            Ear     : float32
+        }
+        static member Neutral =
+            { Height = 1.0f; Bust = Vector3.One; Tail = 1.0f; Ear = 1.0f }
+            
+    let scalesFor (tribe: XivSubRace) (gender: XivGender)
+                  (heightPercent: float32) (bustPercent: float32)
+                  (tailPercent: float32) (earsPercent: float32) : Async<Scales> =
+        async {
+            try
+                let! parameters = parameterCache.Get()
+                let p = parameters.GetScalingParameter(tribe, gender)
+                return {
+                    Height = lerp p.MinSize p.MaxSize heightPercent
+                    Bust =
+                        Vector3(
+                            lerp p.BustMinX p.BustMaxX bustPercent,
+                            lerp p.BustMinY p.BustMaxY bustPercent,
+                            lerp p.BustMinZ p.BustMaxZ bustPercent
+                        )
+                    Tail = lerp p.MinTail p.MaxTail tailPercent
+                    Ear = lerp p.MinTail p.MaxTail earsPercent
+                }
+            with _ ->
+                return Scales.Neutral
         }

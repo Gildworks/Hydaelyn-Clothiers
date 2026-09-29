@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             x:Class="Hydaelyn_Clothiers.Views.PatreonView"
+             x:DataType="vm:PatreonViewModel">
+    <!-- Shared by the settings window and first-time setup. The text is the
+	     live app's. -->
+    <StackPanel Spacing="14" MaxWidth="640" HorizontalAlignment="Left">
+        <TextBlock TextWrapping="Wrap"
+                   Text="Connect your Patreon account here for all Patrons subscribed at the $5 tier or higher! Connecting your Patreon account will give you access to the Development Build release channel." />
+        <TextBlock TextWrapping="Wrap"
+                   Text="The dev release channel gets new features added as soon as they're completed, so if you're waiting on a specific feature, dev channel releases will remain the fastest way to access them!" />
+        <TextBlock TextWrapping="Wrap"
+                   Text="Public releases will always remain free to access, dev releases simply grant access sooner." />
+        <Button Classes="hc-cmd accent" Content="Connect to Patreon"
+                Command="{Binding ConnectCommand}" IsEnabled="{Binding CanConnect}" />
+        <TextBlock Classes="hc-hint" TextWrapping="Wrap"
+                   Text="{Binding Hint}" IsVisible="{Binding HasHint}" />
+    </StackPanel>
+</UserControl>
