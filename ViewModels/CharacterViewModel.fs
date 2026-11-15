@@ -1,10 +1,10 @@
 ﻿namespace Hydaelyn_Clothiers.ViewModels
 
-open System.Windows.Input
 open Avalonia.Media
 
 open Constants
 
+open Cyotek.Drawing.BitmapFont
 open GearItemService
 
 open Hydaelyn_Clothiers
@@ -15,6 +15,8 @@ open Hydaelyn_Clothiers.Services.EquipSlot
 open Serilog
 
 open System
+open System.Windows.Input
+open System.Collections.ObjectModel
 
 open xivModdingFramework.General.Enums
 open xivModdingFramework.Items.DataContainers
@@ -33,7 +35,7 @@ type PartOption(part: XivCharacter, iconId: int) =
     member _.Name = part.Name
     member _.Number = part.ModelInfo.SecondaryID
     member _.HasIcon = iconId > 0
-    //member val Icon = IconLoader(iconId)
+    member _.Icon = GearIconService.getIcon iconId
     override _.ToString() = part.Name
     override this.Equals (o: obj) =
         match o with
@@ -50,17 +52,34 @@ type CharacterViewModel() as this =
 
     // Cached game data
     let mutable _allParts           : XivCharacter list = List.empty
+    let mutable _hairIcons          : Map<string, Map<int, int>> = Map.empty
+    let mutable _menus              : Map<int * int, CharaMakeMenus.Menu list> = Map.empty
+    let mutable _showNPCParts       : bool = UiState.showNPCParts ()
     let mutable _fullGearList       : GearItem list = List.empty
 
     // Selector options
-    let mutable _tribeOptions       : CharacterOptions.TribeOption list =
-        CharacterOptions.tribeOptions character.GetCharacterRace
+    let mutable _tribeOptions       : ObservableCollection<CharacterOptions.TribeOption> =
+        ObservableCollection<CharacterOptions.TribeOption>()
+    do
+        for tribe in CharacterOptions.tribeOptions character.GetCharacterRace do
+            _tribeOptions.Add tribe
+            
 
     // Part options per slot
-    let mutable _hairOptions        : PartOption list = List.empty
-    let mutable _faceOptions        : PartOption list = List.empty
-    let mutable _earOptions         : PartOption list = List.empty
-    let mutable _tailOptions        : PartOption list = List.empty
+    let mutable _hairOptions        : ObservableCollection<PartOption> = ObservableCollection<PartOption>()
+    let mutable _faceOptions        : ObservableCollection<PartOption> = ObservableCollection<PartOption>()
+    let mutable _earOptions         : ObservableCollection<PartOption> = ObservableCollection<PartOption>()
+    let mutable _tailOptions        : ObservableCollection<PartOption> = ObservableCollection<PartOption>()
+    
+    //Rewrite the part options (since these change with races)
+    let rewrite (target: ObservableCollection<PartOption>) (items: PartOption list) =
+        items
+        |> List.iteri (fun index item ->
+            if index < target.Count then target[index] <- item
+            else target.Add item
+        )
+        while target.Count > List.length items do
+            target.RemoveAt(target.Count - 1)
 
     // Color palettes: raw render values for the materials, swatches for the UI
     let mutable _renderPalettes     : Map<ColorPalette.PaletteKind, ColorPalette.Palette> = Map.empty

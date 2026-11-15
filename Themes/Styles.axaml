@@ -1,10 +1,5 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-	<!-- Typography Styles -->
-	<Style Selector="TextBlock.hc-mono">
-		<Setter Property="FontWeight" Value="Medium" />
-		<Setter Property="FontSize" Value="10.5" />
-	</Style>
 	
 	<!-- Filter Icon Styles -->
 	<Style Selector="ToggleButton.job-icon-button Image#GreyscaleImage">
@@ -28,51 +23,5 @@
 			<Setter Property="Background" Value="Transparent" />
 			<Setter Property="BorderBrush" Value="Transparent" />
 		</Style>
-	</Style>
-	
-	<!-- Segmented Controls -->
-	<Style Selector="ToggleButton.hc-seg">
-		<Setter Property="Height" Value="30" />
-		<Setter Property="CornerRadius" Value="8" />
-		<Setter Property="Background" Value="Transparent" />
-		<Setter Property="BorderThickness" Value="0" />
-		<Setter Property="FontSize" Value="12.5" />
-		<Setter Property="FontWeight" Value="Medium" />
-		<Setter Property="Padding" Value="12, 0" />
-		<Setter Property="VerticalContentAlignment" Value="Center" />
-	</Style>
-	<Style Selector="ToggleButton.hc-seg:checked">
-		<Setter Property="FontWeight" Value="SemiBold" />
-	</Style>
-	<Style Selector="Border.hc-seg-group">
-		<Setter Property="CornerRadius" Value="10" />
-		<Setter Property="BorderThickness" Value="1" />
-		<Setter Property="Padding" Value="3" />
-	</Style>
-	
-	<!-- Pill Lists -->
-	<Style Selector="ListBox.hc-pill-list">
-		<Setter Property="Background" Value="Transparent" />
-	</Style>
-	<Style Selector="ListBox.hc-pill-list ListBoxItem">
-		<Setter Property="Margin" Value="3" />
-		<Setter Property="MinHeight" Value="0" />
-		<Setter Property="Padding" Value="10, 8" />
-		<Setter Property="HorizontalContentAlignment" Value="Center" />
-		<Setter Property="VerticalContentAlignment" Value="Center" />
-	</Style>
-	<Style Selector="ListBox.hc-pill-list ListBoxItem /template/ ContentPresenter">
-		<Setter Property="CornerRadius" Value="10" />
-		<Setter Property="BorderThickness" Value="1" />
-		<!-- TODO: Add in theme colors when we get to the UI redesign -->
-	</Style>
-	
-	<!-- Glass chrome pills -->
-	<Style Selector="Border.hc-glass">
-		<Setter Property="CornerRadius" Value="9" />
-		<Setter Property="BorderThickness" Value="1" />
-		<Setter Property="Padding" Value="10, 6" />
-		<Setter Property="Background" Value="White" />
-		<Setter Property="BorderBrush" Value="LightSlateGray" />
 	</Style>
 </Styles>

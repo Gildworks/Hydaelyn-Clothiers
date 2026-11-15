@@ -1,0 +1,2 @@
+﻿module Hydaelyn_Clothiers.ViewModels.AnimationBarViewModel
+

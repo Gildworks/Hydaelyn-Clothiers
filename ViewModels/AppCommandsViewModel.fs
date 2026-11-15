@@ -19,13 +19,13 @@ type AppCommandsViewModel(icons: IIconService, showOpened: unit -> unit) =
 
     member _.SaveCommand : ICommand =
         SimpleCommand(fun _ ->
-            GlamourFile.saveInteractive false |> Async.StartImmediate
+            GlamourFile.saveInteractive () |> Async.StartImmediate
         )
         
         
     member _.SaveAsCommand : ICommand =
         SimpleCommand(fun _ ->
-            GlamourFile.saveInteractive true |> Async.StartImmediate    
+            GlamourFile.saveInteractive () |> Async.StartImmediate    
         )
         
         

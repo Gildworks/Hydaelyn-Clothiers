@@ -6,7 +6,19 @@
         xmlns:views="clr-namespace:Hydaelyn_Clothiers.Views"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         x:Class="Hydaelyn_Clothiers.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
         Icon="/Assets/elemental.ico"
-        Title="Hydaelyn Clothiers">
+        Title="Hydaelyn Clothiers"
+        Background="{DynamicResource HcWindow}"
+        WindowDecorationsTheme="{StaticResource HcWindowChrome}"
+        Padding="{Binding $self.WindowDecorationMargin}">
+        <Window.KeyBindings>
+                <KeyBinding Gesture="Ctrl+N" Command="{Binding Commands.NewCommand}" />
+                <KeyBinding Gesture="Ctrl+O" Command="{Binding Commands.OpenCommand}" />
+                <KeyBinding Gesture="Ctrl+S" Command="{Binding Commands.SaveCommand}" />
+                <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding Commands.SaveAsCommand}" />
+                <KeyBinding Gesture="Ctrl+I" Command="{Binding Commands.SaveIncrementalCommand}" />
+                <KeyBinding Gesture="Ctrl+E" Command="{Binding Commands.ExportTeamCraftCommand}" />
+        </Window.KeyBindings>
         <views:MainView />
 </Window>

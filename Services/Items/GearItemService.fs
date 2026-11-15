@@ -89,6 +89,30 @@ type CraftingInfo =
         RecipeStars                 : int
         MasterBook                  : MasterBookItem
     }
+    
+//Rarity Flags
+type Rarity =
+    | Normal
+    | Uncommon
+    | Rare
+    | Epic
+    | Relic
+    override this.ToString() =
+        match this with
+        | Normal -> "Normal"
+        | Uncommon -> "Uncommon"
+        | Rare -> "Rare"
+        | Epic -> "Epic"
+        | Relic -> "Relic"
+        
+module Rarity =
+    let ofColumn (value: int) =
+        match value with
+        | 2 -> Uncommon
+        | 3 -> Rare
+        | 4 -> Epic
+        | 7 -> Relic
+        | _ -> Normal
 
 
 // Fully assembled gear item
@@ -103,9 +127,12 @@ type GearItem =
         EquipSlot                   : int
         CraftingDetails             : CraftingInfo list
         DyeSlots                    : int
+        IconId                      : int
+        Rarity                      : Rarity
     }
     override this.ToString (): string = 
         this.Item.Name
+    member this.Icon = GearIconService.getIcon this.IconId
         
 type SlotCategory =
     {
@@ -163,13 +190,24 @@ let categoriesFor (slot: GearItemSlot) : Set<int> =
 let slotsOccupiedBy (item: GearItem) : Set<GearItemSlot> = (categoryOf item.EquipSlot).Occupies
 let slotsBlockedBy (item: GearItem) : Set<GearItemSlot> = (categoryOf item.EquipSlot).Blocks
 
+//Variant models (Same model, different textures)
+let private modelKey (item: GearItem) =
+    item.Item.ModelInfo.PrimaryID, item.Item.ModelInfo.SecondaryID, item.EquipSlot
+    
+let mutable private variantsByModel : Map<int * int * int, GearItem list> = Map.empty
+
+let variantsOf (item: GearItem) : GearItem list =
+    variantsByModel
+    |> Map.tryFind (modelKey item)
+    |> Option.defaultValue [ item ]
+
 
 //===       Data Processing Methods         ===///
 
 // Get an Exd sheet
 let getExdData (exd: XivEx) =
     async {
-        let ex = new Ex()
+        let ex = Ex()
         return! ex.ReadExData(exd) |> Async.AwaitTask
     }
 
@@ -190,7 +228,7 @@ let GetEquipment() : Async<GearItem list> =
         // Actual xivModdingFramework style list of items
         let! gearListAsync =
             async {
-                let gear = new Gear()
+                let gear = Gear()
                 return! gear.GetGearList() |> Async.AwaitTask
             } |> Async.StartChild
             
@@ -250,6 +288,8 @@ let GetEquipment() : Async<GearItem list> =
                     let equipRestrictType = enum<EquipRestriction> equipRestrictValue
                     let cjCategory = exdRow.GetColumn(43) :?> byte |> int
                     let dyeSlots = exdRow.GetColumn(28) :?> byte |> int
+                    let iconId = exdRow.GetColumn(10) :?> uint16 |> int
+                    let rarity = exdRow.GetColumn(12) :?> byte |> int |> Rarity.ofColumn
                     let equipSlot = exdRow.GetColumn(17) :?> byte |> int
 
                     // Figure out what classes/jobs can equip this item, default to all
@@ -301,6 +341,8 @@ let GetEquipment() : Async<GearItem list> =
                     Some {
                         Item = gear
                         ExdRow = exdRow
+                        IconId = iconId
+                        Rarity = rarity
                         ItemLevel = itemLevel
                         CharacterLevel = equipLevel
                         EquipRestrict = equipRestrictType
@@ -311,12 +353,16 @@ let GetEquipment() : Async<GearItem list> =
                     }
                 | None -> None
             )
+        variantsByModel <-
+            gearItems
+            |> List.groupBy modelKey
+            |> Map.ofList
         return gearItems
     }
 
 
 //Caching the gear list app-wide so it only loads the one time.
-let private equipmentCache = Hydaelyn_Clothiers.Services.AsyncCache<GearItem list>(GetEquipment)
+let private equipmentCache = AsyncCache<GearItem list>(GetEquipment)
 
 let GetCachedEquipment() : Async<GearItem list> =
     equipmentCache.Get()
