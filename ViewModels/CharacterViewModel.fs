@@ -87,6 +87,7 @@ type CharacterViewModel() as this =
     
     //Prevent color/part selections from resetting on every load
     let mutable _initialized = false
+    let mutable selectedFeature = "Body"
 
     // Swatch selections (-1 = nothing picked yet, keeps the game defaults)
     let mutable _selectedSkinIndex      : int = -1
@@ -164,11 +165,35 @@ type CharacterViewModel() as this =
             |> Option.bind (fun part ->
                 options |> List.tryFind (fun p -> p.ModelInfo.SecondaryID = part.ModelInfo.SecondaryID))
             |> Option.orElse (List.tryHead options)
+            
+        let tribe = character.GetCharacterTribe
+        let gender = character.GetCharacterGender
+        let clanOffset = CharaMakeMenus.clanPartOffset tribe
 
-        let refreshSlot (slot: GearItemSlot) (setOptions: PartOption list -> unit) =
+        let refreshSlot
+                (slot: GearItemSlot)
+                (changeName: string)
+                (offeredFor: int list -> Map<int, int>)
+                (setOptions: PartOption list -> unit) =
             let parts = CharacterParts.partsForRace _allParts fullRace slot
-            setOptions (this.ToOptions parts Map.empty)
-            character.SetCharacterPart slot (pickDefault parts (character.GetCharacterPart slot))
+            let offered = offeredFor (parts |> List.map (fun p -> p.ModelInfo.SecondaryID))
+            let current = character.GetCharacterPart slot
+            let currentID = current |> Option.map (fun p -> p.ModelInfo.SecondaryID)
+            let visible =
+                if _showNPCParts || Map.isEmpty offered then parts
+                else parts |> List.filter (fun part -> offered.ContainsKey part.ModelInfo.SecondaryID)
+            setOptions (this.ToOptions visible offered)
+            
+            let selected = pickDefault visible current
+            character.SetCharacterPart slot selected
+            if (selected |> Option.map (fun p -> p.ModelInfo.SecondaryID)) <> currentID then
+                this.RaisePropertyChanged(changeName)
+                
+                
+        let hairIcons = CharaMakeIcons.hairIconsFor _hairIcons fullRace
+        let menuOffered customize (numbers: int list) =
+            CharaMakeMenus.offered
+                (CharaMakeMenus.find _menus tribe gender customize) clanOffset numbers
 
         refreshSlot GearItemSlot.Hair (fun v -> _hairOptions <- v)
         refreshSlot GearItemSlot.Face (fun v -> _faceOptions <- v)
