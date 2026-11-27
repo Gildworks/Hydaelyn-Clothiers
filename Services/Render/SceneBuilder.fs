@@ -5,6 +5,9 @@ open Hydaelyn_Clothiers.Services.EquipSlot
 open Hydaelyn_Clothiers.Services.Materials
 open Hydaelyn_Clothiers.Services.Models
 
+open Serilog
+
+open System
 open System.Collections.Generic
 open System.Threading
 
@@ -92,18 +95,24 @@ module SceneBuilder =
                 match slotItem slot with
                 | None -> return slot, SlotEmpty
                 | Some (item, dye1, dye2) ->
-                    let meshes =
-                        GetGeometry.buildSlotGeometry slot item dye1 dye2 colors flags race tribe skeleton.BoneLookup skeleton.BoneWorlds
-                    let prepared =
-                        meshes
-                        |> List.map (fun (meshData, matData, baseMtrl) ->
-                            ct.ThrowIfCancellationRequested()
-                            let material =
-                                match matData with
-                                | LiveData live -> PreparedLive (MaterialPreparation.prepareLiveGear live)
-                                | ColoredData colored -> PreparedColored (MaterialPreparation.prepareLiveCharacter colored)
-                            meshData, material, baseMtrl)
-                    return slot, SlotGeometry prepared
+                    try
+                        let meshes =
+                            GetGeometry.buildSlotGeometry slot item dye1 dye2 colors flags race tribe skeleton.BoneLookup skeleton.BoneWorlds
+                        let prepared =
+                            meshes
+                            |> List.map (fun (meshData, matData, baseMtrl) ->
+                                ct.ThrowIfCancellationRequested()
+                                let material =
+                                    match matData with
+                                    | LiveData live -> PreparedLive (MaterialPreparation.prepareLiveGear live)
+                                    | ColoredData colored -> PreparedColored (MaterialPreparation.prepareLiveCharacter colored)
+                                meshData, material, baseMtrl)
+                        return slot, SlotGeometry prepared
+                    with
+                    | :? OperationCanceledException as canceled -> return raise canceled
+                    | ex ->
+                        Log.Error(ex, "Could not build {Slot} for {Item}; Aborting just that slot.", box slot, box item.Name)
+                        return slot, SlotEmpty
         }
 
     let private buildMaterialUpdate

@@ -63,11 +63,33 @@ module ModelLoader =
 
     let loadCharacterItem (item: IItemModel) (race: XivRace) (slot: GearItemSlot) : Task<TTModel> =
         let (category, prefix, suffix) = slotInformation slot
-        let mdlPath = $"chara/human/c{item.ModelInfo.PrimaryID:D4}/obj/{category}/{prefix}{item.ModelInfo.SecondaryID:D4}/model/c{item.ModelInfo.PrimaryID:D4}{prefix}{item.ModelInfo.SecondaryID:D4}_{suffix}.mdl"
-
+        let wanted = item.ModelInfo.SecondaryID
+        let pathFor (itemID: int) =
+            $"chara/human/c{item.ModelInfo.PrimaryID:D4}/obj/{category}/{prefix}{itemID:D4}/model/c{item.ModelInfo.PrimaryID:D4}{prefix}{itemID:D4}_{suffix}.mdl"
+            
+        //We gotta stop throwing errors on missing stuff, it's causing crashes where there shouldn't be. Return null instead.
+        let rec firstExisting (ids: int list) (tried: string list) : Task<TTModel> =
+            task {
+                match ids with
+                | [] ->
+                    return raise (exn (sprintf "No model file at %s"
+                                       (String.Join(" or ", List.rev tried))))
+                | id :: rest ->
+                    let path = pathFor id
+                    let! found = Mdl.GetTTModel(path, true) |> Async.AwaitTask
+                    if obj.ReferenceEquals(found, null) then
+                        return! firstExisting rest (path :: tried)
+                    else
+                        if id <> wanted then
+                            Log.Debug("{Slot} {Wanted} didn't have its own model. Using {Shared} instead.", slot, wanted, id)
+                        return found
+            }
+            
         task {
             try
-                return! Mdl.GetTTModel(mdlPath, true) |> Async.AwaitTask
+                let candidates =
+                    if wanted >= 101 then [ wanted; wanted - 100 ] else [ wanted ]
+                return! firstExisting candidates []
             with ex ->
                 Log.Error("Failed to load {Slot} model: {Message}", slot, ex.Message)
                 return raise ex
