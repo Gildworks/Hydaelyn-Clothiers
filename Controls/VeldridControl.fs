@@ -360,22 +360,27 @@ type VeldridControl() as this =
                     currentFailureCount <- 0
                     pendingResult <- Some result)),
             (fun ex ->
-                //Log.Error("Scene build failed: {Message}", ex.Message)
                 Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
                     buildRunning <- false
-                    currentFailureCount <- currentFailureCount + 1
-                    Log.Error(
-                        ex,
-                        "Scene build failed: {Count}. {Skel}; {Slot}",
-                        box currentFailureCount,
-                        box request.RebuildSkeleton,
-                        box (request.GeometrySlots |> Seq.toList |> List.map string |> String.concat ", "))
-                    if currentFailureCount <= maxRetries then
+                    match ex with
+                    | :? OperationCanceledException ->
                         dirtyGeometrySlots <- Set.union dirtyGeometrySlots request.GeometrySlots
                         dirtyMaterialSlots <- Set.union dirtyMaterialSlots request.MaterialSlots
                         if request.RebuildSkeleton then skeletonInvalidated <- true
-                    else
-                        Log.Error("Giving up after 5 consecutive failures."))),
+                    | _ ->
+                        currentFailureCount <- currentFailureCount + 1
+                        Log.Error(
+                            ex,
+                            "Scene build failed: {Count}. {Skel}; {Slot}",
+                            box currentFailureCount,
+                            box request.RebuildSkeleton,
+                            box (request.GeometrySlots |> Seq.toList |> List.map string |> String.concat ", "))
+                        if currentFailureCount <= maxRetries then
+                            dirtyGeometrySlots <- Set.union dirtyGeometrySlots request.GeometrySlots
+                            dirtyMaterialSlots <- Set.union dirtyMaterialSlots request.MaterialSlots
+                            if request.RebuildSkeleton then skeletonInvalidated <- true
+                        else
+                            Log.Error("Giving up after 5 consecutive failures."))),
             (fun _ ->
                 Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
                     buildRunning <- false

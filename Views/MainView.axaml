@@ -4,9 +4,11 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
 			 xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers.Core"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:Class="Hydaelyn_Clothiers.Views.MainView"
-             x:DataType="vm:MainViewModel">
+             x:DataType="vm:MainViewModel"
+             Background="{DynamicResource HcWindow}">
     <Design.DataContext>
         <vm:MainViewModel />
     </Design.DataContext>

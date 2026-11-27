@@ -73,7 +73,7 @@ module ModelLoader =
                 match ids with
                 | [] ->
                     return raise (exn (sprintf "No model file at %s"
-                                       (String.Join(" or ", List.rev tried))))
+                                    (String.Join(" or ", List.rev tried))))
                 | id :: rest ->
                     let path = pathFor id
                     let! found = Mdl.GetTTModel(path, true) |> Async.AwaitTask

@@ -63,7 +63,7 @@ let followsSystem () =
         
 let preference () : string option = stored
 
-let setPreference (theme: string option) =
+let setPreference (theme: (string | null) option) =
     match theme with
     | None -> followsSystem ()
     | Some requested ->

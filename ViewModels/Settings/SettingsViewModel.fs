@@ -22,20 +22,20 @@ type SettingsViewModel(icons: IIconService) as this =
     
     //Necessary data
     let closeRequested = Event<unit>()
-    let original = ConfigService.Current()
+    let original = Current()
     
     let game = GameSettingsViewModel(original)
-    let crafter = CrafterProfileViewModel((fun () -> ConfigService.Current() |> Option.bind (fun c -> c.CrafterProfile)), icons)
-    let defaults = DefaultsViewModel(original |> Option.bind (fun c -> c.DefaultIdentity))
+    let crafter = CrafterProfileViewModel((fun () -> Current() |> Option.bind _.CrafterProfile), icons)
+    let defaults = DefaultsViewModel(original |> Option.bind _.DefaultIdentity)
     
     let patreon =
         PatreonViewModel(fun memberId ->
-            match ConfigService.Update(fun c -> { c with PatreonId = Some memberId }) with
+            match Update(fun c -> { c with PatreonId = Some memberId }) with
             | Ok () -> ()
             | Error message -> Log.Error("Could not save your Patreon member id: {Message}", message)
         )
         
-    let mutable theme =
+    let mutable theme : string | null =
         match ThemeService.preference () with
         | Some t -> t
         | None -> "System"
@@ -43,12 +43,14 @@ type SettingsViewModel(icons: IIconService) as this =
     let mutable cacheBusy = false
     let mutable cacheMessage = String.Empty
     
+    let mutable section : string | null = "Game"
+    
     let mutable pendingDefaultChar : string option option = None
     
     let savedCharacter () =
         match pendingDefaultChar with
         | Some pending -> pending
-        | None -> ConfigService.Current() |> Option.bind (fun c -> c.DefaultCharacter)
+        | None -> Current() |> Option.bind _.DefaultCharacter
         |> Option.bind CharacterDocument.parse
         
     let setCacheState (busy: bool) (message: string) =
@@ -79,12 +81,39 @@ type SettingsViewModel(icons: IIconService) as this =
     member _.Defaults = defaults
     member _.CanSave = game.IsValid
     
+                
+    //Left Side Rail
+    member _.Sections =
+        [
+            "Game"; "Appearance"; "Character Defaults"; "Crafter Profile"; "Patreon"
+        ]
+        
+    member this.SelectedSection
+        with get() = section
+        and set (v: string | null) =
+            if not (isNull v) && v <> section then
+                section <- v
+                for name in
+                    [
+                        nameof this.SelectedSection
+                        nameof this.IsGameSection; nameof this.IsAppearanceSection
+                        nameof this.IsDefaultsSection; nameof this.IsCrafterSection
+                        nameof this.IsPatreonSection
+                    ] do
+                    this.RaisePropertyChanged(name)
+                    
+    member _.IsGameSection = section = "Game"
+    member _.IsAppearanceSection = section = "Appearance"
+    member _.IsDefaultsSection = section = "Character Defaults"
+    member _.IsCrafterSection  = section = "Crafter Profile"
+    member _.IsPatreonSection = section = "Patreon"
+    
     //App Appearance
     member _.ThemeOptions = themeChoices
     
     member this.SelectedTheme
         with get() = theme
-        and set (v: string) =
+        and set (v: string | null) =
             if not (isNull v) && v <> theme then
                 theme <- v
                 this.RaisePropertyChanged(nameof this.SelectedTheme)
@@ -174,7 +203,7 @@ type SettingsViewModel(icons: IIconService) as this =
                 for dir in Directory.EnumerateDirectories(folder) |> Array.ofSeq do
                     try Directory.Delete(dir, true) with _ -> ()
                 let files = if deleted = 1 then "file" else "files"
-                let (sFiles, were) = if skipped = 1 then "file", "was" else "files", "were"
+                let sFiles, were = if skipped = 1 then "file", "was" else "files", "were"
                 if skipped > 0 then
                     setCacheState false $"Deleted {deleted} temporary {files}. {skipped} {sFiles} still in use {were} skipped."
                 else
@@ -188,7 +217,7 @@ type SettingsViewModel(icons: IIconService) as this =
             match game.ResolvedPath with
             | None -> ()
             | Some path ->
-                let current = ConfigService.Current()
+                let current = Current()
                 let needsRestart = game.DiffersFrom current
                 let baseConfig =
                     current
@@ -213,7 +242,7 @@ type SettingsViewModel(icons: IIconService) as this =
                             | None when defaults.IsModified -> Some (defaults.ToIdentity())
                             | None -> baseConfig.DefaultIdentity
                     }
-                match ConfigService.Save updated with
+                match Save updated with
                 | Error message -> Log.Error("Settings could not be saved: {Message}", message)
                 | Ok () ->
                     ThemeService.setPreference (if theme = "System" then None else Some theme)
@@ -244,7 +273,7 @@ type SettingsViewModel(icons: IIconService) as this =
                         "Cancel"
                 if confirmed then
                     ThemeService.setPreference None
-                    match ConfigService.Update(fun c -> { c with DefaultIdentity = None; DefaultCharacter = None }) with
+                    match Update(fun c -> { c with DefaultIdentity = None; DefaultCharacter = None }) with
                     | Error message -> Log.Error("Could not reset the default character: {Message}", message)
                     | Ok () -> ()
                     pendingDefaultChar <- None

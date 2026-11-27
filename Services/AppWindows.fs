@@ -208,6 +208,7 @@ let inform (title: string) (message: string) : Async<unit> =
                     CanResize = false,
                     ShowInTaskbar = false,
                     WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    MinWidth = 380.0,
                     Icon = owner.Icon
                 )
             applyChrome window

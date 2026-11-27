@@ -1,5 +1,6 @@
 ﻿namespace Hydaelyn_Clothiers.ViewModels
 
+open System
 open ConfigService
 
 open System.ComponentModel
@@ -7,7 +8,11 @@ open System.Runtime.CompilerServices
 open System.Windows.Input
 
 open Hydaelyn_Clothiers.Services
+open Hydaelyn_Clothiers.Services.CharacterItem
+open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.ViewModels.Navigation
+
+open xivModdingFramework.General.Enums
 
 
 type MainViewModel(initState: InitializationState, navigator: INavigator, icons: IIconService) as this =
@@ -38,6 +43,45 @@ type MainViewModel(initState: InitializationState, navigator: INavigator, icons:
             propChanged.Trigger(this, PropertyChangedEventArgs("RenderMargin"))
             propChanged.Trigger(this, PropertyChangedEventArgs("RenderVisible"))
         )
+        
+        let stageChrome =
+            [
+                "IsRenderBuys"; "StatusPillLabel"; "PreviewLabel"; "FacingLabel"; "ZoomPercentText"
+                "IsOrbitTool"; "IsPanTool"; "IsZoomTool"
+                "OrbitOnLeft"; "OrbitOnRight"; "PanOnLeft"; "PanOnRight"; "ZoomOnLeft"; "ZoomOnRight"
+                "CameraLegendLeft"; "CameraLegendRight"; "IsTurntable"
+                "IsWorldLight"; "LightModeToolTip"
+            ]
+        let refreshStage () =
+            for name in stageChrome do
+                propChanged.Trigger(this, PropertyChangedEventArgs(name))
+                
+        CameraState.Changed.Add(fun () -> refreshStage ())
+        DocumentState.Changed.Add(fun () ->
+            propChanged.Trigger(this, PropertyChangedEventArgs("IsDocumentDirty"))    
+        )
+        GlamourFile.FileChanged.Add(fun () ->
+            propChanged.Trigger(this, PropertyChangedEventArgs("DocumentName"))
+            propChanged.Trigger(this, PropertyChangedEventArgs("DocumentTitle"))
+            this.AskedAboutCharacter <- false
+        )
+        ThemeService.Changed.Add(fun () ->
+            propChanged.Trigger(this, PropertyChangedEventArgs("ThemeName"))
+            propChanged.Trigger(this, PropertyChangedEventArgs("ThemeTooltip"))
+        )
+        UIEvents.Raised.Add(fun name ->
+            match name with
+            | "ActivityChanged" ->
+                propChanged.Trigger(this, PropertyChangedEventArgs("StatusContext"))
+                refreshStage ()
+            | name when name = Constants.cCharacterChangedIdentity ->
+                propChanged.Trigger(this, PropertyChangedEventArgs("PreviewLabel"))
+                propChanged.Trigger(this, PropertyChangedEventArgs("DocumentTitle"))
+            | "GlamourDensityChanged" ->
+                propChanged.Trigger(this, PropertyChangedEventArgs("IsSimplifiedDensity"))
+                propChanged.Trigger(this, PropertyChangedEventArgs("IsAdvancedDensity"))
+            | _ -> ()
+        )
 
 
     member _.CurrentViewModel = current
@@ -51,32 +95,99 @@ type MainViewModel(initState: InitializationState, navigator: INavigator, icons:
 
     member _.NavigateTo(vm: obj) = navigator.Navigate vm
 
-    member val Commands = AppCommandsViewModel(icons, fun () -> this.ShowOpenedGlamour())
+    member val Commands =
+        AppCommandsViewModel(
+            icons,
+            (fun () -> this.ShowOpenedGlamour()),
+            (fun () -> this.GlamourEditor |> Option.iter (fun vm -> vm.ResetSlots()))
+        )
     
     member private this.ShowOpenedGlamour() =
         if not (current :? CharacterViewModel || current :? GlamourViewModel) then
             this.NavigateGlamourCommand.Execute(null)
+            
+    member val AnimationBar = AnimationBarViewModel() with get
     
-    member _.ReturnHomeCommand : ICommand =
-        SimpleCommand(fun _ ->
-            let viewModel = HomeViewModel(initState, navigator, icons)
-            navigator.Navigate viewModel
-        )
+    member _.IsSimplifiedDensity = UiState.isSimplified ()
+    member _.IsAdvancedDensity = UiState.isAdvanced ()
+    
+    member _.IsRenderBusy = ActivityState.isBusy ()
+    member _.StatusPillLabel =
+        if ActivityState.isBusy () then ActivityState.current () else "Character Built"
+        
+    member _.PreviewLabel =
+        let character = CharacterState.character
+        let race = CharacterOptions.raceDisplayName character.GetCharacterRace
+        let tribe = CharacterOptions.tribeShortName character.GetCharacterTribe
+        let gender = if character.GetCharacterGender = XivGender.Female then "Femme" else "Masc"
+        $"{gender} {race} {tribe}"
+        
+    member _.FacingLabel = CameraState.facingLabel ()
+    member _.ZoomPercentText = CameraState.zoomPercentText ()
+    
+    member _.IsOrbitTool = CameraState.toolBadge CameraState.Orbit <> String.Empty
+    member _.IsPanTool = CameraState.toolBadge CameraState.Pan <> String.Empty
+    member _.IsZoomTool = CameraState.toolBadge CameraState.Zoom <> String.Empty
+    
+    //Whether the button labels are active on a given tool
+    member _.OrbitOnLeft = CameraState.leftTool = CameraState.Orbit
+    member _.PanOnLeft = CameraState.leftTool = CameraState.Pan
+    member _.ZoomOnLeft = CameraState.leftTool = CameraState.Zoom
+    member _.OrbitOnRight = CameraState.rightTool = CameraState.Orbit
+    member _.PanOnRight = CameraState.rightTool = CameraState.Pan
+    member _.ZoomOnRight = CameraState.rightTool = CameraState.Zoom
+    member _.CameraLegendLeft = CameraState.leftTool
+    member _.CameraLegendRight = CameraState.rightTool
+    
+    member _.isTurntable = CameraState.turntable
+    
+    member _.IsWorldLight = CameraState.lightMode = CameraState.WorldLight
+    member _.LightModeTooltup =
+        if CameraState.lightMode = CameraState.WorldLight then
+            "Fixed Lighting (mimics a sun)"
+        else
+            "Pinned to Camera (Legacy Behavior)"
+            
+    member _.StatusContext =
+        if ActivityState.isBusy () then ActivityState.current ()
+        else
+            match current with
+            | :? CharacterViewModel -> "Character"
+            | :? GlamourViewModel -> "Glamour"
+            | _ -> "Ready"
+            
+    member _.DocumentName =
+        match GlamourFile.currentFile () with
+        | Some path -> System.IO.Path.GetFileNameWithoutExtension path
+        | None -> "Untitled"
+        
+    member this.DocumentTitle = $"{this.DocumentName} - {this.PreviewLabel}"
+    member _.IsDocumentDirty = DocumentState.isDirty ()
+    member _.ThemeName = ThemeService.current ()
+    member _.ThemeTooltip  =
+        if ThemeService.isFollowingSystem () then
+            "Following System"
+        else
+            $"{ThemeService.current ()} \n Click toggles, ctrl+click resets to System"
+    
 
     member val private CharacterEditor : CharacterViewModel option = None with get, set
     member val private GlamourEditor : GlamourViewModel option = None with get, set
-
-    member this.NavigateCharacterCommand : ICommand =
-        SimpleCommand(fun _ ->
-            let viewModel =
-                match this.CharacterEditor with
-                | Some vm -> vm
-                | None ->
-                    let vm = CharacterViewModel()
-                    this.CharacterEditor <- Some vm
-                    vm
-            navigator.Navigate viewModel
-        )
+    
+    member private this.ShowCharacterEditor() =
+        let viewmodel =
+            match this.CharacterEditor with
+            | Some vm -> vm
+            | None ->
+                let vm = CharacterViewModel()
+                this.CharacterEditor <- Some vm
+                vm
+        navigator.Navigate viewmodel
+        
+    //Quick little thing to prevent accidental base character changes to a saved file, since this can affect how things look
+    member val private AskedAboutCharacter = false with get, set
+    
+    
 
     member this.NavigateGlamourCommand : ICommand =
         SimpleCommand(fun _ ->
@@ -102,3 +213,70 @@ type MainViewModel(initState: InitializationState, navigator: INavigator, icons:
         | InvalidGamePath -> "Configuration is present and valid, but the game path is invalid. Will show the game path dialog."
         | InvalidConfig msg -> $"Configuration is present but invalid. {msg} Showing first time setup."
         | NoConfig -> "Configuration not found. Showing first time setup.."
+        
+        
+    // Commands    
+    member this.NavigateCharacterCommand : ICommand =
+        SimpleCommand(fun _ ->
+            match GlamourFile.currentFile () with
+            | Some _ when not this.AskedAboutCharacter ->
+                async {
+                    let! answer =
+                        AppWindows.choose
+                            "Adjust Character?"
+                            ("You are about to change the character appearance in a saved file. "
+                            + "This can affect how certain gear items look, gear compatibility, "
+                            + "or available skin color options for the character. \n\n"
+                            + "Would you like to start a new file?")
+                            (Some true)
+                            "Continue"
+                            "New File"
+                            "Stay Here"
+                            
+                    AppWindows.onUi (fun () ->
+                        match answer with
+                        | AppWindows.OptionA ->
+                            this.AskedAboutCharacter <- true
+                            this.ShowCharacterEditor()
+                        | AppWindows.OptionB ->
+                            GlamourFile.forget ()
+                            this.AskedAboutCharacter <- true
+                            this.ShowCharacterEditor()
+                        | AppWindows.OptionC ->
+                            ()
+                    )                            
+                } |> Async.StartImmediate
+            | _ -> this.ShowCharacterEditor()
+        )
+        
+    member _.ReturnHomeCommand : ICommand =
+        SimpleCommand(fun _ ->
+            let viewModel = HomeViewModel(initState, navigator, icons)
+            navigator.Navigate viewModel
+        )
+        
+    member _.SetDensityCommand : ICommand =
+        SimpleCommand(fun p ->
+            match p with
+            | :? string as value -> UiState.setGlamDensity value
+            | _ -> ()
+        )
+        
+    member _.ToggleTurntableCommand : ICommand =
+        SimpleCommand(fun _ -> CameraState.setTurnTable (not CameraState.turntable))
+        
+    member _.FrameCharacterCommand : ICommand =
+        SimpleCommand( fun _ ->
+            CameraState.frameScene ()
+            CameraState.notifyChanged ()
+        )
+        
+    member _.ResetViewCommand : ICommand =
+        SimpleCommand(fun _ ->
+            CameraState.camera.ResetOrientation()
+            CameraState.frameScene ()
+            CameraState.notifyChanged ()
+        )
+        
+    member _.ToggleLightModeCommand : ICommand =
+        SimpleCommand(fun _ -> CameraState.toggleLightMode ())

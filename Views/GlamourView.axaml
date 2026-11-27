@@ -6,6 +6,8 @@
              xmlns:slot="clr-namespace:Hydaelyn_Clothiers.Services.EquipSlot;assembly=Hydaelyn Clothiers.Core"
              xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers.Core"
 			 xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:convert="clr-namespace:Hydaelyn_Clothiers.Converters;assembly=Hydaelyn Clothiers.Core"
+             xmlns:stain="clr-namespace:Hydaelyn_Clothiers.Services.Stains;assembly=Hydaelyn Clothiers.Core"
              mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
              x:Class="Hydaelyn_Clothiers.Views.GlamourView"
 			 x:DataType="vm:GlamourViewModel">
@@ -14,198 +16,105 @@
 	</UserControl.Styles>
 	
 	<UserControl.Resources>
-		<DataTemplate x:Key="GearSlotTemplate" DataType="vm:GearSlotViewModel">
-			<Expander VerticalAlignment="Top" HorizontalAlignment="Stretch" Header="{Binding Title}">
-				<StackPanel>
-					<TextBlock Text="{Binding BlockedBy, StringFormat=' {0} occupies this slot.'}"
-					           IsVisible="{Binding IsLocked}"
-					           TextWrapping="Wrap" Margin="10, 10, 10, 0" />
-					<Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, *" IsEnabled="{Binding IsEnabled}">
-						<TextBox HorizontalAlignment="Stretch"
-						         Text="{Binding Search, Mode=TwoWay}"
-						         PlaceholderText="Search this slot..."
-						         Margin="10, 10, 0, 10"
-						         Grid.Column="0" Grid.Row="0">
-							<TextBox.InnerRightContent>
-								<Button Command="{Binding ClearSearchCommand}"
-								        ToolTip.Tip="Clear search"
-								        HorizontalAlignment="Stretch"
-								        HorizontalContentAlignment="Center"
-								        Background="Transparent">
-									<mi:MaterialIcon Kind="Close" Width="12" Height="12" />
-								</Button>
-							</TextBox.InnerRightContent>
-						</TextBox>
-						<Border Grid.Column="1" Grid.Row="0" Width="50">
-							<TextBlock Text="{Binding ItemCount}"
-							           HorizontalAlignment="Center" VerticalAlignment="Center" />
+		<convert:RarityBrushConverter x:Key="RarityBrush" />
+		
+		<DataTemplate x:Key="SlotRow" DataType="vm:SlotViewModel">
+			<StackPanel>
+				<ToggleButton Classes="hc-slot-row" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+				              IsEnabled="{Binding IsEnabled}"
+				              ToolTip.Tip="{Binding BlockedBy}"
+				              PointerReleased="OnSlotRightClick"
+				              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+					<Grid ColumnDefinitions="Auto, * Auto, Auto" Height="44">
+						<Border Grid.Column="0" Width="34" Height="34" CornerRadius="9"
+						        Background="{DynamicResource HcPanelAlt}" ClipToBounds="True"
+						        VerticalAlignment="Center">
+							<Image Source="{Binding Icon^}" Stretch="Uniform" />
 						</Border>
-						<Button HorizontalAlignment="Stretch"
-						        HorizontalContentAlignment="Center"
-						        Content="Remove"
-						        Command="{Binding RemoveCommand}"
-						        Grid.Column="2" Grid.Row="0" />
-						<ListBox HorizontalAlignment="Stretch"
-						         MaxHeight="{Binding $parent[UserControl].Bounds.Height,
-						                             Converter={StaticResource Mul},
-						                             ConverterParameter=0.15}"
-						         ItemsSource="{Binding Items}"
-						         SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
-						         Margin="10, 10, 0, 10"
-						         Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="1"
-						         AutoScrollToSelectedItem="False" />
+						
+						<!-- Item Info -->
+						<StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10, 0">
+							<TextBlock Classes="hc-slot-label" Text="{Binding Label}" />
+							<TextBlock Classes="hc-value" Text="{Binding ItemName}"
+							           IsVisible="{Binding IsEnabled}"
+							           TextTrimming="CharacterEllipsis" />
+							<TextBlock Classes="hc-value hc-muted"
+							           Text="{Binding BlockedBy, StringFormat='Covered by {0}'}"
+							           IsVisible="{Binding IsLocked}"
+							           TextTrimming="CharacterEllipsis" />
+						</StackPanel>
+						
+						<!-- Dye Chips -->
+						<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4"
+						            VerticalAlignment="Center" Margin="0, 0, 8, 0">
+							<Border Width="15" Height="15" CornerRadius="5" Tag="1"
+							        Background="{Binding Dye1Brush}"
+							        BorderBrush="{DynamicResource HcLineStrong}" BorderThickness="1"
+							        IsVisible="{Binding EnableDye1}"
+							        PointerReleased="OnDyeRightClick"
+							        ToolTip.Tip="{Binding Dye1Name}" />
+							<Border Width="15" Height="15" CornerRadius="5" Tag="2"
+							        Background="{Binding Dye2Brush}"
+							        BorderBrush="{DynamicResource HcLineStrong}" BorderThickness="1"
+							        IsVisible="{Binding EnableDye2}"
+							        PointerReleased="OnDyeRightClick"
+							        ToolTip.Tip="{Binding Dye2Name}" />
+						</StackPanel>
+						
+						<mi:MaterialIcon Grid.Column="3" Kind="ChevronRight" Width="16" Height="16"
+						                 VerticalAlignment="Center"
+						                 IsVisible="{Binding IsEnabled}"
+						                 Foreground="{DynamicResource HcText3}" />
+						<mi:MaterialIcon Grid.Column="3" Kind="LockOutline" Width="15" Height="15"
+						                 VerticalAlignment="Center"
+						                 IsVisible="{Binding IsLocked}"
+						                 Foreground="{DynamicResource HcText3}" />
 					</Grid>
+				</ToggleButton>
+				
+				<!-- The actual picker -->
+				<Border IsVisible="{Binding IsExpanded}"
+				        Background="{DynamicResource HcPanelAlt}"
+				        BorderBrush="{DynamicResource HcLine}" BorderThickness="1"
+				        CornerRadius="9" Margin="0, 2, 0, 6" Padding="8">
+					<StackPanel Spacing="7">
 					
-					<TextBlock Text="Dye Slots" />
-					<Grid ColumnDefinitions="4*, Auto, 4*, Auto" IsEnabled="{Binding IsEnabled}">
-						<ComboBox IsEnabled="{Binding EnableDye1}"
-						          ItemsSource="{Binding DyeList}"
-						          SelectedIndex="{Binding Dye1, Mode=TwoWay}"
-						          HorizontalAlignment="Stretch"
-						          Margin="10, 10, 0, 10"
-						          Grid.Column="0" />
-						<Button IsEnabled="{Binding EnableDye1}"
-						        Command="{Binding ClearDyeCommand}"
-						        CommandParameter="1"
-						        ToolTip.Tip="Clear dye"
-						        HorizontalAlignment="Stretch"
-						        HorizontalContentAlignment="Center"
-						        Content="{mi:MaterialIconExt Kind=Close, IconSize=20}"
-						        Grid.Column="1" />
-						<ComboBox IsEnabled="{Binding EnableDye2}"
-						          ItemsSource="{Binding DyeList}"
-						          SelectedIndex="{Binding Dye2, Mode=TwoWay}"
-						          HorizontalAlignment="Stretch"
-						          Margin="10, 10, 0, 10"
-						          Grid.Column="2" />
-						<Button IsEnabled="{Binding EnableDye2}"
-						        Command="{Binding ClearDyeCommand}"
-						        CommandParameter="2"
-						        ToolTip.Tip="Clear dye"
-						        HorizontalAlignment="Stretch"
-						        HorizontalContentAlignment="Center"
-						        Content="{mi:MaterialIconExt Kind=Close, IconSize=20}"
-						        Grid.Column="3" />
-					</Grid>
-				</StackPanel>
-			</Expander>
+					<!-- The Search Bar -->
+						<Grid ColumnDefinitions="*, Auto, Auto" ColumnSpacing="7">
+							<TextBox Grid.Column="0" PlaceholderText="Search this slot..."
+							         Text="{Binding Search, Mode=TwoWay}">
+								<TextBox.InnerRightContent>
+									<Button Classes="hc-inline-clear"
+									        IsVisible="{Binding HasSearch}"
+									        Command="{Binding ClearSearchCommand}"
+									        ToolTip.Tip="Clear Search">
+										<mi:MaterialIcon Kind="Clear" Width="13" Height="13" />
+									</Button>
+								</TextBox.InnerRightContent>
+							</TextBox>
+							
+							<Button Grid.Column="1" Classes="hc-cmd" Height="30"
+							        Command="{Binding ClearCommand}"
+							        ToolTip.Tip="Remove this item">
+								<StackPanel Orientation="Horizontal" Spacing="5">
+									<mi:MaterialIcon Kind="CloseCircleOutline" Width="14" Height="14" />
+									<TextBlock Text="Remove" />
+								</StackPanel>
+							</Button>
+							
+							<Border Grid.Column="2" Classes="hc-count" VerticalAlignment="Center">
+								<TextBlock Classes="hc-mono" Text="{Binding ItemCount}" />
+							</Border>
+						</Grid>
+					
+					<ListBox Classes="hc-list" MaxHeight="240"
+					         ItemsSource="{Binding Items}"
+					         SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+					         ItemTemplate="{StaticResource GearRow}"
+					         AutoScrollToSelectedItem="False" />
+					</StackPanel>
+				</Border>
+			</StackPanel>
 		</DataTemplate>
-	</UserControl.Resources>
-
-	<Grid ColumnDefinitions="54, Auto, *, 5, 3*, 5, *">
-		<!-- Toolbar Rail -->
-		<Border Grid.Column="0" BorderThickness="0, 0, 1, 0">
-			<StackPanel Margin="0, 12" Spacing="6" HorizontalAlignment="Center">
-				<ToggleButton ToolTip.Tip="Filters" IsChecked="{Binding IsFilterOpen, Mode=OneWay}"
-				              Command="{Binding FilterToggleCommand}">
-					<mi:MaterialIcon Kind="FilterVariant" Width="18" Height="18" />
-				</ToggleButton>
-				<ToggleButton ToolTip.Tip="Aesthetician" IsChecked="{Binding IsQuickChangeOpen, Mode=OneWay}"
-				              Command="{Binding QuickChangeToggleCommand}">
-					<mi:MaterialIcon Kind="Human" Width="18" Height="18" />
-				</ToggleButton>
-			</StackPanel>
-		</Border>
-		
-		<!-- Filter Shelf -->
-		<Border Grid.Column="1" Width="300" IsVisible="{Binding IsFilterOpen}"
-		        BorderThickness="0, 0, 1, 0">
-			<StackPanel>
-				<GroupBox Header="Job/Class Restrictions">
-						<ItemsControl ItemsSource="{Binding Jobs.Roles}">
-							<ItemsControl.ItemTemplate>
-								<DataTemplate DataType="vm:RoleViewModel">
-									<StackPanel>
-										<TextBlock Text="{Binding RoleName}" Classes="hc-role-header" />
-										
-										<ItemsControl ItemsSource="{Binding Jobs}">
-											<ItemsControl.ItemsPanel>
-												<ItemsPanelTemplate>
-													<WrapPanel Orientation="Horizontal" />
-												</ItemsPanelTemplate>
-											</ItemsControl.ItemsPanel>
-											<ItemsControl.ItemTemplate>
-												<DataTemplate DataType="vm:JobViewModel">
-													<ToggleButton Classes="job-icon-button"
-													              ToolTip.Tip="{Binding JobName}"
-													              IsChecked="{Binding IsSelected, Mode=TwoWay}"
-													              Padding="0"
-													              Margin="2"
-													              Background="Transparent"
-													              BorderBrush="Transparent"
-													              BorderThickness="0">
-														<Grid Width="50" Height="50">
-															<Image Name="GreyscaleImage"
-															       Source="{Binding GreyscaleIcon}"
-															       Stretch="UniformToFill" />
-															<Image Name="ColorImage"
-															       Source="{Binding ColorIcon}"
-															       Stretch="UniformToFill" />
-														</Grid>
-													</ToggleButton>
-												</DataTemplate>
-											</ItemsControl.ItemTemplate>
-										</ItemsControl>
-									</StackPanel>
-								</DataTemplate>
-							</ItemsControl.ItemTemplate>
-						</ItemsControl>
-					</GroupBox>
-					
-					<GroupBox Header="Levels">
-						<StackPanel>
-							<Grid ColumnDefinitions="*, Auto">
-								<TextBlock Grid.Column="0" Text="Character Level" />
-								<TextBlock Grid.Column="1" Text="{Binding CharacterLevel, StringFormat={}{0:0}}" />
-							</Grid>
-							<Slider Minimum="1" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
-							        Value="{Binding CharacterLevel, Mode=TwoWay}" />
-							<Grid ColumnDefinitions="*, Auto">
-								<TextBlock Grid.Column="0" Text="Item Level" />
-								<TextBlock Grid.Column="1" Text="{Binding ItemLevel, StringFormat={}{0:0}}" />
-							</Grid>
-							<Slider Minimum="1" Maximum="9999" TickFrequency="1" IsSnapToTickEnabled="True"
-							        Value="{Binding ItemLevel, Mode=TwoWay}" />
-						</StackPanel>
-					</GroupBox>
-					
-					<GroupBox Header="Additional Filters">
-						<StackPanel>
-							<CheckBox Content="Enforce Gender/Race Restrictions" IsChecked="{Binding EnforceRestricts, Mode=TwoWay}" />
-							<CheckBox Content="Craftable" IsChecked="{Binding OnlyCrafted, Mode=TwoWay}" />
-							<CheckBox Content="Apply Crafter Profile" IsChecked="{Binding ApplyCrafterProfile, Mode=TwoWay}" />
-						</StackPanel>
-					</GroupBox>
-			</StackPanel>
-		</Border>
-		
-		<!-- Character Quick Change Shelf -->
-		<Border Grid.Column="1" Width="300" IsVisible="{Binding IsQuickChangeOpen}"
-		        BorderThickness="0, 0, 1, 0">
-			<TextBlock Text="Quick Change" />
-		</Border>
-
-		<!-- Left Pane -->
-		<ScrollViewer Grid.Column="2">
-			<StackPanel>
-				<TextBlock Text="Equipment Selection" TextAlignment="Center" />
-				<ItemsControl ItemsSource="{Binding EquipmentSlots}" ItemTemplate="{StaticResource GearSlotTemplate}" />
-			</StackPanel>
-		</ScrollViewer>
-		<GridSplitter Grid.Column="3" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
-
-		<!-- Middle / Render Pane -->
-		<Grid Grid.Column="4" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0">
-			<render:RenderSurfaceHost HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-		</Grid>
-		<GridSplitter Grid.Column="5" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
-
-		<!-- Right Pane -->
-		<ScrollViewer Grid.Column="6">
-			<StackPanel>
-				<TextBlock Text="Accessory Selection" TextAlignment="Center" />
-				<ItemsControl ItemsSource="{Binding AccessorySlots}" ItemTemplate="{StaticResource GearSlotTemplate}" />
-			</StackPanel>
-		</ScrollViewer>
-	</Grid>
+	</UserControl.Resources>	
 </UserControl>
