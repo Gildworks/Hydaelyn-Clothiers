@@ -43,6 +43,36 @@ type RatioConverter() =
             | _ -> AvaloniaProperty.UnsetValue
 
         member _.ConvertBack(_,_,_,_) = AvaloniaProperty.UnsetValue
+        
+        
+//Convert a rarity level to a brush
+type RarityBrushConverter() =
+    interface IValueConverter with
+        member _.Convert(value, _targetType, _parameter, _culture) =
+            let key =
+                match value with
+                | null -> "HcRarityNormal"
+                | v ->
+                    match v.ToString() with
+                    | "Uncommon" -> "HcRarityUncommon"
+                    | "Rare" -> "HcRarityRare"
+                    | "Epic" -> "HcRarityEpic"
+                    | "Relic" -> "HcRarityRelic"
+                    | _ -> "HcRarityNormal"
+            match Application.Current with
+            | null -> AvaloniaProperty.UnsetValue
+            | app ->
+                match app.TryGetResource(key, app.ActualThemeVariant) with
+                | true, brush -> brush
+                | _ -> AvaloniaProperty.UnsetValue
+        member _.ConvertBack(_,_,_,_) = AvaloniaProperty.UnsetValue
+        
+
+type IsNullConverter() =
+    interface IValueConverter with
+        member _.Convert(value, _targetType, _parameter, _culture) =
+            box (isNull value)
+        member _.ConvertBack(_,_,_,_) = AvaloniaProperty.UnsetValue
 
 
 module SharpToNumerics =

@@ -1,6 +1,6 @@
 ﻿namespace Hydaelyn_Clothiers.ViewModels
 
-open System.Windows.Input
+open System.Linq
 open Avalonia.Media
 
 open Constants
@@ -15,6 +15,8 @@ open Hydaelyn_Clothiers.Services.EquipSlot
 open Serilog
 
 open System
+open System.Windows.Input
+open System.Collections.ObjectModel
 
 open xivModdingFramework.General.Enums
 open xivModdingFramework.Items.DataContainers
@@ -33,7 +35,7 @@ type PartOption(part: XivCharacter, iconId: int) =
     member _.Name = part.Name
     member _.Number = part.ModelInfo.SecondaryID
     member _.HasIcon = iconId > 0
-    //member val Icon = IconLoader(iconId)
+    member _.Icon = GearIconService.getIcon iconId
     override _.ToString() = part.Name
     override this.Equals (o: obj) =
         match o with
@@ -50,17 +52,34 @@ type CharacterViewModel() as this =
 
     // Cached game data
     let mutable _allParts           : XivCharacter list = List.empty
+    let mutable _hairIcons          : Map<string, Map<int, int>> = Map.empty
+    let mutable _menus              : Map<int * int, CharaMakeMenus.Menu list> = Map.empty
+    let mutable _showNPCParts       : bool = UiState.showNPCParts ()
     let mutable _fullGearList       : GearItem list = List.empty
 
     // Selector options
-    let mutable _tribeOptions       : CharacterOptions.TribeOption list =
-        CharacterOptions.tribeOptions character.GetCharacterRace
+    let mutable _tribeOptions       : ObservableCollection<CharacterOptions.TribeOption> =
+        ObservableCollection<CharacterOptions.TribeOption>()
+    do
+        for tribe in CharacterOptions.tribeOptions character.GetCharacterRace do
+            _tribeOptions.Add tribe
+            
 
     // Part options per slot
-    let mutable _hairOptions        : PartOption list = List.empty
-    let mutable _faceOptions        : PartOption list = List.empty
-    let mutable _earOptions         : PartOption list = List.empty
-    let mutable _tailOptions        : PartOption list = List.empty
+    let mutable _hairOptions        : ObservableCollection<PartOption> = ObservableCollection<PartOption>()
+    let mutable _faceOptions        : ObservableCollection<PartOption> = ObservableCollection<PartOption>()
+    let mutable _earOptions         : ObservableCollection<PartOption> = ObservableCollection<PartOption>()
+    let mutable _tailOptions        : ObservableCollection<PartOption> = ObservableCollection<PartOption>()
+    
+    //Rewrite the part options (since these change with races)
+    let rewrite (target: ObservableCollection<PartOption>) (items: PartOption list) =
+        items
+        |> List.iteri (fun index item ->
+            if index < target.Count then target[index] <- item
+            else target.Add item
+        )
+        while target.Count > List.length items do
+            target.RemoveAt(target.Count - 1)
 
     // Color palettes: raw render values for the materials, swatches for the UI
     let mutable _renderPalettes     : Map<ColorPalette.PaletteKind, ColorPalette.Palette> = Map.empty
@@ -68,6 +87,7 @@ type CharacterViewModel() as this =
     
     //Prevent color/part selections from resetting on every load
     let mutable _initialized = false
+    let mutable selectedFeature = "Body"
 
     // Swatch selections (-1 = nothing picked yet, keeps the game defaults)
     let mutable _selectedSkinIndex      : int = -1
@@ -145,16 +165,44 @@ type CharacterViewModel() as this =
             |> Option.bind (fun part ->
                 options |> List.tryFind (fun p -> p.ModelInfo.SecondaryID = part.ModelInfo.SecondaryID))
             |> Option.orElse (List.tryHead options)
+            
+        let tribe = character.GetCharacterTribe
+        let gender = character.GetCharacterGender
+        let clanOffset = CharaMakeMenus.clanPartOffset tribe
 
-        let refreshSlot (slot: GearItemSlot) (setOptions: PartOption list -> unit) =
+        let refreshSlot
+                (slot: GearItemSlot)
+                (changeName: string)
+                (offeredFor: int list -> Map<int, int>)
+                (setOptions: PartOption list -> unit) =
             let parts = CharacterParts.partsForRace _allParts fullRace slot
-            setOptions (this.ToOptions parts Map.empty)
-            character.SetCharacterPart slot (pickDefault parts (character.GetCharacterPart slot))
+            let offered = offeredFor (parts |> List.map (fun p -> p.ModelInfo.SecondaryID))
+            let current = character.GetCharacterPart slot
+            let currentID = current |> Option.map (fun p -> p.ModelInfo.SecondaryID)
+            let visible =
+                if _showNPCParts || Map.isEmpty offered then parts
+                else parts |> List.filter (fun part -> offered.ContainsKey part.ModelInfo.SecondaryID)
+            setOptions (this.ToOptions visible offered)
+            
+            let selected = pickDefault visible current
+            character.SetCharacterPart slot selected
+            if (selected |> Option.map (fun p -> p.ModelInfo.SecondaryID)) <> currentID then
+                this.RaisePropertyChanged(changeName)
+                
+                
+        let hairIcons = CharaMakeIcons.hairIconsFor _hairIcons fullRace
+        let menuOffered customize (numbers: int list) =
+            CharaMakeMenus.offered
+                (CharaMakeMenus.find _menus tribe gender customize) clanOffset numbers
 
-        refreshSlot GearItemSlot.Hair (fun v -> _hairOptions <- v)
-        refreshSlot GearItemSlot.Face (fun v -> _faceOptions <- v)
-        refreshSlot GearItemSlot.Ear  (fun v -> _earOptions <- v)
-        refreshSlot GearItemSlot.Tail (fun v -> _tailOptions <- v)
+        refreshSlot GearItemSlot.Hair cCharacterChangedHair
+            (fun _ -> hairIcons) (rewrite _hairOptions)
+        refreshSlot GearItemSlot.Face cCharacterChangedFace
+            (menuOffered CharaMakeMenus.Face) (rewrite _faceOptions)
+        refreshSlot GearItemSlot.Ear cCharacterChangedEar
+            (menuOffered CharaMakeMenus.Ear) (rewrite _earOptions)
+        refreshSlot GearItemSlot.Tail cCharacterChangedTail
+            (menuOffered CharaMakeMenus.Tail) (rewrite _tailOptions)
 
         this.RaisePropertyChanged(nameof this.HairOptions)
         this.RaisePropertyChanged(nameof this.FaceOptions)
@@ -164,6 +212,7 @@ type CharacterViewModel() as this =
         this.RaisePropertyChanged(nameof this.HasTailOptions)
         this.RaisePropertyChanged(nameof this.HasTailSlider)
         this.RaisePropertyChanged(nameof this.HasEarSlider)
+        this.ConfirmAvailableFeatures()
         this.RaisePropertyChanged(nameof this.HasBustSlider)
         this.RaisePropertyChanged(nameof this.SupportsLimbalRing)
         this.RaisePropertyChanged(nameof this.OptionColorLabel)
@@ -184,8 +233,6 @@ type CharacterViewModel() as this =
 
                 for kind in kinds do
                     let! render = ColorPalette.getPalette raceId kind ColorPalette.Render
-                    // The hair UI block renders poorly as swatches; the render palette
-                    // doubles as the swatch source, matching the live app's behavior
                     let! ui =
                         if kind = ColorPalette.Hair then async.Return render
                         else ColorPalette.getPalette raceId kind ColorPalette.Swatch
@@ -322,6 +369,12 @@ type CharacterViewModel() as this =
 
                 let! parts = CharacterParts.getCharacterParts()
                 _allParts <- parts
+                
+                let! hairIcons = CharaMakeIcons.hairIconTable()
+                _hairIcons <- hairIcons
+                
+                let! menus = CharaMakeMenus.menuTable()
+                _menus <- menus
 
                 this.RefreshPartOptions()
                 do! this.LoadPalettesAsync()
@@ -334,13 +387,58 @@ type CharacterViewModel() as this =
     //===============================================================
     //  Identity (race / tribe / gender)
     //===============================================================
+    
+    member this.SelectedFeature
+        with get () = selectedFeature
+        and set (value: string) =
+            if value <> selectedFeature then
+                selectedFeature <- value
+                this.RaiseFeatureChanged()
+                
+    member private this.RaiseFeatureChanged() =
+        for name in
+            [
+                nameof this.SelectedFeature; nameof this.FeatureTitle
+                nameof this.ShowBody; nameof this.ShowSkin; nameof this.ShowFace
+                nameof this.ShowHair; nameof this.ShowEyes; nameof this.ShowMarkings
+                nameof this.ShowEars; nameof this.ShowTail
+            ] do
+            this.RaisePropertyChanged(name)
+            
+    member _.ShowBody = selectedFeature = "Body"
+    member _.ShowSkin = selectedFeature = "Skin"
+    member _.ShowFace = selectedFeature = "Face"
+    member _.ShowHair = selectedFeature = "Hair"
+    member _.ShowEyes = selectedFeature = "Eyes"
+    member _.ShowMarkings = selectedFeature = "Markings"
+    member _.ShowEars = selectedFeature = "Ears"
+    member _.ShowTail = selectedFeature = "Tail"
+    member _.FeatureTitle = selectedFeature
+    
+    
+    member private this.ConfirmAvailableFeatures() =
+        let stillThere =
+            match selectedFeature with
+            | "Ears" -> this.HasEarOptions
+            | "Tail" -> this.HasTailOptions
+            | _ -> true
+        if not stillThere then
+            selectedFeature <- "Body"
+            this.RaiseFeatureChanged()
 
     member val RaceOptions = CharacterOptions.raceOptions
     member val GenderOptions = CharacterOptions.genderOptions
 
-    member this.TribeOptions
-        with get() = _tribeOptions
-        and private set v = this.SetValue(&_tribeOptions, v)
+    member this.TribeOptions = _tribeOptions
+    
+    member private this.RewriteTribeOptions (tribes: CharacterOptions.TribeOption list) =
+        tribes
+        |> List.iteri (fun index tribe ->
+            if index < _tribeOptions.Count then _tribeOptions[index] <- tribe
+            else _tribeOptions.Add tribe
+        )
+        while _tribeOptions.Count > List.length tribes do
+            _tribeOptions.RemoveAt(_tribeOptions.Count - 1)
     
     member this.SelectedRace
         with get() =
@@ -349,14 +447,12 @@ type CharacterViewModel() as this =
         and set(v: CharacterOptions.RaceOption) =
             if not (obj.ReferenceEquals(v, null)) && v.Race <> character.GetCharacterRace then
                 character.SetCharacterRace v.Race
-                this.TribeOptions <- CharacterOptions.tribeOptions v.Race
-
-                // The old tribe belongs to the old race; swap to the new race's first tribe
+                let tribes = CharacterOptions.tribeOptions v.Race
                 if character.GetCharacterTribe.GetBaseRace() <> v.Race then
-                    this.TribeOptions
+                    tribes
                     |> List.tryHead
                     |> Option.iter (fun tribe -> character.SetCharacterTribe tribe.Tribe)
-
+                this.RewriteTribeOptions tribes
                 this.RaisePropertyChanged(nameof this.SelectedRace)
                 this.RaisePropertyChanged(nameof this.SelectedTribe)
                 this.OnIdentityChanged()
@@ -365,10 +461,13 @@ type CharacterViewModel() as this =
     member this.SelectedTribe
         with get() =
             _tribeOptions
-            |> List.tryFind (fun option -> option.Tribe = character.GetCharacterTribe)
-            |> Option.defaultValue (List.head _tribeOptions)
+            |> Seq.tryFind (fun o -> o.Tribe = character.GetCharacterTribe)
+            |> Option.defaultValue (Seq.head _tribeOptions)
         and set(v: CharacterOptions.TribeOption) =
-            if not (obj.ReferenceEquals(v, null)) && v.Tribe <> character.GetCharacterTribe then
+            let valid =
+                not (obj.ReferenceEquals(v, null))
+                && v.Tribe.GetBaseRace() = character.GetCharacterRace
+            if valid && v.Tribe <> character.GetCharacterTribe then
                 character.SetCharacterTribe v.Tribe
                 this.RaisePropertyChanged(nameof this.SelectedTribe)
                 this.OnIdentityChanged()
@@ -410,21 +509,30 @@ type CharacterViewModel() as this =
             let icon = icons |> Map.tryFind part.ModelInfo.SecondaryID |> Option.defaultValue 0
             PartOption(part, icon)
         )
-
+        
+    member this.ShowNPCParts
+        with get() = _showNPCParts
+        and set (v: bool) =
+            if v <> _showNPCParts then
+                _showNPCParts <- v
+                UiState.setShowNPCParts v
+                this.RefreshPartOptions()
+                this.RaisePropertyChanged(nameof this.ShowNPCParts)
+                
     member this.HairOptions = _hairOptions
     member this.FaceOptions = _faceOptions
     member this.EarOptions  = _earOptions
     member this.TailOptions = _tailOptions
 
     // Races without the feature get no picker at all
-    member this.HasEarOptions  = not _earOptions.IsEmpty
-    member this.HasTailOptions = not _tailOptions.IsEmpty
+    member this.HasEarOptions  = _earOptions.Count > 0
+    member this.HasTailOptions = _tailOptions.Count > 0
 
 
-    member private this.GetPart (slot: GearItemSlot) (options: PartOption list) =
+    member private this.GetPart (slot: GearItemSlot) (options: PartOption seq) =
         character.GetCharacterPart slot 
         |> Option.bind (fun part ->
-            options |> List.tryFind (fun o -> o.Number = part.ModelInfo.SecondaryID)
+            options |> Seq.tryFind (fun o -> o.Number = part.ModelInfo.SecondaryID)
         )
         |> Option.toObj
 
@@ -514,10 +622,6 @@ type CharacterViewModel() as this =
                 this.RenderColorAt ColorPalette.EyeColor v
                 |> Option.iter (fun color -> this.ApplyColorChange cCharacterColorChangedEye (fun c -> { c with MainEye = color }))
 
-    // iris.shpk blends m_LeftColor and m_RightColor by the eye mesh's own vertex
-    // color, which is what makes two eye colors expressible at all. With
-    // heterochromia off both slots take the main eye color and the blend
-    // collapses to it.
     member this.Heterochromia
         with get() = character.GetCharacterCustomizations.Colors.Heterochromia
         and set(v: bool) =
@@ -535,21 +639,13 @@ type CharacterViewModel() as this =
                 |> Option.iter (fun color ->
                     this.ApplyColorChange cCharacterColorChangedEye (fun c -> { c with OddEye = Some color }))
 
-    // m_OptionColor0. The ring is always evaluated -- the eye palette's alpha,
-    // which is the ring strength, is 255 in every entry -- so leaving this unset
-    // means the ring takes the eye color and is simply invisible.
-    // m_OptionColor0 is one customize value the game presents under different
-    // names per race. iris.shpk and charactertattoo.shpk read the same slot, so
-    // the app carries one color for it too -- the tattoo color -- and only the
-    // label changes.
     member this.OptionColorLabel =
         match character.GetCharacterRace with
         | XivBaseRace.AuRa   -> "Limbal Ring Color"
         | XivBaseRace.Elezen -> "Ear Clasp Color"
         | _ -> "Tattoo Color"
 
-    // Only the limbal ring is something the iris shader draws, so it is the
-    // only presentation of that color with anything to switch off.
+    // Only Au Ra gets Limbal Ring options
     member this.SupportsLimbalRing =
         CharacterColors.supportsLimbalRing character.GetCharacterRace
 
@@ -559,6 +655,7 @@ type CharacterViewModel() as this =
             if v <> character.GetCharacterCustomizations.Colors.HasLimbalRing then
                 this.ApplyColorChange cCharacterColorChangedEye (fun c -> { c with HasLimbalRing = v })
                 this.RaisePropertyChanged(nameof this.HasLimbalRing)
+                
     member this.SelectedLipIndex
         with get() = _selectedLipIndex
         and set v =
@@ -634,17 +731,7 @@ type CharacterViewModel() as this =
                 this.UpdateCustomizations (fun c -> { c with Bust = Some (int v) })
                 this.RaisePropertyChanged(nameof this.Bust)
 
-
-    // Tail length and Viera ear length are the same scaling parameter in the
-    // game's data -- every race carries a tail range, and races without a tail
-    // spend it on their ears -- so they are two sliders over one number, and a
-    // race exposes at most one of them.
-    // CharacterCustomizations carries HasTailSlider, HasEarSlider and IsFemale,
-    // and nothing has ever assigned them -- they sit at their defaults, with
-    // IsFemale false on a character that defaults to female. So which sliders
-    // apply is derived from what the race actually has: a tail slider where the
-    // race offers tail models, an ear slider where it offers ear models.
-    member this.HasTailSlider = not _tailOptions.IsEmpty
+    member this.HasTailSlider = _tailOptions.Count > 0
 
     member this.TailLength
         with get() =
@@ -656,7 +743,7 @@ type CharacterViewModel() as this =
                 this.UpdateCustomizations (fun c -> { c with TailLength = Some (int v) })
                 this.RaisePropertyChanged(nameof this.TailLength)
 
-    member this.HasEarSlider = not _earOptions.IsEmpty
+    member this.HasEarSlider = _earOptions.Count > 0
 
     member this.EarLength
         with get() =
@@ -673,7 +760,7 @@ type CharacterViewModel() as this =
     
     member this.ReloadFromState() =
         if not _allParts.IsEmpty then
-            this.TribeOptions <- CharacterOptions.tribeOptions character.GetCharacterRace
+            this.RewriteTribeOptions (CharacterOptions.tribeOptions character.GetCharacterRace)
             for name in
                 [
                     nameof this.SelectedRace; nameof this.SelectedTribe; nameof this.SelectedGender
@@ -690,4 +777,14 @@ type CharacterViewModel() as this =
     interface IInitializableViewModel with
         member _.InitializeAsync () : Async<unit> =
             this.InitializeDataAsync
-
+            
+            
+    //Commands
+    member this.SelectFeatureCommand : ICommand =
+        SimpleCommand(fun p ->
+            match p with
+            | :? string as value -> this.SelectedFeature <- value
+            | _ -> ()
+        )
+        
+        

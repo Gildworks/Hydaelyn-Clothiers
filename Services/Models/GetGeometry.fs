@@ -24,7 +24,6 @@ open xivModdingFramework.Models.DataContainers
 open xivModdingFramework.Models.Helpers
 open xivModdingFramework.Models.ModelTextures
 
-open xivModdingFramework.Mods
 open xivModdingFramework.Variants.FileTypes
 
 type MeshData =
@@ -44,7 +43,11 @@ module GetGeometry =
     let skeleton = List<SkeletonData>()
     
     // Quick internal function to adjust the model to the selected race
+    // Gotta throw early for null values so shit can stop crashing all the time.
     let private fixModel (model: TTModel) (race: XivRace) : TTModel =
+        if obj.ReferenceEquals(model, null) then
+            Log.Error("Model conversion failed due to a null model: {Model}; {Race}", model, race)
+            failwith "Model was null, nothing to convert."
         async {
             do! ModelModifiers.RaceConvert(model, race) |> Async.AwaitTask
             do ModelModifiers.FixUpSkinReferences(model, race)
@@ -94,9 +97,9 @@ module GetGeometry =
     let private boneInfluence (mesh: TTMeshGroup) (vert: TTVertex) (boneName: string) : float32 =
         let mutable influence = 0.0f
         for i = 0 to vert.BoneIds.Length - 1 do
-            let localBoneIndex = int vert.BoneIds.[i]
-            if localBoneIndex < mesh.Bones.Count && mesh.Bones.[localBoneIndex].Contains(boneName) then
-                influence <- influence + (float32 vert.Weights.[i]) / 255.0f
+            let localBoneIndex = int vert.BoneIds[i]
+            if localBoneIndex < mesh.Bones.Count && mesh.Bones[localBoneIndex].Contains(boneName) then
+                influence <- influence + (float32 vert.Weights[i]) / 255.0f
         influence
         
     let private shapingBoneOf
@@ -108,11 +111,11 @@ module GetGeometry =
         let mutable bestWeight = 0.0f
         let mutable total = 0.0f
         for i = 0 to vert.BoneIds.Length - 1 do
-            let localBoneIndex = int vert.BoneIds.[i]
+            let localBoneIndex = int vert.BoneIds[i]
             if localBoneIndex < mesh.Bones.Count then
-                let name = mesh.Bones.[localBoneIndex]
+                let name = mesh.Bones[localBoneIndex]
                 if name.Contains(boneNameFragment) then
-                    let w = (float32 vert.Weights.[i])/255.0f
+                    let w = (float32 vert.Weights[i])/255.0f
                     total <- total + w
                     if w > bestWeight && skeleton.ContainsKey name then
                         bestWeight <- w
@@ -156,27 +159,27 @@ module GetGeometry =
                 let mutable boneWeights = Array.create 4 0.0f
 
                 for i = 0 to 3 do
-                    let localBoneIndex = int vert.BoneIds.[i]
+                    let localBoneIndex = int vert.BoneIds[i]
                     if localBoneIndex < mesh.Bones.Count then
-                        let boneName = mesh.Bones.[localBoneIndex]
+                        let boneName = mesh.Bones[localBoneIndex]
                         if skeleton.ContainsKey(boneName) then
-                            boneIndices.[i] <- float32 skeleton.[boneName]
-                            boneWeights.[i] <- (float32 vert.Weights.[i])/255.0f
+                            boneIndices[i] <- float32 skeleton[boneName]
+                            boneWeights[i] <- (float32 vert.Weights[i])/255.0f
 
                 let handednessFloat = if vert.Handedness then 1.0f else 0.0f
                 let mutable shaped = false
 
                 let mutable scaledPosition = vert.Position
 
-                for (fragment, frameBoneOf, scale) in shapingRules do
+                for fragment, frameBoneOf, scale in shapingRules do
                     if not shaped then
                         match shapingBoneOf fragment mesh vert skeleton with
                         | Some (matchedBone, influence) when skeleton.ContainsKey(frameBoneOf matchedBone) ->
-                            let boneIndex = skeleton.[frameBoneOf matchedBone]
+                            let boneIndex = skeleton[frameBoneOf matchedBone]
                             let mutable inverse = Matrix4x4.Identity
                             if boneIndex < boneWorlds.Length
-                                && Matrix4x4.Invert(boneWorlds.[boneIndex], &inverse) then
-                                let world = boneWorlds.[boneIndex]
+                                && Matrix4x4.Invert(boneWorlds[boneIndex], &inverse) then
+                                let world = boneWorlds[boneIndex]
                                 let p = Vector3(scaledPosition.X, scaledPosition.Y, scaledPosition.Z)
                                 let local = Vector3.Transform(p, inverse)
                                 let scaled =
@@ -201,8 +204,8 @@ module GetGeometry =
                     SharpToNumerics.vec3 vert.Binormal,
                     SharpToNumerics.vec3 vert.FlowDirection,
                     handednessFloat,
-                    Vector4(boneIndices.[0], boneIndices.[1], boneIndices.[2], boneIndices.[3]),
-                    Vector4(boneWeights.[0], boneWeights.[1], boneWeights.[2], boneWeights.[3])
+                    Vector4(boneIndices[0], boneIndices[1], boneIndices[2], boneIndices[3]),
+                    Vector4(boneWeights[0], boneWeights[1], boneWeights[2], boneWeights[3])
                 ))
             for ind in part.TriangleIndices do
                 let res = int16 (vOffset + ind)
@@ -221,37 +224,37 @@ module GetGeometry =
 
             // Build world matrices WITHOUT custom scaling first
             for i = 0 to boneCount - 1 do
-                let bone = skel.[i]
+                let bone = skel[i]
                 let parentIndex = bone.BoneParent
         
                 let localMatrix = 
                     Matrix4x4(
-                        bone.PoseMatrix.[0], bone.PoseMatrix.[1], bone.PoseMatrix.[2], bone.PoseMatrix.[3],
-                        bone.PoseMatrix.[4], bone.PoseMatrix.[5], bone.PoseMatrix.[6], bone.PoseMatrix.[7],
-                        bone.PoseMatrix.[8], bone.PoseMatrix.[9], bone.PoseMatrix.[10], bone.PoseMatrix.[11],
-                        bone.PoseMatrix.[12], bone.PoseMatrix.[13], bone.PoseMatrix.[14], bone.PoseMatrix.[15]
+                        bone.PoseMatrix[0], bone.PoseMatrix[1], bone.PoseMatrix[2], bone.PoseMatrix[3],
+                        bone.PoseMatrix[4], bone.PoseMatrix[5], bone.PoseMatrix[6], bone.PoseMatrix[7],
+                        bone.PoseMatrix[8], bone.PoseMatrix[9], bone.PoseMatrix[10], bone.PoseMatrix[11],
+                        bone.PoseMatrix[12], bone.PoseMatrix[13], bone.PoseMatrix[14], bone.PoseMatrix[15]
                     ) 
                     |> Matrix4x4.Transpose
     
                 if parentIndex > -1 then
-                    worldMatrices.[i] <- localMatrix * worldMatrices.[parentIndex]
+                    worldMatrices[i] <- localMatrix * worldMatrices[parentIndex]
                 else
-                    worldMatrices.[i] <- localMatrix
+                    worldMatrices[i] <- localMatrix
 
             // Apply custom scaling in the final skinning matrix calculation
             for i = 0 to boneCount - 1 do
-                let bone = skel.[i]
+                let bone = skel[i]
 
-                let invBindMatrix = new Matrix4x4(
-                    bone.InversePoseMatrix.[0], bone.InversePoseMatrix.[1], bone.InversePoseMatrix.[2], bone.InversePoseMatrix.[3],
-                    bone.InversePoseMatrix.[4], bone.InversePoseMatrix.[5], bone.InversePoseMatrix.[6], bone.InversePoseMatrix.[7],
-                    bone.InversePoseMatrix.[8], bone.InversePoseMatrix.[9], bone.InversePoseMatrix.[10], bone.InversePoseMatrix.[11],
-                    bone.InversePoseMatrix.[12], bone.InversePoseMatrix.[13], bone.InversePoseMatrix.[14], bone.InversePoseMatrix.[15]
+                let invBindMatrix = Matrix4x4(
+                    bone.InversePoseMatrix[0], bone.InversePoseMatrix[1], bone.InversePoseMatrix[2], bone.InversePoseMatrix[3],
+                    bone.InversePoseMatrix[4], bone.InversePoseMatrix[5], bone.InversePoseMatrix[6], bone.InversePoseMatrix[7],
+                    bone.InversePoseMatrix[8], bone.InversePoseMatrix[9], bone.InversePoseMatrix[10], bone.InversePoseMatrix[11],
+                    bone.InversePoseMatrix[12], bone.InversePoseMatrix[13], bone.InversePoseMatrix[14], bone.InversePoseMatrix[15]
                 )
 
-                let skinningMatrix = worldMatrices.[i] * invBindMatrix
+                let skinningMatrix = worldMatrices[i] * invBindMatrix
 
-                finalTransforms.[i] <- Matrix4x4.Transpose(skinningMatrix)
+                finalTransforms[i] <- Matrix4x4.Transpose(skinningMatrix)
 
             finalTransforms, worldMatrices
 
@@ -359,7 +362,7 @@ module GetGeometry =
         let scales = currentScales ()
 
         [ for mesh in model.MeshGroups do
-            let (matPath, verts, inds) = getRawVertices mesh boneLookup boneWorlds scales customizations
+            let matPath, verts, inds = getRawVertices mesh boneLookup boneWorlds scales customizations
             let mtrl = ResolveMaterial.resolveMtrl model race tribe matPath item |> Async.RunSynchronously
             if mtrl.ShaderPack <> ShaderHelpers.EShaderPack.CharacterOcclusion then
                 let materialData =

@@ -70,9 +70,9 @@ type CameraController(?initialDistance: float32, ?initialYaw: float32, ?initialP
 
 
     //============================
-    // Update
+    // Advance
     //============================
-    member _.Update() =
+    member _.Advance() =
         if autoOrbitSpeed <> 0.0f then
             let currentTime = DateTime.Now
             let deltaTime = float32 (currentTime - lastUpdateTime).TotalSeconds

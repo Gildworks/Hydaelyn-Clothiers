@@ -3,15 +3,18 @@
 open Avalonia
 open Avalonia.Controls
 open Avalonia.Controls.ApplicationLifetimes
+open Avalonia.Controls.Primitives
 open Avalonia.Layout
 open Avalonia.Media
 open Avalonia.Platform.Storage
+open Avalonia.Styling
 open Avalonia.Threading
 
 open Serilog
 
 open System
 open System.Diagnostics
+open SkiaSharp
 
 type IDialogContent =
     abstract Title : string
@@ -27,6 +30,33 @@ let mainWindow () : Window option =
             | null -> None
             | window -> Some window
         | _ -> None
+        
+
+//Adding the fancy window chrome to the dialogs as well.
+[<Literal>]
+let private ChromeKey = "windowChrome"
+
+let private useSystemChrome () =
+    match UiPreferences.get ChromeKey with
+    | Some value -> value.Equals("system", StringComparison.OrdinalIgnoreCase)
+    | None -> false
+    
+let private applyChrome (window: Window) =
+    if not (useSystemChrome ()) then
+        match Application.Current with
+        | null -> ()
+        | app ->
+            match app.TryFindResource "HcDialogChrome" with
+            | true, (:? ControlTheme as theme) ->
+                window.WindowDecorations <- WindowDecorations.Full
+                window.WindowDecorationsTheme <- theme
+                window.ExtendClientAreaToDecorationsHint <- true
+                window.Bind(
+                    TemplatedControl.PaddingProperty,
+                    window.GetObservable(Window.WindowDecorationMarginProperty)
+                ) |> ignore
+            | _ ->
+                Log.Error("Could not find the dialog chrome resource, janked out dialog window incoming.")
         
 let onUi (action: unit -> unit) =
     if Dispatcher.UIThread.CheckAccess() then action ()
@@ -46,6 +76,7 @@ let showDialog (content: obj) (widthRatio: float) (heightRatio: float) : Async<u
                 MinWidth = 640.0,
                 MinHeight = 480.0
             )
+        applyChrome window
         match content with
         | :? IDialogContent as dialog ->
             window.Title <- dialog.Title
@@ -77,6 +108,7 @@ let confirm (title: string) (message: string) (confirmText: string) (cancelText:
                     Icon = owner.Icon
                 )
             
+            applyChrome window
             let text = TextBlock(Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 440.0)
             let confirmButton = Button(Content = confirmText, IsDefault = true)
             confirmButton.Classes.Add "hc-cmd"
@@ -92,7 +124,7 @@ let confirm (title: string) (message: string) (confirmText: string) (cancelText:
             let buttons = StackPanel(Orientation = Orientation.Horizontal, Spacing = 8.0, HorizontalAlignment = HorizontalAlignment.Right)
             buttons.Children.Add confirmButton
             buttons.Children.Add cancelButton
-            let panel = StackPanel(Margin = Thickness 20.0, Spacing = 18.0)
+            let panel = StackPanel(Margin = Thickness 22.0, Spacing = 20.0)
             panel.Children.Add text
             panel.Children.Add buttons
             window.Content <- panel
@@ -101,6 +133,67 @@ let confirm (title: string) (message: string) (confirmText: string) (cancelText:
             return result.Value
     }
     
+
+//Multiple Choice
+//Useful for things like update where it's not as simple as yes/no or just okay
+//eg, "Next Restart" needs to mean something different than "Cancel"
+
+//Starting with a type to show which was selected.
+type Choice =
+    | OptionA
+    | OptionB
+    | OptionC //Usually Cancel, but I don't want to bake that in.
+    
+//And now the actual dialog
+let choose (title: string) (message: string) (optCIsCancel: bool option)
+            (optionAText: string) (optionBText: string) (optionCText: string) : Async<Choice> =
+    async {
+        match mainWindow () with
+        | None -> return OptionC
+        | Some owner ->
+            let result = ref OptionC
+            let window =
+                Window(
+                    Title = title,
+                    SizeToContent = SizeToContent.WidthAndHeight,
+                    CanResize = false,
+                    ShowInTaskbar = false,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    MinWidth = 420.0,
+                    Icon = owner.Icon
+                )
+            applyChrome window
+            
+            let text = TextBlock(Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 460.0)
+            let button (label: string) (answer: Choice) (accent: bool) =
+                let butt = Button(Content = label)
+                butt.Classes.Add "hc-cmd"
+                if accent then butt.Classes.Add "accent"
+                butt.Click.Add(fun _ ->
+                    result.Value <- answer
+                    window.Close()
+                )
+                butt
+            
+            let optA = button optionAText OptionA true
+            let optB = button optionBText OptionB false
+            let optC = button optionCText OptionC false
+            match optCIsCancel with
+            | Some v -> optC.IsCancel <- v
+            | None -> optC.IsCancel <- true
+            
+            let butts = StackPanel(Orientation = Orientation.Horizontal, Spacing = 8.0, HorizontalAlignment = HorizontalAlignment.Right)
+            butts.Children.Add optA
+            butts.Children.Add optB
+            butts.Children.Add optC
+            let panel = StackPanel(Margin = Thickness 22.0, Spacing = 20.0)
+            panel.Children.Add text
+            panel.Children.Add butts
+            window.Content <- panel
+            
+            do! window.ShowDialog(owner) |> Async.AwaitTask
+            return result.Value
+    }
     
 //Informational window with only one button to acknowledge
 let inform (title: string) (message: string) : Async<unit> =
@@ -115,8 +208,10 @@ let inform (title: string) (message: string) : Async<unit> =
                     CanResize = false,
                     ShowInTaskbar = false,
                     WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    MinWidth = 380.0,
                     Icon = owner.Icon
                 )
+            applyChrome window
             let text = TextBlock(Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 440.0)
             let ok = Button(Content = "Okay", IsDefault = true, IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right)
             ok.Classes.Add "hc-cmd"
@@ -144,6 +239,7 @@ let withProgress (title: string) (message: string) (work: (int -> unit) -> Async
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Icon = owner.Icon
             )
+            applyChrome window
             let text = TextBlock(Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 440.0)
             let bar = ProgressBar(Minimum = 0.0, Maximum = 100.0, Value = 0.0, Width = 380.0, ShowProgressText = true)
             let panel = StackPanel(Margin = Thickness 20.0, Spacing = 18.0)

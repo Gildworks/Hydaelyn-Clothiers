@@ -10,6 +10,7 @@ open Hydaelyn_Clothiers.Services.EquipSlot
 open Serilog
 
 open System
+open System.Text.Json
 open System.Text.Json.Nodes
 open System.Threading.Tasks
 
@@ -233,53 +234,53 @@ let settled () : Async<unit> = Async.AwaitTask inFlight
 
 
 //Writing to and reading from JSON
-let private text (v: string) : JsonNode = JsonValue.Create(v) :> JsonNode
-let private number (v: int)  : JsonNode = JsonValue.Create(v) :> JsonNode
-let private flag (v: bool)   : JsonNode = JsonValue.Create(v) :> JsonNode
+let private text (v: string) : JsonNode | null = JsonValue.Create(v) :> JsonNode | null
+let private number (v: int)  : JsonNode | null = JsonValue.Create(v) :> JsonNode | null
+let private flag (v: bool)   : JsonNode | null = JsonValue.Create(v) :> JsonNode | null
 
 let toJson (document: CharacterDocument) : JsonObject =
     let root = JsonObject()
-    root.["Version"] <- number CurrentVersion
-    root.["Race"] <- text (string document.Race)
-    root.["Tribe"] <- text (string document.Tribe)
-    root.["Gender"] <- text (string document.Gender)
+    root["Version"] <- number CurrentVersion
+    root["Race"] <- text (string document.Race)
+    root["Tribe"] <- text (string document.Tribe)
+    root["Gender"] <- text (string document.Gender)
     
     let parts = JsonObject()
-    let part (name: string) (value: int option) = value |> Option.iter (fun n -> parts.[name] <- number n)
+    let part (name: string) (value: int option) = value |> Option.iter (fun n -> parts[name] <- number n)
     part "Hair" document.Hair
     part "Face" document.Face
     part "Ears" document.Ears
     part "Tail" document.Tail
-    root.["Parts"] <- parts
+    root["Parts"] <- parts
 
     let colors = JsonObject()
-    colors.["Skin"] <- number document.Skin
-    colors.["Hair"] <- number document.HairColor
-    colors.["Highlights"] <- number document.Highlights
-    colors.["ApplyHighlights"] <- flag document.ApplyHighlights
-    colors.["Eyes"] <- number document.Eyes
-    colors.["OddEye"] <- number document.OddEye
-    colors.["Heterochromia"] <- flag document.Heterochromia
-    colors.["LimbalRing"] <- flag document.LimbalRing
-    colors.["Lips"] <- number document.Lips
-    colors.["LipIntensity"] <- text (string document.LipIntensity)
-    colors.["Tattoo"] <- number document.Tattoo
-    root.["Colors"] <- colors
+    colors["Skin"] <- number document.Skin
+    colors["Hair"] <- number document.HairColor
+    colors["Highlights"] <- number document.Highlights
+    colors["ApplyHighlights"] <- flag document.ApplyHighlights
+    colors["Eyes"] <- number document.Eyes
+    colors["OddEye"] <- number document.OddEye
+    colors["Heterochromia"] <- flag document.Heterochromia
+    colors["LimbalRing"] <- flag document.LimbalRing
+    colors["Lips"] <- number document.Lips
+    colors["LipIntensity"] <- text (string document.LipIntensity)
+    colors["Tattoo"] <- number document.Tattoo
+    root["Colors"] <- colors
 
     let body = JsonObject()
-    body.["Height"] <- number document.Height
-    let slider (name: string) (value: int option) = value |> Option.iter (fun n -> body.[name] <- number n)
+    body["Height"] <- number document.Height
+    let slider (name: string) (value: int option) = value |> Option.iter (fun n -> body[name] <- number n)
     slider "Bust" document.Bust
     slider "MuscleTone" document.MuscleTone
     slider "EarLength" document.EarLength
     slider "TailLength" document.TailLength
-    root.["Body"] <- body
+    root["Body"] <- body
     root
     
-let private child (node: JsonNode) (key: string) : JsonNode =
+let private child (node: JsonNode) (key: string) : JsonNode | null =
     match node with
     | :? JsonObject as o ->
-        let mutable value : JsonNode = null
+        let mutable value : JsonNode | null = null
         if o.TryGetPropertyValue(key, &value) then value else null
     | _ -> null
 
@@ -381,3 +382,22 @@ let saveCurrentAsDefault () : Result<unit, string> =
             DefaultCharacter = Some (serialize document)
             DefaultIdentity = Some (identityOf document)
         })
+    
+//Adding multiple default slots. Only one is assignable for now though
+[<Literal>]
+let private ActiveSlotKey = "activeCharacterSlot"
+
+[<Literal>]
+let PlateCount = 4
+
+let activeSlot () : int =
+    match UiPreferences.get ActiveSlotKey with
+    | Some stored ->
+        match Int32.TryParse stored with
+        | true, slot when slot >= 1 && slot <= PlateCount -> slot
+        | _ -> 1
+    | None -> 1
+    
+let setActiveSlot (slot: int) =
+    if slot >= 1 && slot <= PlateCount then
+        UiPreferences.set ActiveSlotKey (Some (string slot))

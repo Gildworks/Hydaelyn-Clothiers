@@ -6,7 +6,6 @@ open Avalonia.Media
 open Avalonia.Media.Imaging
 open Avalonia.Platform
 
-open Hydaelyn_Clothiers.Services.CharacterItem
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.EquipSlot
 open Hydaelyn_Clothiers.Services.Materials
@@ -14,7 +13,8 @@ open Hydaelyn_Clothiers.Services.Models
 open Hydaelyn_Clothiers.Services.Render
 
 open CameraService
-open Constants
+
+open Serilog
 
 open System
 open System.Collections.Generic
@@ -24,7 +24,6 @@ open System.Threading
 open Veldrid
 
 open xivModdingFramework.Materials.DataContainers
-open xivModdingFramework.Items.Interfaces
 
 
 type RenderSurfaceHost() as this =
@@ -85,6 +84,11 @@ type VeldridControl() as this =
     
     let slotBounds = Dictionary<GearItemSlot, struct (Vector3 * Vector3)>()
     let mutable initialFramePending = true
+    
+    //Gonna try allowing for retries on a failed character build. This might take some tuning, but we'll see.
+    [<Literal>]
+    let maxRetries = 5
+    let mutable currentFailureCount = 0
     
     let publishSceneBounds () =
         if slotBounds.Count = 0 then CameraState.sceneBounds <- None
@@ -175,6 +179,9 @@ type VeldridControl() as this =
                 let r = new VeldridRenderer(w, h, None, camera)
                 renderer <- Some r
                 r
+                
+        //Turntable functionality
+        camera.Advance()
 
         if paletteDirty then
             paletteDirty <- false
@@ -231,9 +238,18 @@ type VeldridControl() as this =
             backBitmap <- tmp
 
             this.InvalidateVisual()
+            
+    let mutable frameFails = 0
 
-    let onRenderTick (elapsed: TimeSpan) =
-        renderFrame ()
+    let onRenderTick (_: TimeSpan) =
+        try
+            renderFrame ()
+        with ex ->
+            frameFails <- frameFails + 1
+            if frameFails <= 5 then
+                Log.Error(ex, "Frame render failed ({Count})", box frameFails)
+            elif frameFails = 6 then
+                Log.Error("Failed 5 consecutive frames, not gonna log any further failures until that count resets.")
 
     override this.OnAttachedToVisualTree(e) =
         base.OnAttachedToVisualTree(e)
@@ -241,12 +257,15 @@ type VeldridControl() as this =
 
         if not uiEventsAttached then
             uiEventsAttached <- true
-            UIEvents.Raised.Add(fun name -> this.HandleUiEvent name)
+            UIEvents.Raised.Add(this.HandleUiEvent)
             RenderPane.cleanup <- Some (fun () -> this.Cleanup())
 
         if not renderCallbackAttached then
-            let topLevel = TopLevel.GetTopLevel(this)
-            if topLevel <> null then
+            let topLevel =
+                TopLevel.GetTopLevel(this)
+                |> Option.ofObj
+            match topLevel with
+            | Some topLevel ->               
                 topLevel.RequestAnimationFrame(
                     Action<TimeSpan>(fun ts ->
                         onRenderTick ts
@@ -256,6 +275,7 @@ type VeldridControl() as this =
                     )
                 )
                 renderCallbackAttached <- true
+            | _ -> ()
 
     member private this.ReleaseGpuResources() =
         buildCts |> Option.iter (fun cts -> cts.Cancel())
@@ -266,21 +286,28 @@ type VeldridControl() as this =
         frontBitmap <- None
         backBitmap <- None
         renderCallbackAttached <- false
+        frameFails <- 0
+        currentFailureCount <- 0
 
     override this.OnDetachedFromVisualTree(e) =
         base.OnDetachedFromVisualTree(e)
         isAttached <- false
-
+        
     member private this.ReRegisterRenderCallback() =
-        let topLevel = TopLevel.GetTopLevel(this)
-        if topLevel <> null && not isDisposed then
+        let topLevel =
+            TopLevel.GetTopLevel(this)
+            |> Option.ofObj
+        match topLevel with
+        | Some topLevel when not isDisposed ->
             topLevel.RequestAnimationFrame(
                 Action<TimeSpan>(fun ts ->
                     onRenderTick ts
                     if not isDisposed then
                         this.ReRegisterRenderCallback()
-                )
+                )    
             )
+        | _ -> ()
+
 
     override _.Render(context: DrawingContext) =
         match frontBitmap with
@@ -325,23 +352,45 @@ type VeldridControl() as this =
         let cts = new CancellationTokenSource()
         buildCts <- Some cts
         buildRunning <- true
-
+        
+        //Adding activity trackers so users know what's actually happening while things are loading.
         let buildOffThread =
-            async {
-                do! Async.SwitchToThreadPool()
-                return! SceneBuilder.build request snapshots currentSkeleton activeFlags cts.Token
-            }
+            ActivityState.track
+                (if rebuildSkeleton then "Building Character" else "Updating Character")
+                (async {
+                    do! Async.SwitchToThreadPool()
+                    return! SceneBuilder.build request snapshots currentSkeleton activeFlags cts.Token
+                })
 
         Async.StartWithContinuations(
             buildOffThread,
             (fun result ->
                 Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
                     buildRunning <- false
+                    currentFailureCount <- 0
                     pendingResult <- Some result)),
             (fun ex ->
-                //Log.Error("Scene build failed: {Message}", ex.Message)
                 Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
-                    buildRunning <- false)),
+                    buildRunning <- false
+                    match ex with
+                    | :? OperationCanceledException ->
+                        dirtyGeometrySlots <- Set.union dirtyGeometrySlots request.GeometrySlots
+                        dirtyMaterialSlots <- Set.union dirtyMaterialSlots request.MaterialSlots
+                        if request.RebuildSkeleton then skeletonInvalidated <- true
+                    | _ ->
+                        currentFailureCount <- currentFailureCount + 1
+                        Log.Error(
+                            ex,
+                            "Scene build failed: {Count}. {Skel}; {Slot}",
+                            box currentFailureCount,
+                            box request.RebuildSkeleton,
+                            box (request.GeometrySlots |> Seq.toList |> List.map string |> String.concat ", "))
+                        if currentFailureCount <= maxRetries then
+                            dirtyGeometrySlots <- Set.union dirtyGeometrySlots request.GeometrySlots
+                            dirtyMaterialSlots <- Set.union dirtyMaterialSlots request.MaterialSlots
+                            if request.RebuildSkeleton then skeletonInvalidated <- true
+                        else
+                            Log.Error("Giving up after 5 consecutive failures."))),
             (fun _ ->
                 Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
                     buildRunning <- false
@@ -361,7 +410,7 @@ type VeldridControl() as this =
             r.UpdateBones skeleton.BoneTransforms
         | None -> ()
 
-        for (slot, outcome) in result.GeometryOutcomes do
+        for slot, outcome in result.GeometryOutcomes do
             match outcome with
             | SlotHidden | SlotEmpty ->
                 slotBounds.Remove slot |> ignore
@@ -369,13 +418,13 @@ type VeldridControl() as this =
             | SlotGeometry meshes ->
                 let mutable bmin = Vector3(Single.MaxValue)
                 let mutable bmax = Vector3(Single.MinValue)
-                for (meshData, _, _) in meshes do
+                for meshData, _, _ in meshes do
                     let verts = meshData.Vertices
                     for i in 0 .. verts.Length - 1 do
-                        bmin <- Vector3.Min(bmin, verts.[i].Position)
-                        bmax <- Vector3.Max(bmax, verts.[i].Position)
+                        bmin <- Vector3.Min(bmin, verts[i].Position)
+                        bmax <- Vector3.Max(bmax, verts[i].Position)
                     if bmin.X <= bmax.X then
-                        slotBounds.[slot] <-
+                        slotBounds[slot] <-
                             struct (Vector3.Multiply(bmin, 2.5f),
                                     Vector3.Multiply(bmax, 2.5f))
                 let baseMats = Dictionary<string, XivMtrl>()
@@ -389,7 +438,7 @@ type VeldridControl() as this =
                         r.Device.UpdateBuffer(iBuf, 0u, meshData.Indices)
 
                         if not (baseMats.ContainsKey meshData.MaterialPath) then
-                            baseMats.[meshData.MaterialPath] <- baseMtrl
+                            baseMats[meshData.MaterialPath] <- baseMtrl
                         {
                             MaterialPath = meshData.MaterialPath
                             ShaderPack = baseMtrl.ShaderPack
@@ -467,8 +516,15 @@ type VeldridControl() as this =
         let posPoint = e.GetPosition(this)
         let pos = Vector2(float32 posPoint.X, float32 posPoint.Y)
         let point = e.GetCurrentPoint(this)
-        if point.Properties.IsLeftButtonPressed then camera.StartOrbit(pos)
-        elif point.Properties.IsRightButtonPressed then camera.StartDolly(pos)
+        
+        let startTool tool =
+            match tool with
+            | CameraState.Pan -> camera.StartPan(pos)
+            | CameraState.Zoom -> camera.StartDolly(pos)
+            | _ -> camera.StartOrbit(pos)
+            
+        if point.Properties.IsLeftButtonPressed then startTool CameraState.leftTool
+        elif point.Properties.IsRightButtonPressed then startTool CameraState.rightTool
         elif point.Properties.IsMiddleButtonPressed then camera.StartPan(pos)
         isDragging <- true
 
@@ -491,3 +547,4 @@ type VeldridControl() as this =
         base.OnPointerWheelChanged(e: Input.PointerWheelEventArgs)
         let scroll = float32 e.Delta.Y
         camera.Zoom(scroll*0.25f)
+        CameraState.notifyChanged ()

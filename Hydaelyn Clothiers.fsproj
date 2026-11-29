@@ -4,15 +4,18 @@
     <AssemblyName>Hydaelyn Clothiers.Core</AssemblyName>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="Services\ConfigService.fs" />
     <Compile Include="Services\UiPreferences.fs" />
+    <Compile Include="Services\RecentFiles.fs" />
     <Compile Include="Services\ThemeService.fs" />
     <Compile Include="Services\AsyncCache.fs" />
     <Compile Include="Services\EventService.fs" />
+    <Compile Include="Services\ActivityState.fs" />
+    <Compile Include="Services\UIState.fs" />
     <Compile Include="Services\CameraService.fs" />
     <Compile Include="Services\CameraState.fs" />
     <Compile Include="Services\RenderPane.fs" />
@@ -24,6 +27,8 @@
     <Compile Include="Services\JobsService.fs" />
     <Compile Include="Services\IconService.fs" />
     <Compile Include="Services\Items\EquipSlotService.fs" />
+    <Compile Include="Services\Items\GearIconService.fs" />
+    <Compile Include="Services\Items\StainService.fs" />
     <Compile Include="Services\Items\GearItemService.fs" />
     <Compile Include="Services\Items\GearFilterService.fs" />
     <Compile Include="Services\Items\CharacterItemService.fs" />
@@ -33,6 +38,7 @@
     <Compile Include="Services\Materials\DyeMaterial.fs" />
     <Compile Include="Services\Materials\GetMaterials.fs" />
     <Compile Include="Services\CharacterService.fs" />
+    <Compile Include="Services\DocumentState.fs" />
     <Compile Include="Services\Render\RenderServices.fs" />
     <Compile Include="Services\Render\VeldridService.fs" />
     <Compile Include="Services\Models\VisibilityFlags.fs" />
@@ -59,8 +65,9 @@
     <Compile Include="ViewModels\Navigation\INavigator.fs" />
     <Compile Include="ViewModels\Navigation\Navigator.fs" />
     <Compile Include="ViewModels\ViewModelBase.fs" />
+    <Compile Include="ViewModels\AnimationBarViewModel.fs" />
+    <Compile Include="ViewModels\SlotViewModel.fs" />
     <Compile Include="ViewModels\JobViewModel.fs" />
-    <Compile Include="ViewModels\GearSlotViewModel.fs" />
     <Compile Include="ViewModels\GlamourViewModel.fs" />
     <Compile Include="ViewModels\CharacterViewModel.fs" />
     <Compile Include="ViewModels\HomeViewModel.fs" />
@@ -83,6 +90,7 @@
     <Compile Include="Views\Settings\DefaultsView.axaml.fs" />
     <Compile Include="Views\FirstRunView.axaml.fs" />
     <Compile Include="Views\TeamCraftExportView.axaml.fs" />
+    <Compile Include="Controls\GenericControls.fs" />
     <Compile Include="Controls\VeldridControl.fs" />
     <Compile Include="ViewLocator.fs" />
     <Compile Include="App.axaml.fs" />

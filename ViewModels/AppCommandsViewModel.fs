@@ -4,10 +4,34 @@ open System.Windows.Input
 
 open Hydaelyn_Clothiers.Services
 
-type AppCommandsViewModel(icons: IIconService, showOpened: unit -> unit) =
+type AppCommandsViewModel(icons: IIconService, showOpened: unit -> unit, resetGlamour: unit -> unit) as this =
     inherit ViewModelBase()
     
+    do
+        GlamourFile.FileChanged.Add(fun () -> this.SaveIncrementalCommand.RaiseCanExecuteChanged())
+    
     //Basic file op stuff
+    member _.NewCommand : ICommand =
+        SimpleCommand(fun _ ->
+            async {
+                let! go =
+                    if DocumentState.isDirty () then
+                        AppWindows.confirm
+                            "New Glamour"
+                            "This glamour has unsaved changed. Discard?"
+                            "Discard Changes"
+                            "Cancel"
+                    else async.Return true
+                if go then
+                    do! CharacterDocument.apply (CharacterDocument.defaultDocument ())
+                    AppWindows.onUi (fun () ->
+                        resetGlamour ()
+                        GlamourFile.forget ()
+                    )
+            } |> Async.StartImmediate
+        )
+        
+        
     member _.OpenCommand : ICommand =
         SimpleCommand(fun _ ->
             async {
@@ -19,13 +43,20 @@ type AppCommandsViewModel(icons: IIconService, showOpened: unit -> unit) =
 
     member _.SaveCommand : ICommand =
         SimpleCommand(fun _ ->
-            GlamourFile.saveInteractive false |> Async.StartImmediate
+            GlamourFile.saveInteractive () |> Async.StartImmediate
         )
         
         
     member _.SaveAsCommand : ICommand =
         SimpleCommand(fun _ ->
-            GlamourFile.saveInteractive true |> Async.StartImmediate    
+            GlamourFile.saveInteractive () |> Async.StartImmediate    
+        )
+        
+        
+    member val SaveIncrementalCommand : SimpleCommand =
+        SimpleCommand(
+            (fun _ -> GlamourFile.saveIncremental () |> Async.StartImmediate),
+            (fun _ -> GlamourFile.canSaveIncremental ())
         )
         
         

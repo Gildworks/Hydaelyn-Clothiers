@@ -5,6 +5,8 @@ open Hydaelyn_Clothiers.Services.EquipSlot
 open System
 open System.Numerics
 
+open xivModdingFramework.Exd.Enums
+open xivModdingFramework.Exd.FileTypes
 open xivModdingFramework.General.DataContainers
 open xivModdingFramework.General.Enums
 open xivModdingFramework.Items.Categories
@@ -61,6 +63,9 @@ module CharacterOptions =
         | XivSubRace.Miqote_Seeker -> "Seekers of the Sun"
         | XivSubRace.Roegadyn_SeaWolf -> "Sea Wolf"
         | _ -> frameworkName
+        
+    let tribeShortName (tribe: XivSubRace) : string =
+        displayNameParts tribe |> snd
 
     let raceDisplayName (race: XivBaseRace) : string =
         match tribesForRace race with
@@ -154,12 +159,248 @@ module CharacterParts =
 
 
 module CharaMakeIcons =
-    //TODO: Integrate hairstyle icons first, they're the easiest
-    //      Follow with tails and ears, as they should be similarly easy (double check they exist)
-    //      The last one should be things like facial features and facepaint and tattoos and all
-    //          These ones are different because they modify a model rather than selecting a different one
-    //          So I imagine the path to them might be similarly weird.
-    ()
+    let private blockRaceCodes : string list =
+        [
+            "0101"; "0201" //Hyur Midlander
+            "0301"; "0401" //Hyur Highlander
+            "0501"; "0601" //Elezen
+            "0701"; "0801" //Miqo'te
+            "0901"; "1001" //Roegadyn
+            "1101"; "1201" //Lallafell
+            "1301"; "1401" //Au Ra
+            "1501"; "1601" //Hrothgar
+            "1701"; "1801" //Viera
+        ]
+    
+    [<Literal>]
+    let private blockSize = 130
+    
+    let private loadHairIcons () : Async<Map<string, Map<int, int>>> =
+        async {
+            let! rows = Ex().ReadExData(XivEx.charamakecustomize) |> Async.AwaitTask
+            let value (row: Ex.ExdRow) (index: int) =
+                try
+                    match row.GetColumn(index) with
+                    | null -> 0
+                    | v -> Convert.ToInt32 v
+                with _ -> 0
+            
+            let block (index: int) =
+                let first = 1 + index * blockSize
+                [
+                    for r in first .. first + blockSize - 1 do
+                        match rows.TryGetValue r with
+                        | true, row ->
+                            let feature, icon = value row 0, value row 1
+                            if feature > 0 && icon > 0 then yield feature, icon
+                        | _ -> ()
+                ]
+                |> Map.ofList
+            return
+                blockRaceCodes
+                |> List.mapi (fun index code -> code, block index)
+                |> Map.ofList
+        }
+        
+    let private hairCache =
+        Hydaelyn_Clothiers.Services.AsyncCache<Map<string, Map<int, int>>>(loadHairIcons)
+        
+    let hairIconTable () : Async<Map<string, Map<int, int>>> =
+        hairCache.Get()
+        
+    let hairIconsFor (table: Map<string, Map<int, int>>) (race: XivRace) : Map<int, int> =
+        table |> Map.tryFind (race.GetRaceCode()) |> Option.defaultValue Map.empty
+        
+    let private creatorRace : Map<string, int * bool> =
+        Map [
+            "0101", (1, false); "0201", (1, true)
+            "0301", (1, false); "0401", (1, true)
+            "0501", (2, false); "0601", (2, true)
+            "0701", (3, false); "0801", (3, true)
+            "0901", (4, false); "1001", (4, true)
+            "1101", (5, false); "1201", (5, true)
+            "1301", (6, false); "1401", (6, true)
+            "1501", (7, false); "1601", (7, true)
+            "1701", (8, false); "1801", (8, true)
+        ]
+        
+    //NPC parts don't usually have icons, so we filter them out here.
+    let private isPlayerPart (partNumber: int) =
+        partNumber < 200 && partNumber % 100 >= 1 && partNumber % 100 <= 10
+        
+    let private iconFromId (family: int) (race: XivRace) (partNumber: int) : int =
+        if not (isPlayerPart partNumber) then 0
+        else
+            match creatorRace.TryFind(race.GetRaceCode()) with
+            | None -> 0
+            | Some (raceIndex, isFemale) ->
+                let firstTribe = 130000 + raceIndex * 1000 + (if isFemale then 200 else 0)
+                let iconForType = if partNumber >= 101 then firstTribe + 500 else firstTribe
+                iconForType + family + (partNumber % 100)
+                
+    let faceIcon : XivRace -> int -> int = iconFromId 100
+    let partIcon : XivRace -> int -> int = iconFromId 190
+    
+
+module CharaMakeMenus =
+    //Menu indices are not a reliable way of knowing which feature the menu is affecting.
+    //This is because the different races have different features that can be adjusted (eg some races have tails)
+    //Rather than doing this in a sane way and appending different features to the END of a standardized list of
+    //menu options, FFXIV decided to insert the features where they are in the menu, shifting other later features
+    //down further in the list. Since that makes it particularly susceptible to a patch reordering things, we don't
+    //want to rely on hard-coded offsets or columns, we just search for each individual option manually.
+    //The benefit to this is that newly added features don't break currently existing ones (hopefully).
+    
+    [<Literal>]
+    let private firstStruct = 0
+    [<Literal>]
+    let private structStride = 123
+    [<Literal>]
+    let private structCount = 20
+    
+    //Offsets
+    [<Literal>]
+    let private menuOffset = 0
+    [<Literal>]
+    let private customizeOffset = 2
+    [<Literal>]
+    let private firstParamOffset = 3
+    [<Literal>]
+    let private menuTypeOffset = 110
+    [<Literal>]
+    let private optionCountOffset = 111
+    [<Literal>]
+    let private paramCount = 106
+    
+    //Actually stable (for now, at least) indices
+    [<Literal>]
+    let Face = 5
+    [<Literal>]
+    let hair = 6
+    [<Literal>]
+    let Tail = 22
+    [<Literal>]
+    let Ear = 22
+    [<Literal>]
+    let FacePaint = 24
+    [<Literal>]
+    let FacialFeatures = 12
+    
+    //Tribe and Gender column indices, since these determine which actual row of the charamakecustomize sheet we use.
+    [<Literal>]
+    let private tribeColumn = 3534
+    [<Literal>]
+    let private genderColumn = 3535
+    
+    //What type of control the menu item uses (eg color picker vs icon)
+    [<Literal>]
+    let PlainList = 0 //Multi-selectors and the like
+    [<Literal>]
+    let IconList = 1
+    [<Literal>]
+    let ToggleList = 4 //Things like radio menus
+    
+    type Menu =
+        {
+            Customize   : int
+            MenuType    : int
+            Options     : int list
+        }
+        
+    //The sheets are chaotic, here we conform it to an actually sane schema
+    let private logicalOrder (row: Ex.ExdRow) =
+        let columns = row.Columns
+        [|
+            0 .. columns.Count - 1
+        |]
+        |> Array.sortBy (fun i ->
+            let struct (offset, _) = columns[i]
+            offset
+        )
+        
+    let private loadMenus () : Async<Map<int * int, Menu list>> =
+        async {
+            let! rows = Ex().ReadExData(XivEx.charamaketype) |> Async.AwaitTask
+            let order =
+                rows.Values
+                |> Seq.tryHead
+                |> Option.map logicalOrder
+                |> Option.defaultValue [||]
+            
+            let value (row: Ex.ExdRow) (logical: int) =
+                if logical < 0 || logical >= order.Length then 0
+                else
+                    match row.GetColumn(order[logical]) with
+                    | null -> 0
+                    | :? string -> 0
+                    | v -> try Convert.ToInt32 v with _ -> 0
+                    
+            let menusOf (row: Ex.ExdRow) =
+                [
+                    for slot in 0 .. structCount - 1 do
+                        let start = firstStruct + slot * structStride
+                        if value row (start + menuOffset) > 0 then
+                            let count = min(value row (start + optionCountOffset)) paramCount
+                            yield
+                                {
+                                    Customize = value row (start + customizeOffset)
+                                    MenuType = value row (start + menuTypeOffset)
+                                    Options =
+                                        [ for k in 0 .. count - 1 -> value row (start + firstParamOffset + k) ]
+                                }
+                ]
+                
+            return
+                [
+                    for row in rows.Values do
+                        let key = value row tribeColumn, value row genderColumn
+                        if fst key > 0 then yield key, menusOf row
+                ]
+                |> Map.ofList
+        }
+        
+    let private menuCache =
+        Hydaelyn_Clothiers.Services.AsyncCache<Map<int * int, Menu list>>(loadMenus)
+        
+    let menuTable () : Async<Map<int * int, Menu list>> = menuCache.Get()
+    
+    let find (table: Map<int * int, Menu list>) (tribe: XivSubRace) (gender: XivGender) (customize: int) =
+        let key = int tribe + 1, (if gender = XivGender.Female then 1 else 0)
+        table
+        |> Map.tryFind key
+        |> Option.bind (List.tryFind (fun menu -> menu.Customize = customize))
+        
+    let isSecondClan (tribe: XivSubRace) = (int tribe) % 2 = 1
+    
+    let clanPartOffset (tribe: XivSubRace) =
+        if isSecondClan tribe then 100 else 0
+        
+    let offered (menu: Menu option) (clanOffset: int) (partNumbers: int list) : Map<int, int> =
+        match menu with
+        | None -> Map.empty
+        | Some m when m.MenuType = IconList && m.Customize = Face ->
+            m.Options
+            |> List.filter (fun icon -> icon > 0)
+            |> List.map (fun icon -> clanOffset + (icon % 100), icon)
+            |> Map.ofList
+        | Some m ->
+            let clanParts =
+                let mine =
+                    partNumbers
+                    |> List.filter (fun n ->
+                        if clanOffset > 0 then n >= 100 && n < 200 else n >=1 && n < 100    
+                    )
+                if List.isEmpty mine then partNumbers |> List.filter (fun n -> n >= 1 && n < 200)
+                else mine
+                |> List.sort
+            let icons = m.Options |> List.filter (fun icon -> icon > 0)
+            let hasIcons = m.MenuType = IconList && not (List.isEmpty icons)
+            clanParts
+            |> List.truncate (List.length m.Options)
+            |> List.mapi (fun i number ->
+                number, (if hasIcons && i < List.length icons then icons[i] else 0)    
+            )
+            |> Map.ofList
 
 
 module ColorPalette =

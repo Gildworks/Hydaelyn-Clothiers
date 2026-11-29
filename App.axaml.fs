@@ -42,8 +42,6 @@ type App() =
             
     do
         Log.Logger <- logger
-        Log.Information("Logging Started")
-
 
     // Get the XIVModdingFramework Initialization state
     let tryFFInit =
@@ -73,13 +71,15 @@ type App() =
 
     override this.OnFrameworkInitializationCompleted() =
         ThemeService.initialize ()
-        
+        DocumentState.initialize ()
+               
         Startup.run tryFFInit
         
         match this.ApplicationLifetime with
         | :? IClassicDesktopStyleApplicationLifetime as desktopLifetime ->   
             nav.Navigate(homeVm)
             let window = MainWindow(DataContext = MainViewModel(tryFFInit, nav, icons))
+            //Check for updates once the window is open
             window.Opened.Add(fun _ -> Async.Start(UpdateService.checkForUpdates ()))
             desktopLifetime.MainWindow <- window
         | :? ISingleViewApplicationLifetime as singleViewLifetime ->

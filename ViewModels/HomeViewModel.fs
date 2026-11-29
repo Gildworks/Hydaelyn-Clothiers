@@ -1,5 +1,7 @@
 ﻿namespace Hydaelyn_Clothiers.ViewModels
 
+open System
+open System.IO
 open ConfigService
 
 open System.Windows.Input
@@ -35,8 +37,45 @@ open Hydaelyn_Clothiers.ViewModels.Navigation
 //      Default presets should show off features unique to Hydaelyn Clothiers
 //      Maybe include a few Easter egg glamours as defaults, with low chance of loading (eg, NPC copies, pop culture characters, my own character, etc) with additional fun metadata
 
+type CharacterSlotViewModel(number: int, document: CharacterDocument.CharacterDocument option, activate: int -> unit) =
+    inherit ViewModelBase()
+    
+    member _.Label = $"Plate {number}"
+    member _.IsFilled = document.IsSome
+    member _.IsActive = (CharacterDocument.activeSlot () = number)
+    member _.Name =
+        match document with
+        | Some d -> CharacterDocument.describe d
+        | None -> "Empty"
+    
+    member _.Detail =
+        match document with
+        | Some _ -> "Saved Default"
+        | None -> ""
+    
+    member _.SelectCommand : ICommand =
+        SimpleCommand(fun _ -> if document.IsSome then activate number)
+        
+        
+type RecentFileViewModel(path: string, activate: string -> unit) =
+    inherit ViewModelBase()
+    
+    member _.Path = path
+    member _.Name = Path.GetFileNameWithoutExtension path
+    member _.Detail : string | null =
+        if RecentFiles.exists path then
+            match Path.GetDirectoryName path with
+            | null
+            | "" -> path
+            | folder -> Path.GetFileName folder
+        else "Missing"
+        
+    member _.IsMissing = not (RecentFiles.exists path)
+    member _.OpenCommand : ICommand =
+        SimpleCommand(fun _ -> activate path)
+    
 
-type HomeViewModel(initState: InitializationState, navigator: INavigator, icons: IIconService) =
+type HomeViewModel(initState: InitializationState, navigator: INavigator, icons: IIconService) as this =
     inherit ViewModelBase()
     
     let crafterLevels =
@@ -47,6 +86,38 @@ type HomeViewModel(initState: InitializationState, navigator: INavigator, icons:
             |> Option.defaultValue Map.empty
         | _ -> Map.empty
         
+    let openCharacter (document: CharacterDocument.CharacterDocument) =
+        async {
+            do! CharacterDocument.apply document
+            AppWindows.onUi (fun () -> navigator.Navigate (CharacterViewModel()))
+        } |> Async.StartImmediate
+        
+    let openGlamourFile (path: string) =
+        async {
+            match! GlamourFile.openFile path with
+            | Ok result ->
+                if not result.Missing.IsEmpty then
+                    do! AppWindows.inform
+                            "Open Glamour"
+                            ("Some equipped items are no longer in the game data and have been removed: "
+                             + String.Join(", ", result.Missing) + ".")
+                AppWindows.onUi (fun () -> navigator.Navigate (GlamourViewModel(icons, crafterLevels)))
+            | Error message ->
+                do! AppWindows.inform "Open Glamour" $"The file could not be opened. {message}"
+                AppWindows.onUi (fun () ->
+                    RecentFiles.forget path
+                    this.RefreshRecent()
+                )
+        } |> Async.StartImmediate
+        
+    let mutable recent : RecentFileViewModel list = List.empty
+    
+    let selectSlot (number: int) =
+        CharacterDocument.setActiveSlot number
+        this.RaisePropertyChanged(nameof this.CharacterSlots)
+        
+    do
+        recent <- RecentFiles.list () |> List.truncate 6 |> List.map (fun path -> RecentFileViewModel(path, openGlamourFile))
         
     member val ShowFirstTimeSetup =
         match initState with
@@ -64,6 +135,25 @@ type HomeViewModel(initState: InitializationState, navigator: INavigator, icons:
         | InvalidGamePath -> "Configuration is present and valid, but the game path is invalid. Will show the game path dialog."
         | InvalidConfig msg -> $"Configuration is present but invalid. {msg} Showing first time setup."
         | NoConfig -> "Configuration not found. Showing first time setup."
+        
+        
+    member this.CharacterSlots : CharacterSlotViewModel list =
+        let saved = CharacterDocument.savedDefault ()
+        [
+            for index in 1 .. CharacterDocument.PlateCount ->
+                CharacterSlotViewModel(index, (if index = 1 then saved else None), selectSlot)
+        ]
+        
+    member _.RecentFiles : RecentFileViewModel list = recent
+    member _.HasRecentFiles = not (List.isEmpty recent)
+    
+    member this.RefreshRecent() =
+        recent <- RecentFiles.list () |> List.truncate 6 |> List.map (fun path -> RecentFileViewModel(path, openGlamourFile))
+        this.RaisePropertyChanged(nameof this.RecentFiles)
+        this.RaisePropertyChanged(nameof this.HasRecentFiles)
+        
+    member _.FeaturedPlacedholders = [1 .. 4]
+    
 
     member _.NewCharacterCommand : ICommand =
         SimpleCommand(fun _ ->

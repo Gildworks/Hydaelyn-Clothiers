@@ -12,6 +12,7 @@ open System
 open System.IO
 open System.Text.Json
 open System.Text.Json.Nodes
+open System.Text.RegularExpressions
 
 //.glamf filetype. A full character including customizations and gear
 [<Literal>]
@@ -56,6 +57,18 @@ let currentFile () = currentPath
 
 let private replaced = Event<unit>()
 let Replaced = replaced.Publish
+let private fileChanged = Event<unit>()
+let FileChanged = fileChanged.Publish
+
+let private setCurrentFile (path: string option) =
+    currentPath <- path
+    path |> Option.iter RecentFiles.remember
+    AppWindows.onUi (fun () ->
+        DocumentState.setBaseline ()
+        fileChanged.Trigger()
+    )
+
+let forget () = setCurrentFile None
 
 //Writing glamf file
 let private text (v: string) : JsonNode = JsonValue.Create(v) :> JsonNode
@@ -248,23 +261,72 @@ let openInteractive () : Async<bool> =
                 return false
     }
     
-    
-let saveInteractive (saveAs: bool) : Async<unit> =
+let private writeTo (path: string) : Async<unit> =
     async {
-        let! target =
-            match currentPath with
-            | Some path when not saveAs -> async.Return (Some path)
-            | _ ->
-                let suggested =
-                    currentPath
-                    |> Option.map Path.GetFileName
-                    |> Option.defaultValue $"Glamour.{Extension}"
-                AppWindows.saveFile "Save Glamour" "Hydaelyn Clothiers Full Glamour" Extension suggested (startFolder ())
-        match target with
+        remember path
+        match save path with
+        | Ok () -> ()
+        | Error message -> do! AppWindows.inform "Save Glamour" $"The glamour could not be saved. {message}"
+    }
+    
+let private ask () =
+    let suggested =
+        currentPath
+        |> Option.map Path.GetFileName
+        |> Option.defaultValue $"Glamour.{Extension}"
+    AppWindows.saveFile "Save Glamour" "Hydaelyn Clothiers Full Glamour" Extension suggested (startFolder ())
+    
+    
+let saveInteractive () : Async<unit> =
+    async {
+        match currentPath with
+        | Some path -> do! writeTo path
+        | None ->
+            match! ask () with
+            | Some path -> do! writeTo path
+            | None -> ()
+    }
+    
+let saveAsInteractive () : Async<unit> =
+    async {
+        match! ask () with
+        | Some path -> do! writeTo path
         | None -> ()
+    }
+    
+//Incremental Saves
+let private numbered = Regex(@"^(?<stem>.+?)_(?<number>\d{3,})$")
+let canSaveIncremental () = currentPath.IsSome
+
+let saveIncremental () : Async<unit> =
+    async {
+        match currentPath with
+        | None ->
+            do! AppWindows.inform
+                    "Save Incremental"
+                    "Incremental saves have to start from an existing saved glamour. Save normally first."
         | Some path ->
-            remember path
-            match save path with
-            | Ok () -> ()
-            | Error message -> do! AppWindows.inform "Save Glamour" $"The glamour file could not be saved. {message}"
+            let folder = Path.GetDirectoryName path
+            let stem =
+                let name = Path.GetFileNameWithoutExtension path
+                let matched = numbered.Match name
+                if matched.Success then matched.Groups.["stem"].Value else name
+                
+            let highest =
+                try
+                    Directory.GetFiles(folder, $"{stem}_*.{Extension}")
+                    |> Array.choose (fun existing ->
+                        let matched = numbered.Match(Path.GetFileNameWithoutExtension existing)
+                        if matched.Success && matched.Groups.["stem"].Value = stem then
+                            match Int32.TryParse matched.Groups.["number"].Value with
+                            | true, value -> Some value
+                            | _ -> None
+                        else None
+                    )
+                    |> Array.fold max 0
+                with ex ->
+                    Log.Warning("Could not list any other incremental saves beside {Path}: {Message}", path, ex.Message)
+                    0
+            let next = Path.Combine(folder, $"{stem}_%03d{highest + 1}.{Extension}")
+            do! writeTo next
     }

@@ -3,25 +3,188 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 			 xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:Class="Hydaelyn_Clothiers.Views.HomeView"
-			 x:DataType="vm:HomeViewModel">
-	<Grid ColumnDefinitions="*, 5, 5*">
-		<StackPanel Grid.Column="0">
-			<TextBlock HorizontalAlignment="Stretch" Margin="20">
-				Hydaelyn <LineBreak />
-				Clothiers
-			</TextBlock>
-			<Button Content="New Character" Command="{Binding NewCharacterCommand}" />
-			<Button Content="New Glamour" Command="{Binding NewGlamourCommand}" />
-			<Button Content="Recent Files" />
-			<Button Content="Open Character" />
-			<Button Content="Open Glamour" Command="{Binding OpenGlamourCommand}"/>
-			<Button Content="Explore Glamours" />
-		</StackPanel>
-		<GridSplitter Grid.Column="1" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
-		<Grid Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="DarkGray" Margin="0, 0, 20, 20">
+			 x:DataType="vm:HomeViewModel"
+             Background="{DynamicResource HcWindow}">
+	<UserControl.Styles>
+		<mi:MaterialIconStyles />
+	</UserControl.Styles>
+	
+	<UserControl.Resources>
+		<ControlTheme x:Key="HcPreviewSlot" TargetType="Border">
+			<Setter Property="Height" Value="152" />
+			<Setter Property="CornerRadius" Value="9" />
+			<Setter Property="Background" Value="{DynamicResource HcPanelAlt}" />
+			<Setter Property="BorderThickness" Value="1" />
+			<Setter Property="BorderBrush" Value="{DynamicResource HcLine}" />
+			<Setter Property="ClipToBounds" Value="True" />
+		</ControlTheme>
+	</UserControl.Resources>
+	
+	
+	<Grid ColumnDefinitions="248, 1, *">
+		<Border Grid.Column="0" Background="{DynamicResource HcPanel}">
+			<Grid RowDefinitions="Auto, *, Auto">
+				<StackPanel Grid.Row="0" Spacing="4" Margin="20 24 20 22">
+					<StackPanel Orientation="Horizontal" Spacing="11">
+						<Border Width="28" Height="28" CornerRadius="9" Background="{DynamicResource HcAccentGradient}" VerticalAlignment="Center" />
+						<StackPanel VerticalAlignment="Center">
+							<TextBlock Text="HYDAELYN" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource HcText}" />
+							<TextBlock Text="CLOTHIERS" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource HcText}" />
+						</StackPanel>
+					</StackPanel>
+				</StackPanel>
+				
+				<StackPanel Grid.Row="1" Spacing="6" Margin="14, 0">
+					<TextBlock Classes="hc-section" Text="CREATE" Margin="6, 0, 0, 4" />
 
-		</Grid>
+					<Button Classes="hc-cmd accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding NewCharacterCommand}">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<mi:MaterialIcon Kind="AccountPlusOutline" Width="16" Height="16" />
+							<TextBlock Text="New Character" />
+						</StackPanel>
+					</Button>
+
+					<Button Classes="hc-cmd" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding NewGlamourCommand}">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<mi:MaterialIcon Kind="Hanger" Width="16" Height="16" />
+							<TextBlock Text="New Glamour" />
+						</StackPanel>
+					</Button>
+
+					<TextBlock Classes="hc-section" Text="OPEN" Margin="6, 14, 0, 4" />
+
+					<Button Classes="hc-cmd" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding OpenGlamourCommand}">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<mi:MaterialIcon Kind="FolderOutline" Width="16" Height="16" />
+							<TextBlock Text="Open Glamour" />
+						</StackPanel>
+					</Button>
+
+					<Button Classes="hc-cmd" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" IsEnabled="False" ToolTip.Tip="Coming Soon!">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<mi:MaterialIcon Kind="AccountOutline" Width="16" Height="16" />
+							<TextBlock Text="Open Character" />
+						</StackPanel>
+					</Button>
+
+					<Button Classes="hc-cmd" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" IsEnabled="False" ToolTip.Tip="Coming Soon!">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<mi:MaterialIcon Kind="CompassOutline" Width="16" Height="16" />
+							<TextBlock Text="Explore Glamours" />
+						</StackPanel>
+					</Button>
+				</StackPanel>
+			</Grid>
+		</Border>
+
+		<Rectangle Grid.Column="1" Fill="{DynamicResource HcLine}" />
+		
+		<!-- Main Area -->
+		<ScrollViewer Grid.Column="2" Background="{DynamicResource HcCanvas}">
+			<StackPanel Spacing="30" Margin="26 26 26 34">
+				
+				<!-- Plates -->
+				<StackPanel Spacing="12">
+					<Grid ColumnDefinitions="Auto, *">
+						<TextBlock Grid.Column="0" Classes="hc-section" Text="DEFAULT CHARACTERS" VerticalAlignment="Center" />
+					</Grid>
+					<ItemsControl ItemsSource="{Binding CharacterSlots}">
+						<ItemsControl.ItemsPanel>
+							<ItemsPanelTemplate>
+								<StackPanel Orientation="Horizontal" Spacing="14" />
+							</ItemsPanelTemplate>
+						</ItemsControl.ItemsPanel>
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="vm:CharacterSlotViewModel">
+								<Button Classes="hc-card" Width="176" Padding="10" IsEnabled="{Binding IsFilled}" Command="{Binding SelectCommand}"
+										ToolTip.Tip="Set this plate as the default character" HorizontalContentAlignment="Stretch">
+									<StackPanel Spacing="9">
+										<Panel>
+											<Border Theme="{StaticResource HcPreviewSlot}">
+												<mi:MaterialIcon Kind="AccountOutline" Width="40" Height="40" 
+												                 HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource HcLineStrong}" />
+											</Border>
+											<Border IsVisible="{Binding IsActive}" Background="{DynamicResource HcAccent}" 
+											        CornerRadius="7" Padding="7, 2" Margin="7" HorizontalAlignment="Left" VerticalAlignment="Top">
+												<TextBlock Classes="hc-mono" Text="ACTIVE" Foreground="{DynamicResource HcOnAccent}" />
+											</Border>
+										</Panel>
+										<StackPanel Spacing="2">
+											<TextBlock Classes="hc-slot-label" Text="{Binding Label}" />
+											<TextBlock Classes="hc-value" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+											<TextBlock Classes="hc-hint" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+										</StackPanel>
+									</StackPanel>
+								</Button>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</StackPanel>
+				
+				<!-- Recent Files -->
+				<StackPanel Spacing="12">
+					<TextBlock Classes="hc-section" Text="RECENT" />
+					<TextBlock Classes="hc-hint" IsVisible="{Binding !HasRecentFiles}" Text="Recently saved or opened glamours." />
+					<ItemsControl ItemsSource="{Binding RecentFiles}" IsVisible="{Binding HasRecentFiles}">
+						<ItemsControl.ItemsPanel>
+							<ItemsPanelTemplate>
+								<StackPanel Orientation="Horizontal" Spacing="14" />
+							</ItemsPanelTemplate>
+						</ItemsControl.ItemsPanel>
+						<ItemsControl.ItemTemplate>
+							<DataTemplate DataType="vm:RecentFileViewModel">
+								<Button Classes="hc-card" Width="176" Padding="10" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Path}" HorizontalContentAlignment="Stretch">
+									<StackPanel Spacing="9">
+										<Border Theme="{StaticResource HcPreviewSlot}">
+											<mi:MaterialIcon Kind="Hanger" Width="38" Height="38" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource HcLineStrong}" />
+										</Border>
+										<StackPanel Spacing="2">
+											<TextBlock Classes="hc-value" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+											<TextBlock Classes="hc-hint" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+										</StackPanel>
+									</StackPanel>
+								</Button>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</StackPanel>
+				
+				<!-- Featured Glamours; Coming Soon -->
+				<StackPanel Spacing="12">
+					<Grid ColumnDefinitions="Auto, Auto, *">
+						<TextBlock Grid.Column="0" Classes="hc-section" Text="FEATURED GLAMOURS" VerticalAlignment="Center" />
+						<Border Grid.Column="1" Classes="hc-count" Margin="9, 0, 0, 0" VerticalAlignment="Center">
+							<TextBlock Classes="hc-mono" Text="COMING SOON" />
+						</Border>
+					</Grid>
+					<ItemsControl ItemsSource="{Binding FeaturedPlaceholders}">
+						<ItemsControl.ItemsPanel>
+							<ItemsPanelTemplate>
+								<StackPanel Orientation="Horizontal" Spacing="14" />
+							</ItemsPanelTemplate>
+						</ItemsControl.ItemsPanel>
+						<ItemsControl.ItemTemplate>
+							<DataTemplate>
+								<Border Classes="hc-card" Width="176" Padding="10" Opacity="0.55">
+									<StackPanel Spacing="9">
+										<Border Theme="{StaticResource HcPreviewSlot}">
+											<mi:MaterialIcon Kind="ImageOutline" Width="38" Height="38" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource HcLineStrong}" />
+										</Border>
+										<StackPanel Spacing="2">
+											<TextBlock Classes="hc-value" Text="Coming soon" />
+											<TextBlock Classes="hc-hint" Text="Community glamour" />
+										</StackPanel>
+									</StackPanel>
+								</Border>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</StackPanel>
+				
+			</StackPanel>
+		</ScrollViewer>
 	</Grid>
 </UserControl>
