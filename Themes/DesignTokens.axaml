@@ -53,7 +53,7 @@
             
             <Color x:Key="HcTextColor">#ECE6D7</Color>
             <Color x:Key="HcText2Color">#AFA898</Color>
-            <Color x:Key="HcText3Color">#88817E</Color>
+            <Color x:Key="HcText3Color">#99917E</Color>
             
             <Color x:Key="HcSelectedRowColor">#322A17</Color>
             <Color x:Key="HcGlassColor">#A81C1912</Color>
@@ -123,7 +123,7 @@
     <SolidColorBrush x:Key="HcAccent" Color="{DynamicResource HcAccentColor}" />
     <SolidColorBrush x:Key="HcAccentBright" Color="{DynamicResource HcAccentBrightColor}" />
     <SolidColorBrush x:Key="HcOnAccent" Color="{DynamicResource HcOnAccentColor}" />
-    <SolidColorBrush x:Key="HcAccentSoft" Color="{DynamicResource HcAccentColor}" />
+    <SolidColorBrush x:Key="HcAccentSoft" Color="{DynamicResource HcAccentSoftColor}" />
     <SolidColorBrush x:Key="HcAccentText" Color="{DynamicResource HcAccentTextColor}" />
     
     <SolidColorBrush x:Key="TextControlBackground" Color="{DynamicResource HcPanelAltColor}" />

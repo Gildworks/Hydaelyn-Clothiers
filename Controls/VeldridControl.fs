@@ -6,7 +6,6 @@ open Avalonia.Media
 open Avalonia.Media.Imaging
 open Avalonia.Platform
 
-open Hydaelyn_Clothiers.Services.CharacterItem
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.EquipSlot
 open Hydaelyn_Clothiers.Services.Materials
@@ -25,7 +24,6 @@ open System.Threading
 open Veldrid
 
 open xivModdingFramework.Materials.DataContainers
-open xivModdingFramework.Items.Interfaces
 
 
 type RenderSurfaceHost() as this =
@@ -181,6 +179,9 @@ type VeldridControl() as this =
                 let r = new VeldridRenderer(w, h, None, camera)
                 renderer <- Some r
                 r
+                
+        //Turntable functionality
+        camera.Advance()
 
         if paletteDirty then
             paletteDirty <- false
@@ -240,7 +241,7 @@ type VeldridControl() as this =
             
     let mutable frameFails = 0
 
-    let onRenderTick (elapsed: TimeSpan) =
+    let onRenderTick (_: TimeSpan) =
         try
             renderFrame ()
         with ex ->
@@ -256,12 +257,15 @@ type VeldridControl() as this =
 
         if not uiEventsAttached then
             uiEventsAttached <- true
-            UIEvents.Raised.Add(fun name -> this.HandleUiEvent name)
+            UIEvents.Raised.Add(this.HandleUiEvent)
             RenderPane.cleanup <- Some (fun () -> this.Cleanup())
 
         if not renderCallbackAttached then
-            let topLevel = TopLevel.GetTopLevel(this)
-            if topLevel <> null then
+            let topLevel =
+                TopLevel.GetTopLevel(this)
+                |> Option.ofObj
+            match topLevel with
+            | Some topLevel ->               
                 topLevel.RequestAnimationFrame(
                     Action<TimeSpan>(fun ts ->
                         onRenderTick ts
@@ -271,6 +275,7 @@ type VeldridControl() as this =
                     )
                 )
                 renderCallbackAttached <- true
+            | _ -> ()
 
     member private this.ReleaseGpuResources() =
         buildCts |> Option.iter (fun cts -> cts.Cancel())
@@ -287,17 +292,22 @@ type VeldridControl() as this =
     override this.OnDetachedFromVisualTree(e) =
         base.OnDetachedFromVisualTree(e)
         isAttached <- false
-
+        
     member private this.ReRegisterRenderCallback() =
-        let topLevel = TopLevel.GetTopLevel(this)
-        if topLevel <> null && not isDisposed then
+        let topLevel =
+            TopLevel.GetTopLevel(this)
+            |> Option.ofObj
+        match topLevel with
+        | Some topLevel when not isDisposed ->
             topLevel.RequestAnimationFrame(
                 Action<TimeSpan>(fun ts ->
                     onRenderTick ts
                     if not isDisposed then
                         this.ReRegisterRenderCallback()
-                )
+                )    
             )
+        | _ -> ()
+
 
     override _.Render(context: DrawingContext) =
         match frontBitmap with

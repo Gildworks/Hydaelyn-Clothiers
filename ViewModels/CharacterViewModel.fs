@@ -369,6 +369,12 @@ type CharacterViewModel() as this =
 
                 let! parts = CharacterParts.getCharacterParts()
                 _allParts <- parts
+                
+                let! hairIcons = CharaMakeIcons.hairIconTable()
+                _hairIcons <- hairIcons
+                
+                let! menus = CharaMakeMenus.menuTable()
+                _menus <- menus
 
                 this.RefreshPartOptions()
                 do! this.LoadPalettesAsync()

@@ -90,6 +90,7 @@
     <Compile Include="Views\Settings\DefaultsView.axaml.fs" />
     <Compile Include="Views\FirstRunView.axaml.fs" />
     <Compile Include="Views\TeamCraftExportView.axaml.fs" />
+    <Compile Include="Controls\GenericControls.fs" />
     <Compile Include="Controls\VeldridControl.fs" />
     <Compile Include="ViewLocator.fs" />
     <Compile Include="App.axaml.fs" />

@@ -24,6 +24,7 @@ type GearItemViewModel(item: GearItem, isEquipped: bool) =
     member _.Name = item.Item.Name
     member _.Icon : Task<Bitmap | null> = item.Icon
     member _.Rarity = item.Rarity
+    member _.RarityName = string item.Rarity
     member _.IsEquipped = isEquipped
     member _.LevelText = $"iLvl {item.ItemLevel} · Lvl {item.CharacterLevel}"
     member _.SourceText =

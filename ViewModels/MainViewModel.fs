@@ -12,6 +12,7 @@ open Hydaelyn_Clothiers.Services.CharacterItem
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.ViewModels.Navigation
 
+open Serilog
 open xivModdingFramework.General.Enums
 
 
@@ -46,7 +47,7 @@ type MainViewModel(initState: InitializationState, navigator: INavigator, icons:
         
         let stageChrome =
             [
-                "IsRenderBuys"; "StatusPillLabel"; "PreviewLabel"; "FacingLabel"; "ZoomPercentText"
+                "IsRenderBusy"; "StatusPillLabel"; "PreviewLabel"; "FacingLabel"; "ZoomPercentText"
                 "IsOrbitTool"; "IsPanTool"; "IsZoomTool"
                 "OrbitOnLeft"; "OrbitOnRight"; "PanOnLeft"; "PanOnRight"; "ZoomOnLeft"; "ZoomOnRight"
                 "CameraLegendLeft"; "CameraLegendRight"; "IsTurntable"

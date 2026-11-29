@@ -25,7 +25,7 @@
 				              ToolTip.Tip="{Binding BlockedBy}"
 				              PointerReleased="OnSlotRightClick"
 				              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-					<Grid ColumnDefinitions="Auto, * Auto, Auto" Height="44">
+					<Grid ColumnDefinitions="Auto, *, Auto, Auto" Height="44">
 						<Border Grid.Column="0" Width="34" Height="34" CornerRadius="9"
 						        Background="{DynamicResource HcPanelAlt}" ClipToBounds="True"
 						        VerticalAlignment="Center">
@@ -116,5 +116,506 @@
 				</Border>
 			</StackPanel>
 		</DataTemplate>
-	</UserControl.Resources>	
+		
+		<!-- Advanced View Slots -->
+		<DataTemplate x:Key="CompactSlotRow" DataType="vm:SlotViewModel">
+			<RadioButton Classes="hc-compact-slot" GroupName="AdvancedSlot" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+			             IsChecked="{Binding IsActive, Mode=OneWay}"
+			             Command="{Binding ActivateCommand}"
+			             IsEnabled="{Binding IsEnabled}"
+			             ToolTip.Tip="{Binding BlockedBy}"
+			             PointerReleased="OnSlotRightClick">
+				<Grid ColumnDefinitions="Auto, *, Auto" Height="36">
+					<Border Grid.Column="0" Width="28" Height="28" CornerRadius="7" 
+					        Background="{DynamicResource HcPanelAlt}" ClipToBounds="True" VerticalAlignment="Center">
+						<Image Source="{Binding Icon}" Stretch="Uniform" />
+					</Border>
+					
+					<StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8, 0">
+						<TextBlock Classes="hc-slot-label" Text="{Binding Label}" />
+						<TextBlock Classes="hc-mono" Text="{Binding ItemName}"
+						           IsVisible="{Binding IsEnabled}" TextTrimming="CharacterEllipsis"
+						           Foreground="{DynamicResource HcText}" />
+						<TextBlock Classes="hc-mono" Text="{Binding BlockedBy, StringFormat='Locked from {0}'}"
+						           IsVisible="{Binding IsLocked}" TextTrimming="CharacterEllipsis" />
+					</StackPanel>
+					
+					<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+						<Border Width="12" Height="12" CornerRadius="4" Tag="1"
+						        Background="{Binding Dye1Brush}" BorderBrush="{DynamicResource HcLineStrong}" BorderThickness="1"
+						        IsVisible="{Binding EnableDye1}" PointerReleased="OnDyeRightClick" ToolTip.Tip="{Binding Dye1Name}" />
+						<Border Width="12" Height="12" CornerRadius="4" Tag="2"
+						        Background="{Binding Dye2Brush}" BorderBrush="{DynamicResource HcLineStrong}" BorderThickness="1"
+						        IsVisible="{Binding EnableDye2}" PointerReleased="OnDyeRightClick" ToolTip.Tip="{Binding Dye2Name}" />
+						<mi:MaterialIcon Kind="LockOutline" Width="13" Height="13" IsVisible="{Binding IsLocked}" Foreground="{DynamicResource HcText3}" />
+					</StackPanel>
+				</Grid>
+			</RadioButton>
+		</DataTemplate>
+		
+		<DataTemplate x:Key="GearRow" DataType="vm:GearItemViewModel">
+			<Grid ColumnDefinitions="Auto, *, Auto" Height="30">
+				<Border Grid.Column="0" Width="26" Height="26" CornerRadius="7" VerticalAlignment="Center"
+				        Background="{DynamicResource HcPanelAlt}" ClipToBounds="True">
+					<Image Source="{Binding Icon^}" Stretch="Uniform" />
+				</Border>
+				<TextBlock Grid.Column="1" Classes="hc-value" Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+				           VerticalAlignment="Center" Margin="9, 0, 9, 0" />
+				<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+					<Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{Binding Rarity, Converter={StaticResource RarityBrush}}" />
+					<TextBlock Classes="hc-mono" Text="{Binding RarityName}" VerticalAlignment="Center" />
+				</StackPanel>
+			</Grid>
+		</DataTemplate>
+		
+		<!-- A row of Cards in the advanced view -->
+		<DataTemplate x:Key="WardrobeRow">
+			<ItemsControl ItemsSource="{Binding}">
+				<ItemsControl.ItemsPanel>
+					<ItemsPanelTemplate>
+						<UniformGrid Columns="{Binding $parent[UserControl].((vm:GlamourViewModel)DataContext).WardrobeColumns}" />
+					</ItemsPanelTemplate>
+				</ItemsControl.ItemsPanel>
+				<ItemsControl.ItemTemplate>
+					<DataTemplate DataType="vm:GearItemViewModel">
+						<Button Classes="hc-card" Margin="4" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+						        Command="{Binding $parent[UserControl].((vm:GlamourViewModel)DataContext).EquipFromWardrobeCommand}"
+						        CommandParameter="{Binding}">
+							<StackPanel>
+								<Panel Height="104" Background="{DynamicResource HcPanelAlt}">
+									<Image Source="{Binding Icon^}" Stretch="Uniform" Margin="10" />
+									<Border Margin="7" CornerRadius="7" Padding="6, 2" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+									        Background="{DynamicResource HcPanel}"
+									        BorderBrush="{DynamicResource HcLine}" BorderThickness="1">
+										<StackPanel Orientation="Horizontal" Spacing="5">
+											<Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{Binding Rarity, Converter={StaticResource RarityBrush}}" />
+											<TextBlock Classes="hc-mono" Text="{Binding RarityName}" VerticalAlignment="Center" />
+										</StackPanel>
+									</Border>
+									
+									<Border Width="18" Height="18" CornerRadius="9" Margin="8"
+									        HorizontalAlignment="Right" VerticalAlignment="Top"
+									        IsVisible="{Binding IsEquipped}" Background="{DynamicResource HcAccent}">
+										<mi:MaterialIcon Kind="Check" Width="12" Height="12" Foreground="{DynamicResource HcOnAccent}" />
+									</Border>
+								</Panel>
+								
+								<StackPanel Margin="9, 7, 9, 9" Spacing="2">
+									<TextBlock Classes="hc-value" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+									<TextBlock Classes="hc-mono" Text="{Binding LevelText}" />
+									<Grid ColumnDefinitions="*, Auto">
+										<TextBlock Grid.Column="0" Classes="hc-mono" Text="{Binding SourceText}" VerticalAlignment="Center"
+										           Foreground="{DynamicResource HcText3}" TextTrimming="CharacterEllipsis" />
+										<Button Grid.Column="1" Classes="hc-inline-clear" VerticalAlignment="Center"
+										        IsVisible="{Binding HasVariants}" ToolTip.Tip="More">
+											<mi:MaterialIcon Kind="DotsHorizontal" Width="14" Height="14" />
+											<Button.Flyout>
+												<MenuFlyout Placement="BottomEdgeAlignedRight">
+													<MenuItem Header="Show Similar" 
+													          Command="{Binding $parent[UserControl].((vm:GlamourViewModel)DataContext).ShowSimilarCommand}"
+													          CommandParameter="{Binding}"/>
+												</MenuFlyout>
+											</Button.Flyout>
+										</Button>
+									</Grid>
+								</StackPanel>
+							</StackPanel>
+						</Button>
+					</DataTemplate>
+				</ItemsControl.ItemTemplate>
+			</ItemsControl>
+		</DataTemplate>
+	</UserControl.Resources>
+	
+	<!-- Okay, wild templating out of the way, time to actually start writing some visible code -->
+	<Grid ColumnDefinitions="54, Auto, *">
+		<Border Grid.Column="0" Background="{DynamicResource HcPanel}" BorderBrush="{DynamicResource HcLine}" BorderThickness="0, 0, 1, 0">
+			<StackPanel Margin="0, 12" Spacing="5" HorizontalAlignment="Center">
+				<!-- Filter Toggle -->
+				<render:CommandToggle Classes="hc-rail" ToolTip.Tip="Filters" 
+				                      IsChecked="{Binding IsFilterOpen, Mode=OneWay}" Command="{Binding FilterToggleCommand}">
+					<mi:MaterialIcon Kind="FilterVariant" Width="18" Height="18" />
+				</render:CommandToggle>
+				
+				<!-- Aesthetician Toggle (Coming Soon) -->
+				<render:CommandToggle Classes="hc-rail" ToolTip.Tip="Quick Change Options"
+				                      IsChecked="{Binding IsQuickChangeOpen}" Command="{Binding QuickChangeToggleCommand, Mode=OneWay}">
+					<mi:MaterialIcon Kind="Human" Width="18" Height="18" />
+				</render:CommandToggle>
+				
+				<Rectangle Classes="hc-divider" Height="1" Width="26" Margin="0, 4" />
+				
+				<!-- More side rail items can go here if I figure out things that belong here -->
+			</StackPanel>
+		</Border>
+		
+		<!-- Actual Filter Shelf -->
+		<Border Grid.Column="1" Width="300" IsVisible="{Binding IsFilterOpen}"
+		        Background="{DynamicResource HcPanel}"
+		        BorderBrush="{DynamicResource HcLine}" BorderThickness="0, 0, 1, 0">
+			<ScrollViewer Classes="hc-list">
+				<StackPanel Margin="14" Spacing="16">
+					<Grid ColumnDefinitions="*, Auto">
+						<TextBlock Classes="hc-section" Text="FILTERS" VerticalAlignment="Center" />
+						<TextBlock Grid.Column="1" Classes="hc-mono" VerticalAlignment="Center"
+						           Foreground="{DynamicResource HcAccentText}" Text="{Binding ActiveFilterLabel}" />
+					</Grid>
+					
+					<StackPanel Spacing="6">
+						<TextBlock Classes="hc-slot-label" Text="JOB / CLASS" />
+						<ItemsControl ItemsSource="{Binding Jobs.Roles}">
+							<ItemsControl.ItemTemplate>
+								<DataTemplate DataType="vm:RoleViewModel">
+									<StackPanel>
+										<TextBlock Classes="hc-role-header" Text="{Binding RoleName}" />
+										<ItemsControl ItemsSource="{Binding Jobs}">
+											<ItemsControl.ItemsPanel>
+												<ItemsPanelTemplate>
+													<WrapPanel Orientation="Horizontal" />
+												</ItemsPanelTemplate>
+											</ItemsControl.ItemsPanel>
+											<ItemsControl.ItemTemplate>
+												<DataTemplate DataType="vm:JobViewModel">
+													<ToggleButton Classes="job-icon-button" ToolTip.Tip="{Binding JobName}"
+													                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
+													                      Padding="0" Margin="2" Background="Transparent"
+													                      BorderBrush="Transparent" BorderThickness="0">
+														<Grid Width="34" Height="34">
+															<Image Name="GreyscaleImage" Source="{Binding GreyscaleIcon}" Stretch="UniformToFill" />
+															<Image Name="ColorImage" Source="{Binding ColorIcon}" Stretch="UniformToFill" />
+														</Grid>
+													</ToggleButton>
+												</DataTemplate>
+											</ItemsControl.ItemTemplate>
+										</ItemsControl>
+									</StackPanel>
+								</DataTemplate>
+							</ItemsControl.ItemTemplate>
+						</ItemsControl>
+					</StackPanel>
+					
+					<StackPanel Spacing="4">
+						<TextBlock Classes="hc-slot-label" Text="LEVELS" />
+						<Grid ColumnDefinitions="*, Auto">
+							<TextBlock Classes="hc-muted" FontSize="11.5" Text="Character Level"/>
+							<TextBlock Grid.Column="1" Classes="hc-mono" Text="{Binding CharacterLevel, StringFormat={}{0:0}}" />
+						</Grid>
+						<Slider Minimum="1" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding CharacterLevel, Mode=TwoWay}" />
+						
+						<Grid ColumnDefinitions="*, Auto">
+							<TextBlock Classes="hc-muted" FontSize="11.5" Text="Item Level" />
+							<TextBlock Grid.Column="1" Classes="hc-mono" Text="{Binding ItemLevel, StringFormat={}{0:0}}" />
+						</Grid>
+						<Slider Minimum="1" Maximum="900" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding ItemLevel, Mode=TwoWay}" />
+					</StackPanel>
+					
+					<StackPanel Spacing="6">
+						<TextBlock Classes="hc-slot-label" Text="OTHER" />
+						<CheckBox Content="Apply Race and Gender Restrictions" 
+						          ToolTip.Tip="Enabled restricts gear to only valid options. &#x0a;Disabled allows invalid combos &#x0a;eg. Disable to equip femme-only gear on masc characters."
+						          IsChecked="{Binding EnforceRestricts, Mode=TwoWay}" />
+						<CheckBox Content="Craftable Items Only"
+						          ToolTip.Tip="Enable to filter out items that cannot be crafted. &#x0a;Some crafted items can still be obtained in ways other than crafting. &#x0a; This filter will include those."
+						          IsChecked="{Binding OnlyCrafted, Mode=TwoWay}" />
+						<CheckBox Content="Apply Crafter Profile" IsChecked="{Binding ApplyCrafterProfile, Mode=TwoWay}">
+							<ToolTip.Tip>
+								<TextBlock>
+									If you have set up a Crafter Profile in your app settings, this will apply it. <LineBreak />
+									The Crafter Profile will only include items at or below your relevant crafting level. <LineBreak />
+									This also takes into account any owned Master Recipe Books.
+								</TextBlock>
+							</ToolTip.Tip>
+						</CheckBox>
+					</StackPanel>
+				</StackPanel>
+			</ScrollViewer>
+		</Border>
+		
+		
+		<!-- Quick Change Shelf. Currently Unimplemented -->
+		<Border Grid.Column="1" Width="300" IsVisible="{Binding IsQuickChangeOpen}"
+		        Background="{DynamicResource HcPanel}"
+		        BorderBrush="{DynamicResource HcLine}" BorderThickness="0, 0, 1, 0">
+			<StackPanel Margin="14" Spacing="10">
+				<TextBlock Classes="hc-section" Text="AESTHETICIAN" />
+				<TextBlock Classes="hc-mono" TextWrapping="Wrap">
+					Aesthetician changes coming soon! <LineBreak />
+					<LineBreak />
+					Here you will be able to make any quick character changes that you could at the Aesthetician. <LineBreak />
+					Any changes that would require a Fantasia, however, will require navigating back to the Character page.
+				</TextBlock>
+			</StackPanel>
+		</Border>
+		
+		<Panel Grid.Column="2">
+			<!-- Simplified View -->
+			<!-- Note: Duplicating the views for simplified vs advanced makes the swap between them easier at the expense of more AXAML. -->
+			<!-- I might switch this up later to have the Simplified and Advanced views be actual full different views, but that will need more research. -->
+			
+			<!-- Left Pane -->
+			<Grid IsVisible="{Binding IsSimplified}" ColumnDefinitions="336, 5, *, 5, 340">
+				<ScrollViewer Grid.Column="0" Classes="hc-list" Background="{DynamicResource HcPanel}">
+					<StackPanel Margin="12">
+						<TextBlock Classes="hc-section" Text="EQUIPMENT" Margin="0, 4, 0, 8" />
+						<TextBlock Classes="hc-slot-label" Text="WEAPONS" Margin="2, 0, 0, 5" />
+						<ItemsControl ItemsSource="{Binding WeaponSlots}" ItemTemplate="{StaticResource SlotRow}" />
+						
+						<TextBlock Classes="hc-slot-label" Text="ARMOR" Margin="2, 12, 0, 5" />
+						<ItemsControl ItemsSource="{Binding ArmorSlots}" ItemTemplate="{StaticResource SlotRow}" />
+					</StackPanel>
+				</ScrollViewer>
+			
+				<!-- Left Splitter -->
+				<GridSplitter Grid.Column="1" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+				
+				<!-- Render Pane -->
+				<Grid Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0">
+					<render:RenderSurfaceHost HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+				</Grid>
+				
+				<!-- Right Splitter -->
+				<GridSplitter Grid.Column="3" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+				
+				<!-- Right Pane -->
+				<ScrollViewer Grid.Column="4" Classes="hc-list" Background="{DynamicResource HcPanel}">
+					<StackPanel Margin="12">
+						<TextBlock Classes="hc-section" Text="ACCESSORIES" Margin="0, 4, 0, 8" />
+						<ItemsControl ItemsSource="{Binding AccessorySlots}" ItemTemplate="{StaticResource SlotRow}" />
+						
+						<!-- Dye Section -->
+						<Border Classes="hc-card" Margin="0, 14, 0, 0" Padding="10">
+							<StackPanel Spacing="9">
+								<Grid ColumnDefinitions="*, Auto">
+									<TextBlock Classes="hc-section" Text="DYE STUDIO" VerticalAlignment="Center" />
+									<TextBlock Grid.Column="1" Classes="hc-mono" VerticalAlignment="Center" Text="{Binding ActiveSlotLabel}" />
+								</Grid>
+								<TextBlock Classes="hc-mono" Text="Select a slot to begin dyeing..." IsVisible="{Binding !HasActiveSlot}"></TextBlock>
+								
+								<Grid ColumnDefinitions="*, *" ColumnSpacing="7" IsVisible="{Binding HasActiveSlot}">
+									<render:CommandToggle Grid.Column="0" Classes="hc-channel"
+									                      IsEnabled="{Binding EnableChannel1}"
+									                      IsChecked="{Binding IsChannel1Active, Mode=OneWay}"
+									                      Command="{Binding SelectDyeChannelCommand}" CommandParameter="1"
+									                      Tag="1" PointerReleased="OnChannelRightClick">
+										<StackPanel Orientation="Horizontal" Spacing="8">
+											<Border Width="26" Height="26" CornerRadius="7"
+											        Background="{Binding Channel1Brush}"
+											        BorderBrush="{DynamicResource HcLineStrong}" BorderThickness="1" />
+											<StackPanel VerticalAlignment="Center">
+												<TextBlock Classes="hc-slot-label" Text="DYE SLOT 1" />
+												<TextBlock Classes="hc-mono" Text="{Binding Channel1name}" TextTrimming="CharacterEllipsis" />
+											</StackPanel>
+										</StackPanel>
+									</render:CommandToggle>
+									
+									<render:CommandToggle Grid.Column="1" Classes="hc-channel"
+									                      IsEnabled="{Binding EnableChannel2}"
+									                      IsChecked="{Binding IsChannel2Active, Mode=OneWay}"
+									                      Command="{Binding SelectDyeChannelCommand}" CommandParameter="2"
+									                      Tag="2" PointerReleased="OnChannelRightClick">
+										<StackPanel Orientation="Horizontal" Spacing="8">
+											<Border Width="26" Height="26" CornerRadius="7"
+											        Background="{Binding Channel2Brush}"
+											        BorderBrush="{DynamicResource HcLineStrong}" BorderThickness="1" />
+											<StackPanel VerticalAlignment="Center">
+												<TextBlock Classes="hc-slot-label" Text="DYE SLOT 2" />
+												<TextBlock Classes="hc-mono" Text="{Binding Channel2name}" TextTrimming="CharacterEllipsis" />
+											</StackPanel>
+										</StackPanel>
+									</render:CommandToggle>
+								</Grid>
+									
+									<!-- The actual dye selector section -->
+								<ItemsControl ItemsSource="{Binding DyeGroups}" IsVisible="{Binding HasActiveSlot}" IsEnabled="{Binding CanApplyDye}">
+									<ItemsControl.ItemTemplate>
+										<DataTemplate DataType="stain:StainGroup">
+											<Expander Classes="hc-dye-group" Margin="0, 0, 0, 3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+												<Expander.Header>
+													<TextBlock Classes="hc-mono" Text="{Binding Name}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+												</Expander.Header>
+												<ItemsControl ItemsSource="{Binding Stains}" Margin="0, 4, 0, 4">
+													<ItemsControl.ItemsPanel>
+														<ItemsPanelTemplate>
+															<WrapPanel Orientation="Horizontal" />
+														</ItemsPanelTemplate>
+													</ItemsControl.ItemsPanel>
+													<ItemsControl.ItemTemplate>
+														<DataTemplate DataType="stain:Stain">
+															<Button Classes="hc-dye-card" ToolTip.Tip="{Binding Name}"
+															        Command="{Binding $parent[UserControl].((vm:GlamourViewModel)DataContext).ApplyDyeCommand}"
+															        CommandParameter="{Binding}">
+																<StackPanel Orientation="Horizontal" Spacing="7">
+																	<Border Width="20" Height="20" CornerRadius="6"
+																	        Background="{Binding Brush}"
+																	        BorderBrush="{DynamicResource HcLineStrong}"  BorderThickness="1" />
+																	<TextBlock Classes="hc-mono" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+																</StackPanel>
+															</Button>
+														</DataTemplate>
+													</ItemsControl.ItemTemplate>
+												</ItemsControl>
+											</Expander>
+										</DataTemplate>
+									</ItemsControl.ItemTemplate>
+								</ItemsControl>
+							</StackPanel>
+						</Border>
+					</StackPanel>
+				</ScrollViewer>
+			</Grid>
+			
+			
+			<!-- Advanced View -->
+			<!-- Again, duplicating in the one view because of what it gives me for free. Later updates might change this. -->
+			<Grid IsVisible="{Binding IsAdvanced}" ColumnDefinitions="225, 5, *, 5, 486">
+				<!-- Left Pane -->
+				<ScrollViewer Grid.Column="0" Classes="hc-list" Background="{DynamicResource HcPanel}">
+					<StackPanel Margin="10" Spacing="4">
+						<TextBlock Classes="hc-section" Text="EQUIPPED" Margin="2, 4, 2, 0" />
+						<TextBlock Classes="hc-hint" Text="Select a slot to begin browsing" Margin="2, 0, 2, 2" />
+						
+						<TextBlock Classes="hc-slot-label" Text="WEAPONS" Margin="2, 6, 2, 3" />
+						<ItemsControl ItemsSource="{Binding WeaponSlots}" ItemTemplate="{StaticResource CompactSlotRow}" />
+					
+						<TextBlock Classes="hc-slot-label" Text="ARMOR" Margin="2, 10, 2, 3" />
+						<ItemsControl ItemsSource="{Binding ArmorSlots}" ItemTemplate="{StaticResource CompactSlotRow}" />
+						
+						<TextBlock Classes="hc-slot-label" Text="ACCESSORIES" Margin="2, 10, 2, 3" />
+						<ItemsControl ItemsSource="{Binding AccessorySlots}" ItemTemplate="{StaticResource CompactSlotRow}" />
+					</StackPanel>
+				</ScrollViewer>
+		
+				<!-- Left Splitter -->
+				<GridSplitter Grid.Column="1" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+			
+				<!-- Render Pane -->
+				<Grid Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0">
+					<render:RenderSurfaceHost HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+				</Grid>
+			
+				<!-- Right Splitter -->
+				<GridSplitter Grid.Column="3" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+				
+				<!-- God help me, now it's time for the actual advanced pane -->
+				<Grid Grid.Column="4" RowDefinitions="Auto, 2*, 5, *" Background="{DynamicResource HcPanel}">
+					<StackPanel Grid.Row="0" Margin="12, 12, 12, 8" Spacing="8">
+						<Grid ColumnDefinitions="*, Auto">
+							<TextBlock Classes="hc-section" Text="{Binding WardrobeTitle}" VerticalAlignment="Center" />
+							<Border Grid.Column="1" Classes="hc-count">
+								<TextBlock Classes="hc-mono" Text="{Binding WardrobeCount}" />
+							</Border>
+						</Grid>
+						
+						<TextBox PlaceholderText="Search this slot..." IsEnabled="{Binding HasActiveSlot}" Text="{Binding WardrobeSearch, Mode=TwoWay}">
+							<TextBox.InnerRightContent>
+								<Button Classes="hc-inline-clear" IsVisible="{Binding HasWardrobeSearch}"
+								        Command="{Binding ClearWardrobeSearchCommand}" ToolTip.Tip="Clear Search">
+									<mi:MaterialIcon Kind="Close" Width="13" Height="13" />
+								</Button>
+							</TextBox.InnerRightContent>
+						</TextBox>
+					</StackPanel>
+						
+					<TextBlock Grid.Row="1" Grid.RowSpan="3" Classes="hc-mono" Margin="12" 
+					           IsVisible="{Binding !HasActiveSlot}" Text="Please select a slot to browse." />
+				
+					<ListBox x:Name="WardrobeList" Classes="hc-list hc-plain-list" Grid.Row="1" Margin="8"
+					         IsVisible="{Binding HasActiveSlot}" IsEnabled="{Binding IsActiveSlotEnabled}"
+					         ItemsSource="{Binding WardrobeRows}" ItemTemplate="{StaticResource WardrobeRow}" />
+					
+					<!-- Show Similar Panel. Shows on top of/replaces the normal panel -->
+					<Border Grid.Row="1" IsVisible="{Binding IsSimilarOpen}" Background="{DynamicResource HcPanel}"
+					        BorderBrush="{DynamicResource HcLineStrong}" BorderThickness="1" CornerRadius="10" Margin="4">
+						<Grid RowDefinitions="Auto, *">
+							<Border Grid.Row="0" Background="{DynamicResource HcPanelAlt}" CornerRadius="9, 9, 0, 0" Padding="8, 7">
+								<Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="8">
+									<Button Grid.Column="0" Classes="hc-cmd" Height="28" Command="{Binding CloseSimilarCommand}">
+										<StackPanel Orientation="Horizontal" Spacing="5">
+											<mi:MaterialIcon Kind="ChevronLeft" Width="14" Height="14" />
+											<TextBlock Text="Back to Results" />
+										</StackPanel>
+									</Button>
+									<TextBlock Grid.Column="1" Classes="hc-section" Text="{Binding SimilarTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+									<Border Grid.Column="2" Classes="hc-count" VerticalAlignment="Center">
+										<TextBlock Classes="hc-mono" Text="{Binding SimilarCount}" />
+									</Border>
+								</Grid>
+							</Border>
+							
+							<ListBox Grid.Row="1" Classes="hc-list hc-plain-list" Margin="4"
+							         ItemsSource="{Binding SimilarRows}" ItemTemplate="{StaticResource WardrobeRow}"
+							         IsEnabled="{Binding IsActiveSlotEnabled}" />
+						</Grid>
+					</Border>
+					
+					<GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch"
+					              ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+					              ShowsPreview="True" DragIncrement="1" IsVisible="{Binding HasActiveSlot}" />
+					
+					<Border Grid.Row="3" Padding="12" BorderBrush="{DynamicResource HcLine}" BorderThickness="0, 1, 0, 0" IsVisible="{Binding HasActiveSlot}">
+						<Grid RowDefinitions="Auto, *" RowSpacing="8">
+							<Grid ColumnDefinitions="*, *" Column="7">
+								<render:CommandToggle Grid.Column="0" Classes="hc-channel"
+								                      IsEnabled="{Binding EnableChannel1}"
+								                      IsChecked="{Binding IsChannel1Active, Mode=OneWay}"
+								                      Command="{Binding SelectDyeChannelCommand}" CommandParameter="1"
+								                      Tag="1" PointerReleased="OnChannelRightClick">
+									<StackPanel Orientation="Horizontal" Spacing="8">
+										<Border Width="22" Height="22" CornerRadius="6" Background="{Binding Channel1Brush}"
+										        BorderBrush="{DynamicResource HcLineStrong}" BorderThickness="1" />
+										<TextBlock Classes="hc-mono" VerticalAlignment="Center" Text="{Binding Channel1Name}" TextTrimming="CharacterEllipsis" />
+									</StackPanel>
+								</render:CommandToggle>
+								<render:CommandToggle Grid.Column="1" Classes="hc-channel"
+								                      IsEnabled="{Binding EnableChannel2}"
+								                      IsChecked="{Binding IsChannel2Active, Mode=OneWay}"
+								                      Command="{Binding SelectDyeChannelCommand}" CommandParameter="2"
+								                      Tag="2" PointerReleased="OnChannelRightClick">
+									<StackPanel Orientation="Horizontal" Spacing="8">
+										<Border Width="22" Height="22" CornerRadius="6" Background="{Binding Channel2Brush}"
+										        BorderBrush="{DynamicResource HcLineStrong}" BorderThickness="1" />
+										<TextBlock Classes="hc-mono" VerticalAlignment="Center" Text="{Binding Channel2Name}" TextTrimming="CharacterEllipsis" />
+									</StackPanel>
+								</render:CommandToggle>
+							</Grid>
+							
+							<ScrollViewer Grid.Row="1" Classes="hc-list" VerticalScrollBarVisibility="Auto">
+								<ItemsControl ItemsSource="{Binding DyeGroups}" IsEnabled="{Binding CanApplyDye}">
+									<ItemsControl.ItemTemplate>
+										<DataTemplate DataType="stain:StainGroup">
+											<Expander Classes="hc-dye-group" Margin="0, 0, 0, 3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+												<Expander.Header>
+													<TextBlock Classes="hc-mono" Text="{Binding Name}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+												</Expander.Header>
+												<ItemsControl ItemsSource="{Binding Stains}" Margin="0, 4">
+													<ItemsControl.ItemsPanel>
+														<ItemsPanelTemplate>
+															<WrapPanel Orientation="Horizontal" />
+														</ItemsPanelTemplate>
+													</ItemsControl.ItemsPanel>
+													<ItemsControl.ItemTemplate>
+														<DataTemplate DataType="stain:Stain">
+															<Button Classes="hc-dye-card" ToolTip.Tip="{Binding Name}"
+															        CommandParameter="{Binding}"
+															        Command="{Binding $parent[UserControl].((vm:GlamourViewModel)DataContext).ApplyDyeCommand}">
+																<StackPanel Orientation="Horizontal" Spacing="7">
+																	<Border Width="20" Height="20" CornerRadius="6" Background="{Binding Brush}"
+																	        BorderBrush="{DynamicResource HcLineStrong}" BorderThickness="1" />
+																	<TextBlock Classes="hc-mono" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+																</StackPanel>
+															</Button>
+														</DataTemplate>
+													</ItemsControl.ItemTemplate>
+												</ItemsControl>
+											</Expander>
+										</DataTemplate>
+									</ItemsControl.ItemTemplate>
+								</ItemsControl>
+							</ScrollViewer>
+						</Grid>
+					</Border>
+				</Grid>
+			</Grid>
+		</Panel>
+	</Grid>
 </UserControl>

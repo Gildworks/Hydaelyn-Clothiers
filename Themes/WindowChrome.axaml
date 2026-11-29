@@ -91,7 +91,7 @@
                                 
                                 <!-- Close Button, don't really need much else for these -->
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
-                                    <Button Classes="hc-caption close" x:Name="PART_DialogCloseButton"
+                                    <Button Classes="hc-caption close" x:Name="PART_CloseButton"
                                             chrome:WindowDecorationProperties.ElementRole="CloseButton"
                                             ToolTip.Tip="Close">
                                         <mi:MaterialIcon Kind="WindowClose" Width="14" Height="14" />
