@@ -177,7 +177,7 @@
         <Setter Property="BorderBrush" Value="{DynamicResource HcLine}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource HcText2}" />
-        <Setter Property="FontFamily" Value="{DynamicResource HcFontMono}" />
+        <Setter Property="FontFamily" Value="{DynamicResource HcMonoFont}" />
         <Setter Property="FontSize" Value="10" />
         <Setter Property="Padding" Value="6, 0" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -739,7 +739,7 @@
 	</Style>
 
 	<Style Selector="TextBlock.hc-step-number">
-		<Setter Property="FontFamily" Value="{DynamicResource HcFontMono}" />
+		<Setter Property="FontFamily" Value="{DynamicResource HcMonoFont}" />
 		<Setter Property="FontSize" Value="11" />
 		<Setter Property="FontWeight" Value="SemiBold" />
 		<Setter Property="Foreground" Value="{DynamicResource HcText3}" />

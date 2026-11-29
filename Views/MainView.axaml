@@ -123,7 +123,7 @@
 						
 						<!-- Transport -->
 						<StackPanel Orientation="Horizontal" Spacing="3">
-							<Button Classes="hc-ghost" Command="{Binding AnimationBar.StepAnimationBackCommand}"
+							<Button Classes="hc-ghost" Command="{Binding AnimationBar.FrameBackwardsCommand}"
 							        ToolTip.Tip="Frame Back">
 								<mi:MaterialIcon Kind="SkipPrevious" Width="16" Height="16" />
 							</Button>
@@ -131,7 +131,7 @@
 							              ToolTip.Tip="Pause/Resume">
 								<mi:MaterialIcon Kind="PlayPause" Width="16" Height="16" />
 							</render:CommandToggle>
-							<Button Classes="hc-ghost" Command="{Binding AnimationBar.StepAnimationForwardCommand}"
+							<Button Classes="hc-ghost" Command="{Binding AnimationBar.FrameForwardCommand}"
 							        ToolTip.Tip="Frame Forward">
 								<mi:MaterialIcon Kind="SkipNext" Width="16" Height="16" />
 							</Button>
@@ -296,7 +296,7 @@
 							<mi:MaterialIcon Kind="Restore" Width="17" Height="17" />
 						</Button>
 						<render:CommandToggle Classes="hc-rail" Width="34" Height="34"
-						              IsChecked="{Binding isTurntable, Mode=OneWay}"
+						              IsChecked="{Binding IsTurntable, Mode=OneWay}"
 						              Command="{Binding ToggleTurntableCommand}" ToolTip.Tip="Turntable Mode">
 							<mi:MaterialIcon Kind="RotateRight" Width="17" Height="17" />
 						</render:CommandToggle>
@@ -307,7 +307,7 @@
 						<render:CommandToggle Classes="hc-rail" Width="34" Height="34"
 						              IsChecked="{Binding IsWorldLight, Mode=OneWay}"
 						              Command="{Binding ToggleLightModeCommand}"
-						              ToolTip.Tip="{Binding LightModeTooltup}">
+						              ToolTip.Tip="{Binding LightModeTooltip}">
 							<mi:MaterialIcon Kind="LightbulbOutline" Width="17" Height="17" />
 						</render:CommandToggle>
 						<Button Classes="hc-ghost" IsEnabled="False" ToolTip.Tip="Export Image (Coming Soon)">

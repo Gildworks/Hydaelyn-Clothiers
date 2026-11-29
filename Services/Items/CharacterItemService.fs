@@ -164,9 +164,9 @@ module CharaMakeIcons =
             "0101"; "0201" //Hyur Midlander
             "0301"; "0401" //Hyur Highlander
             "0501"; "0601" //Elezen
-            "0701"; "0801" //Miqo'te
-            "0901"; "1001" //Roegadyn
             "1101"; "1201" //Lallafell
+            "0701"; "0801" //Miqo'te
+            "0901"; "1001" //Roegadyn            
             "1301"; "1401" //Au Ra
             "1501"; "1601" //Hrothgar
             "1701"; "1801" //Viera
@@ -256,7 +256,7 @@ module CharaMakeMenus =
     [<Literal>]
     let private structStride = 123
     [<Literal>]
-    let private structCount = 20
+    let private structCount = 28
     
     //Offsets
     [<Literal>]

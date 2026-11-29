@@ -219,6 +219,7 @@ let apply (document: CharacterDocument) : Async<unit> =
             UIEvents.publish Constants.cCharacterCustomizationsChanged
             UIEvents.publish Constants.cCharacterChangedColors
             replaced.Trigger()
+            DocumentState.setBaseline()
         )
     }
     

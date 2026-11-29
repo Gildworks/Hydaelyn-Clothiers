@@ -152,7 +152,7 @@ type HomeViewModel(initState: InitializationState, navigator: INavigator, icons:
         this.RaisePropertyChanged(nameof this.RecentFiles)
         this.RaisePropertyChanged(nameof this.HasRecentFiles)
         
-    member _.FeaturedPlacedholders = [1 .. 4]
+    member _.FeaturedPlaceholders = [1 .. 4]
     
 
     member _.NewCharacterCommand : ICommand =

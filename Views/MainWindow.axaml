@@ -18,7 +18,7 @@
                 <KeyBinding Gesture="Ctrl+S" Command="{Binding Commands.SaveCommand}" />
                 <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding Commands.SaveAsCommand}" />
                 <KeyBinding Gesture="Ctrl+I" Command="{Binding Commands.SaveIncrementalCommand}" />
-                <KeyBinding Gesture="Ctrl+E" Command="{Binding Commands.ExportTeamCraftCommand}" />
+                <KeyBinding Gesture="Ctrl+E" Command="{Binding Commands.TeamCraftExportCommand}" />
         </Window.KeyBindings>
         <views:MainView />
 </Window>

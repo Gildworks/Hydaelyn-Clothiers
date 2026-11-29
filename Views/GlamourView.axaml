@@ -403,7 +403,7 @@
 											        BorderBrush="{DynamicResource HcLineStrong}" BorderThickness="1" />
 											<StackPanel VerticalAlignment="Center">
 												<TextBlock Classes="hc-slot-label" Text="DYE SLOT 1" />
-												<TextBlock Classes="hc-mono" Text="{Binding Channel1name}" TextTrimming="CharacterEllipsis" />
+												<TextBlock Classes="hc-mono" Text="{Binding Channel1Name}" TextTrimming="CharacterEllipsis" />
 											</StackPanel>
 										</StackPanel>
 									</render:CommandToggle>
@@ -419,7 +419,7 @@
 											        BorderBrush="{DynamicResource HcLineStrong}" BorderThickness="1" />
 											<StackPanel VerticalAlignment="Center">
 												<TextBlock Classes="hc-slot-label" Text="DYE SLOT 2" />
-												<TextBlock Classes="hc-mono" Text="{Binding Channel2name}" TextTrimming="CharacterEllipsis" />
+												<TextBlock Classes="hc-mono" Text="{Binding Channel2Name}" TextTrimming="CharacterEllipsis" />
 											</StackPanel>
 										</StackPanel>
 									</render:CommandToggle>

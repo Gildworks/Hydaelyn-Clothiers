@@ -3,7 +3,7 @@
 open System.Windows.Input
 
 //Animation Transport. Animations aren't integrated yet, so this is mostly just superfluous.
-//Mostly putting it in so I reserve the space in the UI.
+//Mostly putting it in so I can reserve the space in the UI.
 type AnimationBarViewModel() =
     inherit ViewModelBase()
     
@@ -19,7 +19,7 @@ type AnimationBarViewModel() =
     
     member _.SelectTimelineCommand : ICommand = noop
     member _.FrameForwardCommand : ICommand = noop
-    member _.FrameBackwardsCommad : ICommand = noop
+    member _.FrameBackwardsCommand : ICommand = noop
     
     member _.Timeline0Enabled = false
     member _.Timeline1Enabled = false
@@ -31,7 +31,7 @@ type AnimationBarViewModel() =
     
     member _.Timeline0Selected = false
     member _.Timeline1Selected = false
-    member _.Timeline2elected = false
+    member _.Timeline2Selected = false
     member _.Timeline3Selected = false
     member _.Timeline4Selected = false
     member _.Timeline5Selected = false

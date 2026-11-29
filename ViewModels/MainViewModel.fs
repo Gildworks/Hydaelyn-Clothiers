@@ -51,7 +51,7 @@ type MainViewModel(initState: InitializationState, navigator: INavigator, icons:
                 "IsOrbitTool"; "IsPanTool"; "IsZoomTool"
                 "OrbitOnLeft"; "OrbitOnRight"; "PanOnLeft"; "PanOnRight"; "ZoomOnLeft"; "ZoomOnRight"
                 "CameraLegendLeft"; "CameraLegendRight"; "IsTurntable"
-                "IsWorldLight"; "LightModeToolTip"
+                "IsWorldLight"; "LightModeTooltip"
             ]
         let refreshStage () =
             for name in stageChrome do
@@ -140,10 +140,10 @@ type MainViewModel(initState: InitializationState, navigator: INavigator, icons:
     member _.CameraLegendLeft = CameraState.leftTool
     member _.CameraLegendRight = CameraState.rightTool
     
-    member _.isTurntable = CameraState.turntable
+    member _.IsTurntable = CameraState.turntable
     
     member _.IsWorldLight = CameraState.lightMode = CameraState.WorldLight
-    member _.LightModeTooltup =
+    member _.LightModeTooltip =
         if CameraState.lightMode = CameraState.WorldLight then
             "Fixed Lighting (mimics a sun)"
         else
