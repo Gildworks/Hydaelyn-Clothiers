@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Hydaelyn_Clothiers.ViewModels"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:views="clr-namespace:Hydaelyn_Clothiers.Views"
+        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        x:Class="Hydaelyn_Clothiers.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Icon="/Assets/elemental.ico"
+        Title="Hydaelyn Clothiers"
+        Background="{DynamicResource HcWindow}"
+        WindowDecorationsTheme="{StaticResource HcWindowChrome}"
+        Padding="{Binding $self.WindowDecorationMargin}">
+        <Window.KeyBindings>
+                <KeyBinding Gesture="Ctrl+N" Command="{Binding Commands.NewCommand}" />
+                <KeyBinding Gesture="Ctrl+O" Command="{Binding Commands.OpenCommand}" />
+                <KeyBinding Gesture="Ctrl+S" Command="{Binding Commands.SaveCommand}" />
+                <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding Commands.SaveAsCommand}" />
+                <KeyBinding Gesture="Ctrl+I" Command="{Binding Commands.SaveIncrementalCommand}" />
+                <KeyBinding Gesture="Ctrl+E" Command="{Binding Commands.TeamCraftExportCommand}" />
+        </Window.KeyBindings>
+        <views:MainView />
+</Window>

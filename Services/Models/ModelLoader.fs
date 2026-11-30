@@ -1,0 +1,188 @@
+﻿namespace Hydaelyn_Clothiers.Services.Models
+
+open Hydaelyn_Clothiers.Services
+open Hydaelyn_Clothiers.Services.EquipSlot
+
+open Constants
+
+open Serilog
+
+open System
+open System.Collections.Generic
+open System.Numerics
+open System.Threading.Tasks
+
+open xivModdingFramework.Items.Interfaces
+open xivModdingFramework.General.Enums
+open xivModdingFramework.General.DataContainers
+open xivModdingFramework.Models.DataContainers
+open xivModdingFramework.Models.FileTypes
+open xivModdingFramework.SqPack.FileTypes
+
+
+// TODO: Rewrite to not use modules, break up each section to its own function, call the functions directly.
+// TODO: Perhaps make it so that the internal functions that don't need to be accessed from outside are private and only expose the desired function
+// TODO (Potentially): Add another function for Accessory loading (only if accessory loading differs from Gear loading)
+
+module ModelLoader =
+    let slotInformation (slot: GearItemSlot) : (string*string*string) =
+        match slot with
+        | GearItemSlot.Head -> cHeadString, "", ""
+        | GearItemSlot.Body -> cBodyString, "", ""
+        | GearItemSlot.Hand -> cHandString, "", ""
+        | GearItemSlot.Legs -> cLegsString, "", ""
+        | GearItemSlot.Feet -> cFeetString, "", ""
+        | GearItemSlot.Hair -> cHairSlotString, cHairPrefix, cHairSuffix
+        | GearItemSlot.Face -> cFaceSlotString, cFacePrefix, cFaceSuffix
+        | GearItemSlot.Ear -> cEarsSlotString, cEarsPrefix, cEarsSuffix
+        | GearItemSlot.Tail -> cTailSlotString, cTailPrefix, cTailSuffix
+        | _ -> "", "", ""
+
+
+    let loadGearItem (item: IItemModel) (race: XivRace) (slot: GearItemSlot) : Task<TTModel> =
+        let (category, _, _) = slotInformation slot
+        let raceCode = race.GetRaceCode()
+        let mdlPath =
+            if item.ModelInfo.PrimaryID > 0 then
+                $"chara/equipment/e{item.ModelInfo.PrimaryID:D4}/model/c{raceCode}e{item.ModelInfo.PrimaryID:D4}_{category}.mdl"
+            else
+                $"chara/equipment/e0279/model/c{raceCode}e0279_{category}.mdl"
+
+        task {
+            try
+                let! res = Mdl.GetTTModel(mdlPath, true) |> Async.AwaitTask
+                if obj.ReferenceEquals(res, null) then
+                    Log.Debug("Couldn't find a model in this step, trying the next race.")
+                    raise (exn "Couldn't find a model in this step, trying the next race.")
+                return res
+            with ex ->
+                Log.Error("Failed to load model for {Item}: {Message}", item.Name, ex.Message)
+                return raise ex
+        }
+
+
+    let loadCharacterItem (item: IItemModel) (race: XivRace) (slot: GearItemSlot) : Task<TTModel> =
+        let (category, prefix, suffix) = slotInformation slot
+        let wanted = item.ModelInfo.SecondaryID
+        let pathFor (itemID: int) =
+            $"chara/human/c{item.ModelInfo.PrimaryID:D4}/obj/{category}/{prefix}{itemID:D4}/model/c{item.ModelInfo.PrimaryID:D4}{prefix}{itemID:D4}_{suffix}.mdl"
+            
+        //We gotta stop throwing errors on missing stuff, it's causing crashes where there shouldn't be. Return null instead.
+        let rec firstExisting (ids: int list) (tried: string list) : Task<TTModel> =
+            task {
+                match ids with
+                | [] ->
+                    return raise (exn (sprintf "No model file at %s"
+                                    (String.Join(" or ", List.rev tried))))
+                | id :: rest ->
+                    let path = pathFor id
+                    let! found = Mdl.GetTTModel(path, true) |> Async.AwaitTask
+                    if obj.ReferenceEquals(found, null) then
+                        return! firstExisting rest (path :: tried)
+                    else
+                        if id <> wanted then
+                            Log.Debug("{Slot} {Wanted} didn't have its own model. Using {Shared} instead.", slot, wanted, id)
+                        return found
+            }
+            
+        task {
+            try
+                let candidates =
+                    if wanted >= 101 then [ wanted; wanted - 100 ] else [ wanted ]
+                return! firstExisting candidates []
+            with ex ->
+                Log.Error("Failed to load {Slot} model: {Message}", slot, ex.Message)
+                return raise ex
+        }
+
+
+    let rec walkRaceTree (item: IItemModel) (races: XivRace list) (targetRace: XivRace) (slot: GearItemSlot): Async<TTModel> =
+        async {
+            match races with
+            | [] ->
+                Log.Fatal("Failed to load any model for item {ItemName} across full race tree", item.Name)
+                return raise (exn "Failed to load any model after all fallback attempts")
+            | race::rest ->
+                try
+                    return! loadGearItem item race slot |> Async.AwaitTask
+                with ex ->
+                    return! walkRaceTree item rest race slot
+        }
+
+
+    let rec tryResolveModelRace (slot: string) (races: XivRace list) (originalRace: XivRace) (eqdp: Dictionary<XivRace, EquipmentDeformationParameter>) : Async<XivRace> =
+        async {
+            match races with
+            | [] ->
+                return originalRace
+            | race::rest ->
+                match eqdp.TryGetValue(race) with
+                | true, param when param.HasModel ->
+                    return race
+                | _ ->
+                    return! tryResolveModelRace slot rest originalRace eqdp
+        }
+
+
+    let loadTTModel (item: IItemModel) (race: XivRace) (slot: GearItemSlot) : Task<TTModel> =
+        task {
+            let raceTree = XivRaces.GetModelPriorityList(race) |> Seq.toList
+
+            match slot with
+            | GearItemSlot.Hair | GearItemSlot.Ear
+            | GearItemSlot.Face | GearItemSlot.Tail ->
+                return! loadCharacterItem item race slot
+            | _ ->
+                try
+                    return! loadGearItem item race slot |> Async.AwaitTask
+                with _ ->
+                    Log.Debug("No model for selected race, walking race tree...")
+                    return! walkRaceTree item raceTree race slot
+        }
+
+module BodyScaling =
+
+    let private lerp (min: float32) (max: float32) (percent: float32) =
+        let t = Math.Clamp(percent, 0.0f, 100.0f)/100.0f
+        min + (max - min)*t
+        
+    let private loadParameterSet () : Async<CharaMakeParameterSet> =
+        async {
+            let! data = Dat.ReadFile(cCmpPath, true) |> Async.AwaitTask
+            return CharaMakeParameterSet(data)
+        }
+        
+    let private parameterCache =
+        AsyncCache<CharaMakeParameterSet>(loadParameterSet)
+        
+    type Scales =
+        {
+            Height  : float32
+            Bust    : Vector3
+            Tail    : float32
+            Ear     : float32
+        }
+        static member Neutral =
+            { Height = 1.0f; Bust = Vector3.One; Tail = 1.0f; Ear = 1.0f }
+            
+    let scalesFor (tribe: XivSubRace) (gender: XivGender)
+                  (heightPercent: float32) (bustPercent: float32)
+                  (tailPercent: float32) (earsPercent: float32) : Async<Scales> =
+        async {
+            try
+                let! parameters = parameterCache.Get()
+                let p = parameters.GetScalingParameter(tribe, gender)
+                return {
+                    Height = lerp p.MinSize p.MaxSize heightPercent
+                    Bust =
+                        Vector3(
+                            lerp p.BustMinX p.BustMaxX bustPercent,
+                            lerp p.BustMinY p.BustMaxY bustPercent,
+                            lerp p.BustMinZ p.BustMaxZ bustPercent
+                        )
+                    Tail = lerp p.MinTail p.MaxTail tailPercent
+                    Ear = lerp p.MinTail p.MaxTail earsPercent
+                }
+            with _ ->
+                return Scales.Neutral
+        }

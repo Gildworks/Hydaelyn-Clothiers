@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             x:Class="Hydaelyn_Clothiers.Views.DefaultsView"
+             x:DataType="vm:DefaultsViewModel">
+    <StackPanel Spacing="16">
+        <TextBlock Classes="hc-hint" TextWrapping="Wrap"
+                   Text="New characters start as this race, clan and gender." />
+        <TextBlock Classes="hc-hint" TextWrapping="Wrap" IsVisible="{Binding IsLocked}"
+                   Text="A whole character is saved as the default, so these follow it. Clear it to choose them here." />
+        <Grid ColumnDefinitions="*, *, *" ColumnSpacing="12" MaxWidth="720" HorizontalAlignment="Left"
+              IsEnabled="{Binding IsEditable}">
+            <StackPanel Grid.Column="0" Classes="hc-field" Spacing="6">
+                <TextBlock Classes="hc-slot-label" FontWeight="SemiBold" Text="Race" />
+                <ComboBox ItemsSource="{Binding RaceOptions}" HorizontalAlignment="Stretch"
+                          SelectedItem="{Binding SelectedRace, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Classes="hc-field" Spacing="6">
+                <TextBlock Classes="hc-slot-label" FontWeight="SemiBold" Text="Clan" />
+                <ComboBox ItemsSource="{Binding TribeOptions}" HorizontalAlignment="Stretch"
+                          SelectedItem="{Binding SelectedTribe, Mode=TwoWay}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Classes="hc-field" Spacing="6">
+                <TextBlock Classes="hc-slot-label" FontWeight="SemiBold" Text="Gender" />
+                <ComboBox ItemsSource="{Binding GenderOptions}" HorizontalAlignment="Stretch"
+                          SelectedItem="{Binding SelectedGender, Mode=TwoWay}" />
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,66 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="Hydaelyn_Clothiers.Views.TeamCraftExportView"
+             x:DataType="vm:TeamCraftExportViewModel">
+	<UserControl.Resources>
+		<DataTemplate x:Key="ExportLine" DataType="vm:ExportLineViewModel">
+			<Border Classes="hc-row">
+				<Grid ColumnDefinitions="Auto, 3*, 2*, Auto" ColumnSpacing="12">
+					<CheckBox Grid.Column="0" IsChecked="{Binding IsIncluded, Mode=TwoWay}" VerticalAlignment="Center" />
+					<TextBlock Grid.Column="1" Classes="hc-value" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+					<ComboBox Grid.Column="2" HorizontalAlignment="Stretch" IsVisible="{Binding HasRecipeChoice}" ItemsSource="{Binding RecipeOptions}"
+					          SelectedItem="{Binding SelectedRecipe, Mode=TwoWay}" IsEnabled="{Binding IsIncluded}" />
+					<TextBlock Grid.Column="2" Classes="hc-mono" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+					           Text="{Binding RecipeText}" IsVisible="{Binding HasRecipeText}" />
+					<NumericUpDown Grid.Column="3" Minimum="1" Maximum="99" Increment="1" FormatString="0"
+					               Width="112" Value="{Binding Quantity, Mode=TwoWay}" IsEnabled="{Binding IsIncluded}" />
+				</Grid>
+			</Border>
+		</DataTemplate>
+	</UserControl.Resources>
+
+	<Grid RowDefinitions="Auto, *, Auto">
+		<ScrollViewer Grid.Row="1" Classes="hc-list" Margin="14 0">
+			<StackPanel Spacing="6" Margin="6 0 12 12">
+				<StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsLoading}" Margin="6 8">
+					<ProgressBar IsIndeterminate="True" Width="90" VerticalAlignment="Center" />
+					<TextBlock Classes="hc-hint" Text="Gathering items..." VerticalAlignment="Center" />
+				</StackPanel>
+				
+				<TextBlock Classes="hc-hint" IsVisible="{Binding IsEmpty}" Margin="6 8" Text="Nothing to export, equip some items first!" />
+				<TextBlock Classes="hc-section" Text="GEAR AND ACCESSORIES" Margin="6 4" IsVisible="{Binding HasGear}" />
+				<ItemsControl ItemsSource="{Binding Gear}" ItemTemplate="{StaticResource ExportLine}" />
+				
+				<Rectangle Classes="hc-divider" Height="1" Margin="6 10" IsVisible="{Binding HasDyes}" />
+				
+				<TextBlock Classes="hc-section" Text="DYES" Margin="6 4" IsVisible="{Binding HasDyes}" />
+				<ItemsControl ItemsSource="{Binding Dyes}" ItemTemplate="{StaticResource ExportLine}" />
+			</StackPanel>
+		</ScrollViewer>
+		
+		<Border Grid.Row="2" Classes="hc-footer">
+			<StackPanel Spacing="10">
+				<TextBlock Classes="hc-error" Text="{Binding Message}" IsVisible="{Binding HasMessage}" />
+				<Grid ColumnDefinitions="Auto, *, Auto">
+					<Button Grid.Column="0" Classes="hc-cmd" Content="Close" IsCancel="True" Command="{Binding CloseCommand}" />
+					<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+						<Button Classes="hc-cmd" Command="{Binding OpenDesktopCommand}" IsEnabled="{Binding CanExport}">
+							<StackPanel Orientation="Horizontal" Spacing="6">
+								<mi:MaterialIcon Kind="Monitor" Width="15" Height="15" />
+								<TextBlock Text="TeamCraft Desktop" />
+							</StackPanel>
+						</Button>
+						<Button Classes="hc-cmd accent" Command="{Binding OpenWebCommand}" IsEnabled="{Binding CanExport}">
+							<StackPanel Orientation="Horizontal" Spacing="6">
+								<mi:MaterialIcon Kind="OpenInNew" Width="15" Height="15" />
+								<TextBlock Text="TeamCraft Web" />
+							</StackPanel>
+						</Button>
+					</StackPanel>
+				</Grid>
+			</StackPanel>
+		</Border>
+	</Grid>
+</UserControl>

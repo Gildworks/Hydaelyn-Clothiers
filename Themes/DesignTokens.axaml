@@ -1,0 +1,166 @@
+﻿<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 
+        Storing all the theme colors here. Sort of using it as a CSS sheet but just for colors.
+        Kinda similar to CSS variables in that way. Hoping this works the way I think it will.
+        Look, I've been a web developer for like 10 times as long as a software developer,
+        I gotta do things in a way that makes sense for me. Make fun of me if you want.
+    -->
+    <ResourceDictionary.ThemeDictionaries>
+        <!-- Light Theme -->
+        <ResourceDictionary x:Key="Light">
+            <Color x:Key="HcCanvasColor">#EDEAE3</Color>
+            <Color x:Key="HcWindowColor">#F6F4EF</Color>
+            <Color x:Key="HcPanelColor">#FBF9F5</Color>
+            <Color x:Key="HcPanelAltColor">#F1EEE7</Color>
+            <Color x:Key="HcRaisedColor">#FFFFFF</Color>
+            
+            <Color x:Key="HcStage1Color">#CBC6BD</Color>
+            <Color x:Key="HcStage2Color">#A7A198</Color>
+            
+            <Color x:Key="HcLineColor">#E4DDD0</Color>
+            <Color x:Key="HcLineStrongColor">#D2CABB</Color>
+            
+            <Color x:Key="HcTextColor">#322F29</Color>
+            <Color x:Key="HcText2Color">#59544C</Color>
+            <Color x:Key="HcText3Color">#6E6757</Color>
+            
+            <Color x:Key="HcSelectedRowColor">#EFE6CF</Color>
+            <Color x:Key="HcGlassColor">#B8FFFFFF</Color>
+            
+            <Color x:Key="HcDangerColor">#A3271F</Color>
+            
+            <Color x:Key="HcAccentColor">#B88A3C</Color>
+            <Color x:Key="HcAccentBrightColor">#D8B15A</Color>
+            <Color x:Key="HcOnAccentColor">#241B0B</Color>
+            <Color x:Key="HcAccentSoftColor">#F1E8D4</Color>
+            <Color x:Key="HcAccentTextColor">#83622B</Color>
+        </ResourceDictionary>
+        
+        <!-- Dark Theme -->
+        <ResourceDictionary x:Key="Dark">
+            <Color x:Key="HcCanvasColor">#17150F</Color>
+            <Color x:Key="HcWindowColor">#1E1B15</Color>
+            <Color x:Key="HcPanelColor">#211E17</Color>
+            <Color x:Key="HcPanelAltColor">#272319</Color>
+            <Color x:Key="HcRaisedColor">#2C2718</Color>
+            
+            <Color x:Key="HcStage1Color">#161309</Color>
+            <Color x:Key="HcStage2Color">#0C0A06</Color>
+            
+            <Color x:Key="HcLineColor">#322D21</Color>
+            <Color x:Key="HcLineStrongColor">#413A2B</Color>
+            
+            <Color x:Key="HcTextColor">#ECE6D7</Color>
+            <Color x:Key="HcText2Color">#AFA898</Color>
+            <Color x:Key="HcText3Color">#99917E</Color>
+            
+            <Color x:Key="HcSelectedRowColor">#322A17</Color>
+            <Color x:Key="HcGlassColor">#A81C1912</Color>
+            
+            <Color x:Key="HcDangerColor">#E8918A</Color>
+            
+            <Color x:Key="HcAccentColor">#B88A3C</Color>
+            <Color x:Key="HcAccentBrightColor">#D8B15A</Color>
+            <Color x:Key="HcOnAccentColor">#241B0B</Color>
+            <Color x:Key="HcAccentSoftColor">#2C2615</Color>
+            <Color x:Key="HcAccentTextColor">#B88A3C</Color>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+    
+    <!-- Fluent Theme Color Overrides -->
+    <Color x:Key="SystemAccentColor">#B88A3C</Color>
+    <Color x:Key="SystemAccentColorLight1">#C99F5A</Color>
+    <Color x:Key="SystemAccentColorLight2">#D9B681</Color>
+    <Color x:Key="SystemAccentColorLight3">#E8CEA8</Color>
+    <Color x:Key="SystemAccentColorDark1">#946E30</Color>
+    <Color x:Key="SystemAccentColorDark2">#705224</Color>
+    <Color x:Key="SystemAccentColorDark3">#4C3718</Color>
+    
+    <!-- Rarity Colors (Pulled from the game) -->
+    <Color x:Key="HcRarityNormalColor">#9A948A</Color>
+    <Color x:Key="HcRarityUncommonColor">#5FAE6A</Color>
+    <Color x:Key="HcRarityRareColor">#5B86BD</Color>
+    <Color x:Key="HcRarityEpicColor">#8A79B8</Color>
+    <Color x:Key="HcRarityRelicColor">#C87F95</Color>
+    
+    <!-- Gizmo Colors -->
+    <Color x:Key="HcGizmoRed">#C05656</Color>
+    <Color x:Key="HcGizmoGreen">#5FAE6A</Color>
+    <Color x:Key="HcGizmoBlue">#5B86BD</Color>
+    
+    <!-- Brushes time. It's time for the brushes. Using brushes with the tokens above so that it changes with the theme. -->
+    <SolidColorBrush x:Key="HcAxisX" Color="{StaticResource HcGizmoRed}" />
+    <SolidColorBrush x:Key="HcAxisY" Color="{StaticResource HcGizmoGreen}" />
+    <SolidColorBrush x:Key="HcAxisZ" Color="{StaticResource HcGizmoBlue}" />
+    
+    <SolidColorBrush x:Key="HcMouseL" Color="{StaticResource HcGizmoBlue}" />
+    <SolidColorBrush x:Key="HcMouseR" Color="{StaticResource HcGizmoRed}" />
+    
+    <SolidColorBrush x:Key="HcRarityNormal" Color="{StaticResource HcRarityNormalColor}" />
+    <SolidColorBrush x:Key="HcRarityUncommon" Color="{StaticResource HcRarityUncommonColor}" />
+    <SolidColorBrush x:Key="HcRarityRare" Color="{StaticResource HcRarityRareColor}" />
+    <SolidColorBrush x:Key="HcRarityEpic" Color="{StaticResource HcRarityEpicColor}" />
+    <SolidColorBrush x:Key="HcRarityRelic" Color="{StaticResource HcRarityRelicColor}" />
+    
+    <SolidColorBrush x:Key="HcCanvas" Color="{DynamicResource HcCanvasColor}" />
+    <SolidColorBrush x:Key="HcWindow" Color="{DynamicResource HcWindowColor}" />
+    <SolidColorBrush x:Key="HcPanel" Color="{DynamicResource HcPanelColor}" />
+    <SolidColorBrush x:Key="HcPanelAlt" Color="{DynamicResource HcPanelAltColor}" />
+    <SolidColorBrush x:Key="HcRaised" Color="{DynamicResource HcRaisedColor}" />
+    
+    <SolidColorBrush x:Key="HcLine" Color="{DynamicResource HcLineColor}" />
+    <SolidColorBrush x:Key="HcLineStrong" Color="{DynamicResource HcLineStrongColor}" />
+    
+    <SolidColorBrush x:Key="HcText" Color="{DynamicResource HcTextColor}" />
+    <SolidColorBrush x:Key="HcText2" Color="{DynamicResource HcText2Color}" />
+    <SolidColorBrush x:Key="HcText3" Color="{DynamicResource HcText3Color}" />
+    
+    <SolidColorBrush x:Key="HcSelectedRow" Color="{DynamicResource HcSelectedRowColor}" />
+    <SolidColorBrush x:Key="HcGlass" Color="{DynamicResource HcGlassColor}" />
+    <SolidColorBrush x:Key="HcDanger" Color="{DynamicResource HcDangerColor}" />
+    
+    <SolidColorBrush x:Key="HcAccent" Color="{DynamicResource HcAccentColor}" />
+    <SolidColorBrush x:Key="HcAccentBright" Color="{DynamicResource HcAccentBrightColor}" />
+    <SolidColorBrush x:Key="HcOnAccent" Color="{DynamicResource HcOnAccentColor}" />
+    <SolidColorBrush x:Key="HcAccentSoft" Color="{DynamicResource HcAccentSoftColor}" />
+    <SolidColorBrush x:Key="HcAccentText" Color="{DynamicResource HcAccentTextColor}" />
+    
+    <SolidColorBrush x:Key="TextControlBackground" Color="{DynamicResource HcPanelAltColor}" />
+    <SolidColorBrush x:Key="TextControlBackgroundPointerBox" Color="{DynamicResource HcPanelAltColor}" />
+    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{DynamicResource HcRaisedColor}" />
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="{DynamicResource HcLineColor}" />
+    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{DynamicResource HcLineStrongColor}" />
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{DynamicResource HcAccentColor}" />
+    <SolidColorBrush x:Key="TextControlForeground" Color="{DynamicResource HcTextColor}" />
+    <SolidColorBrush x:Key="TextControlForegroundFocused" Color="{DynamicResource HcTextColor}" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="{DynamicResource HcText3Color}" />
+    
+    <SolidColorBrush x:Key="ComboBoxBackground" Color="{DynamicResource HcPanelAltColor}" />
+    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="{DynamicResource HcPanelAltColor}" />
+    <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="{DynamicResource HcRaisedColor}" />
+    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{DynamicResource HcLineColor}" />
+    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="{DynamicResource HcLineStrongColor}" />
+    <SolidColorBrush x:Key="ComboBoxForeground" Color="{DynamicResource HcTextColor}" />
+    <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="{DynamicResource HcPanelColor}" />
+    <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="{DynamicResource HcLineColor}" />
+    <SolidColorBrush x:Key="ComboBoxItemForeground" Color="{DynamicResource HcTextColor}" />
+    <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="{DynamicResource HcPanelAltColor}" />
+    <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="{DynamicResource HcSelectedRowColor}" />
+    
+    <SolidColorBrush x:Key="TabItemHeaderForegroundSelected" Color="{DynamicResource HcTextColor}" />
+    <SolidColorBrush x:Key="TabItemHeaderForegroundUnselected" Color="{DynamicResource HcText3Color}" />
+    <SolidColorBrush x:Key="TabItemHeaderSelectedPipeFill" Color="{DynamicResource HcAccentColor}" />
+    
+    <LinearGradientBrush x:Key="HcAccentGradient" StartPoint="0%, 0%" EndPoint="100%, 100%">
+        <GradientStop Offset="0" Color="{DynamicResource HcAccentBrightColor}" />
+        <GradientStop Offset="1" Color="{DynamicResource HcAccentColor}" />
+    </LinearGradientBrush>
+    
+    <CornerRadius x:Key="ControlCornerRadius">9</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">10</CornerRadius>
+    
+    <FontFamily x:Key="HcFontUi">avares://Hydaelyn Clothiers.Core/Assets/Fonts#Hanken Grotesk</FontFamily>
+    <FontFamily x:Key="HcMonoFont">avares://Hydaelyn Clothiers.Core/Assets/Fonts#IBM Plex Mono</FontFamily>
+    
+</ResourceDictionary>

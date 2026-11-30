@@ -1,0 +1,108 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             x:Class="Hydaelyn_Clothiers.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+	<Grid ColumnDefinitions="188, 1, *" RowDefinitions="*, Auto">
+		<Border Grid.Column="0" Grid.Row="0" Grid.RowSpan="2" Background="{DynamicResource HcPanel}">
+			<ListBox Classes="hc-nav" Margin="10 14" ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection, Mode=TwoWay}" />
+		</Border>
+		<Rectangle Grid.Row="0" Grid.Column="1" Grid.RowSpan="2" Fill="{DynamicResource HcLine}" />
+		
+		<!-- Panel Content -->
+		<!-- Game -->
+		<ScrollViewer Grid.Row="0" Grid.Column="2" IsVisible="{Binding IsGameSection}">
+			<StackPanel Spacing="26" Margin="22">
+				<StackPanel Classes="hc-setting">
+					<TextBlock Classes="hc-title" Text="Game" />
+					<TextBlock Classes="hc-hint" Text="Game install location" />
+				</StackPanel>
+				<ContentControl Content="{Binding Game}" />
+				<Rectangle Classes="hc-divider" Height="1" />
+				<StackPanel Classes="hc-setting">
+					<TextBlock Classes="hc-heading" Text="Game data cache" />
+					<TextBlock Classes="hc-hint" Text="Item and model data read from your game files is kept in a cache. Rebuild it if items or models look out of date after a game patch." />
+					<StackPanel Orientation="Horizontal" Spacing="8" Margin="0, 3, 0, 0">
+						<Button Classes="hc-cmd" Content="Rebuild cache" Command="{Binding RebuildCacheCommand}" IsEnabled="{Binding IsCacheIdle}" />
+						<Button Classes="hc-cmd" Content="Clear temporary files" Command="{Binding ClearTempCommand}" IsEnabled="{Binding IsCacheIdle}" />
+					</StackPanel>
+					<ProgressBar IsIndeterminate="True" IsVisible="{Binding IsCacheBusy}" Margin="0, 4" />
+					<TextBlock Classes="hc-hint"
+					           Text="{Binding CacheMessage}" IsVisible="{Binding HasCacheMessage}" />
+				</StackPanel>
+			</StackPanel>
+		</ScrollViewer>
+		
+		<!-- Theme and Appearance -->
+		<ScrollViewer Grid.Row="0" Grid.Column="2" IsVisible="{Binding IsAppearanceSection}">
+			<StackPanel Spacing="26" Margin="22">
+				<StackPanel Classes="hc-setting">
+					<TextBlock Classes="hc-title" Text="Appearance" />
+					<TextBlock Classes="hc-hint" Text="How the app itself looks." />
+				</StackPanel>
+				<StackPanel Classes="hc-setting">
+					<TextBlock Classes="hc-heading" Text="Theme" />
+					<ComboBox ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding SelectedTheme, Mode=TwoWay}" MinWidth="220" HorizontalAlignment="Left" />
+					<TextBlock Classes="hc-hint" Text="System follows your operating system's mode." />
+				</StackPanel>
+			</StackPanel>
+		</ScrollViewer>
+		
+		<!-- Character Defaults -->
+		<ScrollViewer Grid.Row="0" Grid.Column="2" IsVisible="{Binding IsDefaultsSection}">
+			<StackPanel Spacing="26" Margin="22">
+				<StackPanel Classes="hc-setting">
+					<TextBlock Classes="hc-title" Text="Character defaults" />
+					<TextBlock Classes="hc-hint" Text="Default character on startup" />
+				</StackPanel>
+				<StackPanel Classes="hc-setting">
+					<TextBlock Classes="hc-heading" Text="Default character" />
+					<Border Classes="hc-card" Padding="12" Margin="0, 3">
+						<TextBlock Text="{Binding SavedCharacterSummary}" TextWrapping="Wrap" />
+					</Border>
+					<StackPanel Orientation="Horizontal" Spacing="8">
+						<Button Classes="hc-cmd" Content="Use current character" Command="{Binding UseCurrentCharacterCommand}" />
+						<Button Classes="hc-cmd" Content="Clear" Command="{Binding ClearSavedDefaultCharCommand}" IsEnabled="{Binding HasSavedCharacter}" />
+					</StackPanel>
+				</StackPanel>
+				<Rectangle Classes="hc-divider" Height="1" />
+				<StackPanel Classes="hc-setting">
+					<TextBlock Classes="hc-heading" Text="Race, clan, and gender" />
+					<ContentControl Content="{Binding Defaults}" />
+				</StackPanel>
+			</StackPanel>
+		</ScrollViewer>
+		
+		<!-- Crafter Profile -->
+		<Grid Grid.Row="0" Grid.Column="2" IsVisible="{Binding IsCrafterSection}" RowDefinitions="Auto, *" Margin="22">
+			<StackPanel Grid.Row="0" Classes="hc-setting" Margin="0, 0, 0, 18">
+				<TextBlock Classes="hc-title" Text="Crafter profile" />
+				<TextBlock Classes="hc-hint" Text="Your crafters' levels and the master recipe books you own." />
+			</StackPanel>
+			<ContentControl Grid.Row="1" Content="{Binding Crafter}" />
+		</Grid>
+		
+		<!-- Patreon -->
+		<ScrollViewer Grid.Row="0" Grid.Column="2" IsVisible="{Binding IsPatreonSection}">
+			<StackPanel Spacing="26" Margin="22">
+				<StackPanel Classes="hc-setting">
+					<TextBlock Classes="hc-title" Text="Patreon" />
+					<TextBlock Classes="hc-hint" Text="Development build access." />
+				</StackPanel>
+				<ContentControl Content="{Binding Patreon}" />
+			</StackPanel>
+		</ScrollViewer>
+		
+		<!-- Footer Section -->
+		<Border Grid.Row="1" Grid.Column="2" Classes="hc-footer">
+			<Grid ColumnDefinitions="Auto, *, Auto">
+				<Button Grid.Column="0" Classes="hc-cmd" Content="Reset all to default" Command="{Binding ResetAllCommand}" />
+				<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+					<Button Classes="hc-cmd accent" Content="Save" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" />
+					<Button Classes="hc-cmd" Content="Cancel" IsCancel="True" Command="{Binding CancelCommand}" />
+				</StackPanel>
+			</Grid>
+		</Border>
+		
+	</Grid>
+</UserControl>

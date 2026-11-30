@@ -1,0 +1,517 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+			 xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+			 xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers.Core"
+			 xmlns:convert="clr-namespace:Hydaelyn_Clothiers.Converters;assembly=Hydaelyn Clothiers.Core"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
+             x:Class="Hydaelyn_Clothiers.Views.CharacterView"
+			 x:DataType="vm:CharacterViewModel">
+
+	<UserControl.Resources>
+		<convert:RatioConverter x:Key="Ratio" />
+		<convert:IsNullConverter x:Key="IsNull" />
+	</UserControl.Resources>
+
+	<UserControl.Styles>
+		<Style Selector="ListBox.color-palette">
+			<Setter Property="Background" Value="Transparent" />
+		</Style>
+		<Style Selector="ListBox.color-palette ListBoxItem">
+			<Setter Property="Padding" Value="0" />
+			<Setter Property="MinHeight" Value="0" />
+			<Setter Property="HorizontalContentAlignment" Value="Stretch" />
+		</Style>
+		<mi:MaterialIconStyles />
+	</UserControl.Styles>
+
+	<Grid ColumnDefinitions="300, 5, *, 5, 732">
+		
+		<!-- Left Pane -->
+		<ScrollViewer Grid.Column="0" Classes="hc-list" Background="{DynamicResource HcPanel}">
+			<StackPanel Margin="14" Spacing="16">
+				<StackPanel Spacing="6">
+					<TextBlock Classes="hc-section" Text="RACE" />
+					<ListBox Classes="hc-pill-list" ItemsSource="{Binding RaceOptions}" SelectedItem="{Binding SelectedRace, Mode=TwoWay}">
+						<ListBox.ItemsPanel>
+							<ItemsPanelTemplate>
+								<UniformGrid Columns="2" />
+							</ItemsPanelTemplate>
+						</ListBox.ItemsPanel>
+					</ListBox>
+				</StackPanel>
+				
+				<StackPanel Spacing="6">
+					<TextBlock Classes="hc-section" Text="TRIBE" />
+					<ListBox Classes="hc-pill-list" ItemsSource="{Binding TribeOptions}" SelectedItem="{Binding SelectedTribe, Mode=TwoWay}">
+						<ListBox.ItemsPanel>
+							<ItemsPanelTemplate>
+								<UniformGrid Columns="1" />
+							</ItemsPanelTemplate>
+						</ListBox.ItemsPanel>
+					</ListBox>
+				</StackPanel>
+				
+				<StackPanel Spacing="6">
+					<TextBlock Classes="hc-section" Text="GENDER EXPRESSION" />
+					<Border Classes="hc-seg-group" HorizontalAlignment="Stretch">
+						<Grid ColumnDefinitions="*, *">
+							<render:CommandToggle Classes="hc-seg" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+							                      Command="{Binding SetGenderCommand}" CommandParameter="Male"
+							                      IsChecked="{Binding IsMasculine, Mode=OneWay}">
+								<StackPanel Orientation="Horizontal" Spacing="6">
+									<mi:MaterialIcon Kind="GenderMale" Width="14" Height="14" />
+									<TextBlock Text="Masculine" />
+								</StackPanel>
+							</render:CommandToggle>
+							<render:CommandToggle Grid.Column="1" Classes="hc-seg" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+							                      Command="{Binding SetGenderCommand}" CommandParameter="Female"
+							                      IsChecked="{Binding IsFeminine, Mode=OneWay}">
+								<StackPanel Orientation="Horizontal" Spacing="6">
+									<mi:MaterialIcon Kind="GenderFemale" Width="14" Height="14" />
+									<TextBlock Text="Feminine" />
+								</StackPanel>
+							</render:CommandToggle>
+						</Grid>
+					</Border>
+				</StackPanel>
+				
+				<Rectangle Classes="hc-divider" Height="1" />
+				
+				<!-- The different Attribute sections -->
+				<StackPanel Spacing="2">
+					<TextBlock Classes="hc-section" Text="APPEARANCE" />
+					
+					<!-- Body -->
+					<RadioButton Classes="hc-feature" GroupName="Feature"
+					             IsChecked="{Binding ShowBody, Mode=OneWay}"
+					             Command="{Binding SelectFeatureCommand}" CommandParameter="Body">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<Border Classes="hc-feature-badge">
+								<mi:MaterialIcon Kind="HumanMaleHeight" Width="15" Height="15" />
+							</Border>
+							<TextBlock Text="Body" VerticalAlignment="Center" />
+						</StackPanel>
+					</RadioButton>
+					
+					<!-- Skin -->
+					<RadioButton Classes="hc-feature" GroupName="Feature"
+					             IsChecked="{Binding ShowSkin, Mode=OneWay}"
+					             Command="{Binding SelectFeatureCommand}" CommandParameter="Skin">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<Border Classes="hc-feature-badge">
+								<mi:MaterialIcon Kind="Palette" Width="15" Height="15" />
+							</Border>
+							<TextBlock Text="Skin" VerticalAlignment="Center" />
+						</StackPanel>
+					</RadioButton>
+					
+					<!-- Face -->
+					<RadioButton Classes="hc-feature" GroupName="Feature"
+					             IsChecked="{Binding ShowFace, Mode=OneWay}"
+					             Command="{Binding SelectFeatureCommand}" CommandParameter="Face">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<Border Classes="hc-feature-badge">
+								<mi:MaterialIcon Kind="EmoticonHappyOutline" Width="15" Height="15" />
+							</Border>
+							<TextBlock Text="Face" VerticalAlignment="Center" />
+						</StackPanel>
+					</RadioButton>
+					
+					<!-- Hair -->
+					<RadioButton Classes="hc-feature" GroupName="Feature"
+					             IsChecked="{Binding ShowHair, Mode=OneWay}"
+					             Command="{Binding SelectFeatureCommand}" CommandParameter="Hair">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<Border Classes="hc-feature-badge">
+								<mi:MaterialIcon Kind="ContentCut" Width="15" Height="15" />
+							</Border>
+							<TextBlock Text="Hair" VerticalAlignment="Center" />
+						</StackPanel>
+					</RadioButton>
+					
+					<!-- Eyes-->
+					<RadioButton Classes="hc-feature" GroupName="Feature"
+					             IsChecked="{Binding ShowEyes, Mode=OneWay}"
+					             Command="{Binding SelectFeatureCommand}" CommandParameter="Eyes">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<Border Classes="hc-feature-badge">
+								<mi:MaterialIcon Kind="EyeOutline" Width="15" Height="15" />
+							</Border>
+							<TextBlock Text="Eyes" VerticalAlignment="Center" />
+						</StackPanel>
+					</RadioButton>
+					
+					<!-- Markings -->
+					<RadioButton Classes="hc-feature" GroupName="Feature"
+					             IsChecked="{Binding ShowMarkings, Mode=OneWay}"
+					             Command="{Binding SelectFeatureCommand}" CommandParameter="Markings">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<Border Classes="hc-feature-badge">
+								<mi:MaterialIcon Kind="Brush" Width="15" Height="15" />
+							</Border>
+							<TextBlock Text="Markings" VerticalAlignment="Center" />
+						</StackPanel>
+					</RadioButton>
+					
+					<!-- Ears; Only available on applicable races -->
+					<RadioButton Classes="hc-feature" GroupName="Feature"
+					             IsVisible="{Binding HasEarOptions}"
+					             IsChecked="{Binding ShowEars, Mode=OneWay}"
+					             Command="{Binding SelectFeatureCommand}" CommandParameter="Ears">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<Border Classes="hc-feature-badge">
+								<mi:MaterialIcon Kind="EarHearing" Width="15" Height="15" />
+							</Border>
+							<TextBlock Text="Ears" VerticalAlignment="Center" />
+						</StackPanel>
+					</RadioButton>
+					
+					<!-- Tail; Only available on applicable races -->
+					<RadioButton Classes="hc-feature" GroupName="Feature"
+					             IsVisible="{Binding HasTailOptions}"
+					             IsChecked="{Binding ShowTail, Mode=OneWay}"
+					             Command="{Binding SelectFeatureCommand}" CommandParameter="Tail">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<Border Classes="hc-feature-badge">
+								<mi:MaterialIcon Kind="Paw" Width="15" Height="15" />
+							</Border>
+							<TextBlock Text="Tail" VerticalAlignment="Center" />
+						</StackPanel>
+					</RadioButton>
+				</StackPanel>
+				
+				<Rectangle Classes="hc-divider" Height="1" Margin="0, 8, 0, 6" />
+				
+				<!-- Optional NPC Part Inclusion -->
+				<CheckBox Content="Show NPC Parts" IsChecked="{Binding ShowNPCParts, Mode=TwoWay}">
+					<ToolTip.Tip>
+						<TextBlock>
+							Optionally include parts for NPCs. <LineBreak />
+							These parts can't be assigned to your character in-game, and thus don't have icons. <LineBreak />
+							Pretty much only useful if you're planning on recreating an NPC exactly.
+						</TextBlock>
+					</ToolTip.Tip>
+				</CheckBox>
+			</StackPanel>
+		</ScrollViewer>
+		
+		<!-- Left Splitter -->
+		<GridSplitter Grid.Column="1" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+		
+		<!-- Center/Render Pane -->
+		<Grid Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+			<render:RenderSurfaceHost HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+		</Grid>
+		
+		<!-- Right Splitter -->
+		<GridSplitter Grid.Column="3" Width="5" ShowsPreview="True" DragIncrement="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+		
+		<!-- Feature Editor -->
+		<!-- Now with exciting switching behavior! As in, select the feature on the left, the right panel updates with new options. -->
+		<Grid Grid.Column="4" Background="{DynamicResource HcPanel}" RowDefinitions="Auto, *">
+			<TextBlock Grid.Row="0" Classes="hc-section" Text="{Binding FeatureTitle}" Margin="14, 14, 14, 0" />
+			
+			<!-- Hair -->
+			<!-- Starting with Hair because it has several sections that need splitting and scrolling, so getting the complex stuff out of the way first -->
+			<Grid Grid.Row="1" Margin="14" IsVisible="{Binding ShowHair}" RowDefinitions="*, 5, *">
+				<Grid Grid.Row="0" RowDefinitions="Auto, *">
+					<TextBlock Grid.Row="0" Classes="hc-slot-label" Text="HAIRSTYLE" Margin="0 0 0 5" />
+					<ListBox Grid.Row="1" Classes="hc-list hc-icon-grid" 
+					         ItemsSource="{Binding HairOptions}" SelectedItem="{Binding SelectedHair, Mode=TwoWay}">
+						<ListBox.ItemsPanel>
+							<ItemsPanelTemplate>
+								<UniformGrid Columns="4" />
+							</ItemsPanelTemplate>
+						</ListBox.ItemsPanel>
+						<ListBox.ItemTemplate>
+							<DataTemplate DataType="vm:PartOption">
+								<Panel ToolTip.Tip="{Binding Name}"
+								       Height="{Binding $self.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=1.0}">
+									<Image Source="{Binding Icon^}" Stretch="Uniform" Margin="5" />
+									<TextBlock Classes="hc-mono" Text="{Binding Number}"
+									           IsVisible="{Binding Icon^, Converter={StaticResource IsNull}}"
+									           HorizontalAlignment="Center" VerticalAlignment="Center" />
+								</Panel>
+							</DataTemplate>
+						</ListBox.ItemTemplate>
+					</ListBox>
+				</Grid>
+				
+				<GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+				              ShowsPreview="True" DragIncrement="1" />
+				
+				<Grid Grid.Row="2" ColumnDefinitions="*, *" RowDefinitions="*, Auto" ColumnSpacing="12" RowSpacing="8">
+					<Grid Grid.Row="0" Grid.Column="0" RowDefinitions="Auto, *">
+						<TextBlock Grid.Row="0" Margin="0 0 0 5" Classes="hc-slot-label" Text="HIGHLIGHT" IsVisible="{Binding ApplyHighlights}" />
+						<ListBox Grid.Row="1" Classes="color-palette" IsVisible="{Binding ApplyHighlights}"
+						         ItemsSource="{Binding HighlightSwatches}" SelectedIndex="{Binding SelectedHighlightIndex, Mode=TwoWay}">
+							<ListBox.ItemsPanel>
+								<ItemsPanelTemplate>
+									<UniformGrid Columns="8" />
+								</ItemsPanelTemplate>
+							</ListBox.ItemsPanel>
+							<ListBox.ItemTemplate>
+								<DataTemplate DataType="vm:ColorSwatch">
+									<Border Classes="hc-swatch-cell" Height="{Binding $self.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=0.55}">
+										<Border.Background>
+											<SolidColorBrush Color="{Binding Color}" />
+										</Border.Background>
+									</Border>
+								</DataTemplate>
+							</ListBox.ItemTemplate>
+						</ListBox>
+					</Grid>
+					
+					<Grid Grid.Row="0" Grid.Column="1" RowDefinitions="Auto, *">
+						<TextBlock Grid.Row="0" Margin="0 0 0 5" Classes="hc-slot-label" Text="HAIR COLOR" />
+						<ListBox Grid.Row="1" Classes="color-palette" ItemsSource="{Binding HairSwatches}" SelectedIndex="{Binding SelectedHairIndex, Mode=TwoWay}">
+							<ListBox.ItemsPanel>
+								<ItemsPanelTemplate>
+									<UniformGrid Columns="8" />
+								</ItemsPanelTemplate>
+							</ListBox.ItemsPanel>
+							<ListBox.ItemTemplate>
+								<DataTemplate DataType="vm:ColorSwatch">
+									<Border Classes="hc-swatch-cell" Height="{Binding $self.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=0.55}">
+										<Border.Background>
+											<SolidColorBrush Color="{Binding Color}" />
+										</Border.Background>
+									</Border>
+								</DataTemplate>
+							</ListBox.ItemTemplate>
+						</ListBox>
+					</Grid>
+					<CheckBox Grid.Row="1" Grid.Column="1" Content="Highlights" HorizontalAlignment="Left" IsChecked="{Binding ApplyHighlights, Mode=TwoWay}" />
+				</Grid>
+			</Grid>
+			
+			<!-- Moving on to the simpler panels now -->
+			<ScrollViewer Grid.Row="1" Classes="hc-list" Margin="14" IsVisible="{Binding !ShowHair}">
+				<StackPanel Spacing="14">
+					<!-- Body -->
+					<StackPanel Spacing="12" IsVisible="{Binding ShowBody}">
+						<StackPanel Classes="hc-field">
+							<TextBlock Classes="hc-slot-label" Text="HEIGHT"/>
+							<Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Height, Mode=TwoWay}" />
+						</StackPanel>
+						<StackPanel Classes="hc-field" IsVisible="{Binding HasBustSlider}">
+							<TextBlock Classes="hc-slot-label" Text="BUST" />
+							<Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Bust, Mode=TwoWay}" />
+						</StackPanel>
+					</StackPanel>
+					
+					<!-- Skin -->
+					<Grid IsVisible="{Binding ShowSkin}" ColumnDefinitions="*, *" ColumnSpacing="12">
+						<StackPanel Grid.Column="1" Spacing="8">
+							<TextBlock Classes="hc-slot-label" Text="SKIN TONE" />
+							<ListBox Classes="color-palette" ItemsSource="{Binding SkinSwatches}" SelectedIndex="{Binding SelectedSkinIndex, Mode=TwoWay}">
+								<ListBox.ItemsPanel>
+									<ItemsPanelTemplate>
+										<UniformGrid Columns="8" />
+									</ItemsPanelTemplate>
+								</ListBox.ItemsPanel>
+								<ListBox.ItemTemplate>
+									<DataTemplate DataType="vm:ColorSwatch">
+										<Border Classes="hc-swatch-cell" Height="{Binding $self.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=0.55}">
+											<Border.Background>
+												<SolidColorBrush Color="{Binding Color}" />
+											</Border.Background>
+										</Border>
+									</DataTemplate>
+								</ListBox.ItemTemplate>
+							</ListBox>
+							<TextBlock Classes="hc-mono" TextWrapping="Wrap" Text="Tone palettes follow the selected race and tribe." />
+						</StackPanel>
+					</Grid>
+					
+					<!-- Face -->
+					<StackPanel Spacing="12" IsVisible="{Binding ShowFace}">
+						<StackPanel Classes="hc-field">
+							<TextBlock Classes="hc-slot-label" Text="FACE" />
+							<ListBox Classes="hc-list hc-icon-grid" ItemsSource="{Binding FaceOptions}" SelectedItem="{Binding SelectedFace, Mode=TwoWay}">
+								<ListBox.ItemsPanel>
+									<ItemsPanelTemplate>
+										<UniformGrid Columns="5" />
+									</ItemsPanelTemplate>
+								</ListBox.ItemsPanel>
+								<ListBox.ItemTemplate>
+									<DataTemplate DataType="vm:PartOption">
+										<Panel ToolTip.Tip="{Binding Name}" Height="{Binding $self.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=1.0}">
+											<Image Source="{Binding Icon^}" Stretch="Uniform" Margin="4" />
+											<TextBlock Classes="hc-mono" Text="{Binding Number}"
+											           IsVisible="{Binding Icon^, Converter={StaticResource IsNull}}"
+											           HorizontalAlignment="Center" VerticalAlignment="Center" />
+										</Panel>
+									</DataTemplate>
+								</ListBox.ItemTemplate>
+							</ListBox>
+						</StackPanel>
+						
+						<Grid ColumnDefinitions="*, *" ColumnSpacing="12">
+							<StackPanel Grid.Column="1" Classes="hc-field">
+								<TextBlock Classes="hc-slot-label" Text="LIP COLOR" />
+								<StackPanel Orientation="Horizontal" Spacing="10" Margin="0, 0, 0, 4">
+									<RadioButton Content="Dark" GroupName="LipIntensity" IsChecked="{Binding IsLipDark, Mode=TwoWay}" />
+									<RadioButton Content="Light" GroupName="LipIntensity" IsChecked="{Binding IsLipLight, Mode=TwoWay}" />
+									<RadioButton Content="None" GroupName="LipIntensity" IsChecked="{Binding IsLipNone, Mode=TwoWay}" />
+								</StackPanel>
+								<ListBox Classes="color-palette" ItemsSource="{Binding LipSwatches}" SelectedIndex="{Binding SelectedLipIndex, Mode=TwoWay}">
+									<ListBox.ItemsPanel>
+										<ItemsPanelTemplate>
+											<UniformGrid Columns="8" />
+										</ItemsPanelTemplate>
+									</ListBox.ItemsPanel>
+									<ListBox.ItemTemplate>
+										<DataTemplate DataType="vm:ColorSwatch">
+											<Border Classes="hc-swatch-cell" Height="{Binding $self.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=0.55}">
+												<Border.Background>
+													<SolidColorBrush Color="{Binding Color}" />
+												</Border.Background>
+											</Border>
+										</DataTemplate>
+									</ListBox.ItemTemplate>
+								</ListBox>
+							</StackPanel>
+						</Grid>
+					</StackPanel>
+					
+					<!-- Eyes -->
+					<StackPanel Spacing="12" IsVisible="{Binding ShowEyes}">
+						<Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto" ColumnSpacing="12" RowSpacing="8">
+							<StackPanel Grid.Row="0" Grid.Column="0" Classes="hc-field">
+								<TextBlock Classes="hc-slot-label" Text="ODD EYE" IsVisible="{Binding Heterochromia}" />
+								<ListBox Classes="color-palette" IsVisible="{Binding Heterochromia}" 
+								         ItemsSource="{Binding OddEyeSwatches}" SelectedIndex="{Binding SelectedOddEyeIndex, Mode=TwoWay}">
+								<ListBox.ItemsPanel>
+									<ItemsPanelTemplate>
+										<UniformGrid Columns="8" />
+									</ItemsPanelTemplate>
+								</ListBox.ItemsPanel>
+								<ListBox.ItemTemplate>
+									<DataTemplate DataType="vm:ColorSwatch">
+										<Border Classes="hc-swatch-cell" Height="{Binding $self.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=0.55}">
+											<Border.Background>
+												<SolidColorBrush Color="{Binding Color}" />
+											</Border.Background>
+										</Border>
+									</DataTemplate>
+								</ListBox.ItemTemplate>
+							</ListBox>
+							</StackPanel>
+
+							<StackPanel Grid.Row="0" Grid.Column="1" Classes="hc-field">
+								<TextBlock Classes="hc-slot-label" Text="EYE COLOR" />
+								<ListBox Classes="color-palette" ItemsSource="{Binding EyeSwatches}" SelectedIndex="{Binding SelectedEyeIndex, Mode=TwoWay}">
+								<ListBox.ItemsPanel>
+									<ItemsPanelTemplate>
+										<UniformGrid Columns="8" />
+									</ItemsPanelTemplate>
+								</ListBox.ItemsPanel>
+								<ListBox.ItemTemplate>
+									<DataTemplate DataType="vm:ColorSwatch">
+										<Border Classes="hc-swatch-cell" Height="{Binding $self.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=0.55}">
+											<Border.Background>
+												<SolidColorBrush Color="{Binding Color}" />
+											</Border.Background>
+										</Border>
+									</DataTemplate>
+								</ListBox.ItemTemplate>
+							</ListBox>
+							</StackPanel>
+							<CheckBox Grid.Row="1" Grid.Column="1" Content="Odd eyes" HorizontalAlignment="Left" IsChecked="{Binding Heterochromia, Mode=TwoWay}" />
+						</Grid>
+					</StackPanel>
+					
+					<!-- Markings -->
+					<Grid IsVisible="{Binding ShowMarkings}" ColumnDefinitions="*, *" ColumnSpacing="12">
+						<StackPanel Grid.Column="1" Spacing="12">
+							<StackPanel Classes="hc-field">
+								<TextBlock Classes="hc-slot-label" Text="{Binding OptionColorLabel}" />
+								<CheckBox Content="Limbal ring" IsVisible="{Binding SupportsLimbalRing}" 
+								          IsChecked="{Binding HasLimbalRing, Mode=TwoWay}"
+								          Margin="0, 0, 0, 4" />
+								<ListBox Classes="color-palette" ItemsSource="{Binding TattooSwatches}" SelectedIndex="{Binding SelectedTattooIndex, Mode=TwoWay}">
+									<ListBox.ItemsPanel>
+										<ItemsPanelTemplate>
+											<UniformGrid Columns="8" />
+										</ItemsPanelTemplate>
+									</ListBox.ItemsPanel>
+									<ListBox.ItemTemplate>
+										<DataTemplate DataType="vm:ColorSwatch">
+											<Border Classes="hc-swatch-cell" Height="{Binding $self.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=0.55}">
+												<Border.Background>
+													<SolidColorBrush Color="{Binding Color}" />
+												</Border.Background>
+											</Border>
+										</DataTemplate>
+									</ListBox.ItemTemplate>
+								</ListBox>
+							</StackPanel>
+						</StackPanel>
+					</Grid>
+					
+					<!-- Ears; Only when applicable -->
+					<StackPanel Spacing="12" IsVisible="{Binding ShowEars}">
+						<StackPanel Classes="hc-field">
+							<TextBlock Classes="hc-slot-label" Text="EARS" />
+							<ListBox Classes="hc-list hc-icon-grid" ItemsSource="{Binding EarOptions}" SelectedItem="{Binding SelectedEar, Mode=TwoWay}">
+								<ListBox.ItemsPanel>
+									<ItemsPanelTemplate>
+										<UniformGrid Columns="5" />
+									</ItemsPanelTemplate>
+								</ListBox.ItemsPanel>
+								<ListBox.ItemTemplate>
+									<DataTemplate DataType="vm:PartOption">
+										<Panel ToolTip.Tip="{Binding Name}" Height="{Binding $self.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=1.0}">
+											<Image Source="{Binding Icon^}" Stretch="Uniform" Margin="4" />
+											<TextBlock Classes="hc-mono" Text="{Binding Number}" 
+											           IsVisible="{Binding Icon^, Converter={StaticResource IsNull}}"
+											           HorizontalAlignment="Center" VerticalAlignment="Center" />
+										</Panel>
+									</DataTemplate>
+								</ListBox.ItemTemplate>
+							</ListBox>
+						</StackPanel>
+						<StackPanel Classes="hc-field" IsVisible="{Binding HasEarSlider}">
+							<TextBlock Classes="hc-slot-label" Text="EAR LENGTH" />
+							<Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+							        Value="{Binding EarLength, Mode=TwoWay}" />
+						</StackPanel>
+					</StackPanel>
+					
+					<!-- Tail; Only when applicable -->
+					<StackPanel Spacing="12" IsVisible="{Binding ShowTail}">
+						<StackPanel Classes="hc-field">
+							<TextBlock Classes="hc-slot-label" Text="TAIL" />
+							<ListBox Classes="hc-list hc-icon-grid" ItemsSource="{Binding TailOptions}" SelectedItem="{Binding SelectedTail, Mode=TwoWay}">
+								<ListBox.ItemsPanel>
+									<ItemsPanelTemplate>
+										<UniformGrid Columns="5" />
+									</ItemsPanelTemplate>
+								</ListBox.ItemsPanel>
+								<ListBox.ItemTemplate>
+									<DataTemplate DataType="vm:PartOption">
+										<Panel ToolTip.Tip="{Binding Name}" Height="{Binding $self.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=1.0}">
+											<Image Source="{Binding Icon^}" Stretch="Uniform" Margin="4" />
+											<TextBlock Classes="hc-mono" Text="{Binding Number}"
+											           IsVisible="{Binding Icon^, Converter={StaticResource IsNull}}"
+											           HorizontalAlignment="Center" VerticalAlignment="Center" />
+										</Panel>
+									</DataTemplate>
+								</ListBox.ItemTemplate>
+							</ListBox>
+						</StackPanel>
+						<StackPanel Classes="hc-field" IsVisible="{Binding HasTailSlider}">
+							<TextBlock Classes="hc-slot-label" Text="TAIL LENGTH" />
+							<Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding TailLength, Mode=TwoWay}" />
+						</StackPanel>
+					</StackPanel>
+					
+				</StackPanel>
+			</ScrollViewer>
+		</Grid>
+	</Grid>
+</UserControl>

@@ -1,0 +1,107 @@
+﻿<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:chrome="clr-namespace:Avalonia.Controls.Chrome;assembly=Avalonia.Controls"
+                    xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+                    xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia">
+    
+    <!-- Window Theme for the main application window -->
+    <ControlTheme x:Key="HcWindowChrome" TargetType="chrome:WindowDrawnDecorations">
+        <Setter Property="DefaultTitleBarHeight" Value="40" />
+        <Setter Property="Template">
+            <WindowDrawnDecorationsTemplate>
+                <chrome:WindowDrawnDecorationsContent>
+                    <chrome:WindowDrawnDecorationsContent.Overlay>
+                        <Border Height="40"
+                                Background="{DynamicResource HcPanel}"
+                                BorderBrush="{DynamicResource HcLine}"
+                                BorderThickness="0, 0, 0, 1"
+                                VerticalAlignment="Top"
+                                chrome:WindowDecorationProperties.ElementRole="TitleBar">
+                            <Grid ColumnDefinitions="Auto, * Auto">
+                                <!-- Branding Stuff, title logo -->
+                                <StackPanel Grid.Column="0" 
+                                            Orientation="Horizontal" VerticalAlignment="Center"
+                                            Spacing="9" Margin="12, 0">
+                                    <Border Width="17" Height="17" CornerRadius="5"
+                                            Background="{DynamicResource HcAccentGradient}" />
+                                    <TextBlock Text="Hydaelyn Clothiers" VerticalAlignment="Center"
+                                               FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource HcText}" />
+                                </StackPanel>
+                                
+                                <!-- Center section, document name, saved status -->
+                                <StackPanel Grid.Column="1" x:DataType="vm:MainViewModel"
+                                            Orientation="Horizontal" Spacing="7"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding DocumentTitle}"
+                                               Classes="hc-mono" VerticalAlignment="Center" />
+                                    <Ellipse Width="6" Height="6" IsVisible="{Binding IsDocumentDirty}"
+                                             VerticalAlignment="Center" Fill="{DynamicResource HcAccent}"
+                                             ToolTip.Tip="Unsaved Changes" />
+                                </StackPanel>
+                                
+                                <!-- Normal Window buttons, cause apparently I have to put these here myself. -->
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
+                                    <Button Classes="hc-caption" x:Name="PART_MinimizeButton"
+                                            chrome:WindowDecorationProperties.ElementRole="MinimizeButton"
+                                            ToolTip.Tip="Minimize">
+                                        <mi:MaterialIcon Kind="WindowMinimize" Width="14" Height="14" />
+                                    </Button>
+                                    <Button Classes="hc-caption" x:Name="PART_MaximizeButton"
+                                            chrome:WindowDecorationProperties.ElementRole="MaximizeButton"
+                                            ToolTip.Tip="Maximize">
+                                        <mi:MaterialIcon Kind="WindowMaximize" Width="14" Height="14" />
+                                    </Button>
+                                    <Button Classes="hc-caption close" x:Name="PART_CloseButton"
+                                            chrome:WindowDecorationProperties.ElementRole="CloseButton"
+                                            ToolTip.Tip="Close">
+                                        <mi:MaterialIcon Kind="WindowClose" Width="14" Height="14" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </chrome:WindowDrawnDecorationsContent.Overlay>
+                </chrome:WindowDrawnDecorationsContent>
+            </WindowDrawnDecorationsTemplate>
+        </Setter>
+    </ControlTheme>
+    
+    <!-- Window theme for dialog windows (pretty much the exact same thing less some document stuff and buttons) -->
+    <ControlTheme x:Key="HcDialogChrome" TargetType="chrome:WindowDrawnDecorations">
+        <Setter Property="DefaultTitleBarHeight" Value="40" />
+        <Setter Property="Template">
+            <WindowDrawnDecorationsTemplate>
+                <chrome:WindowDrawnDecorationsContent>
+                    <chrome:WindowDrawnDecorationsContent.Overlay>
+                        <Border Height="40" BorderThickness="0, 0, 0, 1"
+                                VerticalAlignment="Top"
+                                Background="{DynamicResource HcPanel}"
+                                BorderBrush="{DynamicResource HcLine}"
+                                chrome:WindowDecorationProperties.ElementRole="TitleBar">
+                            <Grid ColumnDefinitions="Auto, *, Auto">
+                                <!-- Title Section -->
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center"
+                                            Spacing="9" Margin="12, 0">
+                                    <Border Width="17" Height="17" CornerRadius="5"
+                                            Background="{DynamicResource HcAccentGradient}" />
+                                    <TextBlock Text="{Binding $parent[Window].Title}" VerticalAlignment="Center"
+                                               FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource HcText}" />
+                                </StackPanel>
+                                
+                                <!-- Close Button, don't really need much else for these -->
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
+                                    <Button Classes="hc-caption close" x:Name="PART_CloseButton"
+                                            chrome:WindowDecorationProperties.ElementRole="CloseButton"
+                                            ToolTip.Tip="Close">
+                                        <mi:MaterialIcon Kind="WindowClose" Width="14" Height="14" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </chrome:WindowDrawnDecorationsContent.Overlay>
+                </chrome:WindowDrawnDecorationsContent>
+            </WindowDrawnDecorationsTemplate>
+        </Setter>
+    </ControlTheme>
+</ResourceDictionary>
