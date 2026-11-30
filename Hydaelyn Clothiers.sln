@@ -1,0 +1,31 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.36616.10
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Hydaelyn Clothiers", "Hydaelyn Clothiers\Hydaelyn Clothiers.fsproj", "{F9920E83-1F40-FD2B-F1E0-A8FE67E1C028}"
+EndProject
+Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Hydaelyn Clothiers.Desktop", "Hydaelyn Clothiers.Desktop\Hydaelyn Clothiers.Desktop.fsproj", "{1209D499-780C-03B8-900A-A744917165E9}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{F9920E83-1F40-FD2B-F1E0-A8FE67E1C028}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F9920E83-1F40-FD2B-F1E0-A8FE67E1C028}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F9920E83-1F40-FD2B-F1E0-A8FE67E1C028}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F9920E83-1F40-FD2B-F1E0-A8FE67E1C028}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1209D499-780C-03B8-900A-A744917165E9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1209D499-780C-03B8-900A-A744917165E9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1209D499-780C-03B8-900A-A744917165E9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1209D499-780C-03B8-900A-A744917165E9}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {EBF239D4-1C5A-4BC0-A5F0-CD76342FE8A7}
+	EndGlobalSection
+EndGlobal
