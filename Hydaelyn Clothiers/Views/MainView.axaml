@@ -343,9 +343,11 @@
 				</Border>
 				
 				
-				<!-- Zoom Level Indicator -->
-				<Border Classes="hc-glass" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14" MinWidth="52">
-					<TextBlock Classes="hc-mono" Text="{Binding ZoomPercentText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+				<!-- Panic Button -->
+				<Border Classes="hc-glass" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14">
+					<Button x:Name="RendererRecovery" Classes="hc-ghost" Width="26" Height="26" CornerRadius="8" ToolTip.Tip="Rebuild the character&#10;Ctrl+click: restart the renderer">
+						<mi:MaterialIcon Kind="HazardLights" Width="15" Height="15" />
+					</Button>
 				</Border>
 			</Grid>
 			

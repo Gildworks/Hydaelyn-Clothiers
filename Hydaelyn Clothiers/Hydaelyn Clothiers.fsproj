@@ -34,7 +34,6 @@
     <Compile Include="Services\Items\CharacterItemService.fs" />
     <Compile Include="Services\CrafterData.fs" />
     <Compile Include="Services\Materials\ResolveMaterial.fs" />
-    <Compile Include="Services\Materials\GetTextures.fs" />
     <Compile Include="Services\Materials\DyeMaterial.fs" />
     <Compile Include="Services\Materials\GetMaterials.fs" />
     <Compile Include="Services\CharacterService.fs" />
@@ -42,6 +41,7 @@
     <Compile Include="Services\Render\RenderServices.fs" />
     <Compile Include="Services\Render\VeldridService.fs" />
     <Compile Include="Services\Models\VisibilityFlags.fs" />
+    <Compile Include="Services\Models\FaceParts.fs" />
     <Compile Include="Services\Models\ModelLoader.fs" />
     <Compile Include="Services\Models\GetGeometry.fs" />
 	<Compile Include="Services\Render\SceneBuilder.fs" />

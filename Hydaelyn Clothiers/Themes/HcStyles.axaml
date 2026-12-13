@@ -194,6 +194,32 @@
     <Style Selector="ToggleButton.hc-chip:disabled">
         <Setter Property="Opacity" Value="0.35" />
     </Style>
+    <Style Selector="ToggleButton.hc-icon-toggle">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="2" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="{DynamicResource HcLine}" />
+        <Setter Property="Background" Value="{DynamicResource HcPanelAlt}" />
+    </Style>
+    <Style Selector="ToggleButton.hc-icon-toggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource HcPanelAlt}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource HcLineStrong}" />
+    </Style>
+    <Style Selector="ToggleButton.hc-icon-toggle:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource HcAccentSoft}" />
+    </Style>
+    <Style Selector="ToggleButton.hc-icon-toggle:checked /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource HcAccentSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource HcAccent}" />
+    </Style>
+    <Style Selector="ToggleButton.hc-icon-toggle:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource HcAccentSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource HcAccent}" />
+    </Style>
     
     <!-- Segmented Groups -->
     <Style Selector="Border.hc-seg-group">

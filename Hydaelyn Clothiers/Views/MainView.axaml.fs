@@ -9,8 +9,6 @@ open Avalonia.Markup.Xaml
 
 type MainView () as this = 
     inherit UserControl ()
-    
-    let mutable holdingCtrl : bool = false //Gonna use ctrl/cmd as a modifier key for a bunch of stuff.
 
     do 
         this.InitializeComponent()
@@ -40,21 +38,26 @@ type MainView () as this =
             assignTool "ToolPan" CameraState.Pan
             assignTool "ToolZoom" CameraState.Zoom
             
-            match this.FindControl<Button>("ThemeToggle") with
-            | null -> ()
-            | themeToggle ->
-                themeToggle.AddHandler(
-                    InputElement.PointerPressedEvent,
-                    (fun _ (e: PointerPressedEventArgs) ->
-                        holdingCtrl <- e.KeyModifiers.HasFlag KeyModifiers.Control
-                    ),
-                    RoutingStrategies.Tunnel
-                )
-                themeToggle.Click.Add(fun _ ->
-                    if holdingCtrl then ThemeService.followsSystem () else ThemeService.toggle ()
-                    holdingCtrl <- false
-                )
-            )
+            let clickOrCtrlClick (name: string) (onClick: unit -> unit) (onCtrlClick: unit -> unit) =
+                match this.FindControl<Button>(name) with
+                | null -> ()
+                | button ->
+                    let ctrlHeld = ref false
+                    button.AddHandler(
+                        InputElement.PointerPressedEvent,
+                        (fun _ (e: PointerPressedEventArgs) ->
+                            ctrlHeld.Value <- e.KeyModifiers.HasFlag KeyModifiers.Control
+                        ), RoutingStrategies.Tunnel
+                    )
+                    button.Click.Add(fun _ ->
+                        if ctrlHeld.Value then onCtrlClick () else onClick ()
+                        ctrlHeld.Value <- false
+                    )
+            clickOrCtrlClick "ThemeToggle" ThemeService.toggle ThemeService.followsSystem
+            clickOrCtrlClick "RendererRecovery"
+                (fun () -> UIEvents.publish Constants.cRendererRebuild)
+                (fun () -> UIEvents.publish Constants.cRendererReinitialize)
+        )
 
     member private this.InitializeComponent() =
         AvaloniaXamlLoader.Load(this)

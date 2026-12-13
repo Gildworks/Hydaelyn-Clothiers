@@ -18,8 +18,17 @@ open xivModdingFramework.Mods
 
 module ResolveMaterial =
     
+    //Hroth stuff because they just HAVE to be difficult
+    let private furPatternSet =
+        Regex(@"^(chara/human/c1[56]01/obj/(?:body|tail)/[bt]\d{4}/material/)v\d{4}/", RegexOptions.IgnoreCase)
+
+    let private withFurPattern (furPattern: int) (path: string) =
+        if furPattern >= 1 && furPattern <= 5 then
+            furPatternSet.Replace(path, sprintf "${1}v%04d/" furPattern)
+        else path
+    
     // Quick function to simply return an XivMtrl for a given model and race
-    let resolveMtrl (model: TTModel) (race: XivRace) (tribe: XivSubRace) (matPath: string) (item: IItemModel) : Async<XivMtrl> =
+    let resolveMtrl (model: TTModel) (race: XivRace) (tribe: XivSubRace) (furPattern: int) (matPath: string) (item: IItemModel) : Async<XivMtrl> =
         let raceCode = race.GetRaceCodeInt()
         let target = $"c{raceCode:D4}"
         let material =
@@ -71,7 +80,7 @@ module ResolveMaterial =
                     } |> Async.AwaitTask
                 let! mat =
                     try
-                        Mtrl.GetXivMtrl(path, true) |> Async.AwaitTask
+                        Mtrl.GetXivMtrl(withFurPattern furPattern path, true) |> Async.AwaitTask
                     with ex ->
                         Log.Error("Failure resolving material: {Message}", ex.Message)
                         raise ex

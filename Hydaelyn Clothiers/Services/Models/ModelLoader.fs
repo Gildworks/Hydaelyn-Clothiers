@@ -1,6 +1,7 @@
 ﻿namespace Hydaelyn_Clothiers.Services.Models
 
 open Hydaelyn_Clothiers.Services
+open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.EquipSlot
 
 open Constants
@@ -172,6 +173,11 @@ module BodyScaling =
             try
                 let! parameters = parameterCache.Get()
                 let p = parameters.GetScalingParameter(tribe, gender)
+                let earRace =
+                    match RaceFeature.ofRace (tribe.GetBaseRace()) with
+                    | RaceFeature.EarSize | RaceFeature.EarLength -> true
+                    | _ -> false
+
                 return {
                     Height = lerp p.MinSize p.MaxSize heightPercent
                     Bust =
@@ -181,8 +187,21 @@ module BodyScaling =
                             lerp p.BustMinZ p.BustMaxZ bustPercent
                         )
                     Tail = lerp p.MinTail p.MaxTail tailPercent
-                    Ear = lerp p.MinTail p.MaxTail earsPercent
+                    Ear = if earRace then lerp p.MinTail p.MaxTail earsPercent else 1.0f
                 }
             with _ ->
                 return Scales.Neutral
+        }
+        
+    let muscleDepth (tribe: XivSubRace) (gender: XivGender) (tone: int option) : Async<float32> =
+        async {
+            if RaceFeature.ofRace (tribe.GetBaseRace()) <> RaceFeature.MuscleTone then
+                return 1.0f
+            else
+                try
+                    let! parameters = parameterCache.Get()
+                    let p = parameters.GetScalingParameter(tribe, gender)
+                    return lerp p.MinTail p.MaxTail (float32 (defaultArg tone 50))
+                with _ ->
+                    return 1.0f
         }

@@ -13,10 +13,10 @@ void main(){
     ivec2 base = ivec2(gl_FragCoord.xy) * 2;
 
     vec4 sum =
-        texelFetch(sampler2D(tex_Scene, PointSampler), base + ivec2(0, 0), 0) +
-        texelFetch(sampler2D(tex_Scene, PointSampler), base + ivec2(1, 0), 0) +
-        texelFetch(sampler2D(tex_Scene, PointSampler), base + ivec2(0, 1), 0) +
-        texelFetch(sampler2D(tex_Scene, PointSampler), base + ivec2(1, 1), 0);
+    texelFetch(sampler2D(tex_Scene, PointSampler), base + ivec2(0, 0), 0) +
+    texelFetch(sampler2D(tex_Scene, PointSampler), base + ivec2(1, 0), 0) +
+    texelFetch(sampler2D(tex_Scene, PointSampler), base + ivec2(0, 1), 0) +
+    texelFetch(sampler2D(tex_Scene, PointSampler), base + ivec2(1, 1), 0);
 
     // The scene's alpha channel is blending bookkeeping (OIT coverage etc.), not
     // presentation data. Emit opaque, or the UI compositor blends the viewport

@@ -75,6 +75,7 @@ type PreparedLiveCharacterMaterial =
         TileLayer           : float32
         TileStrength        : float32
         TileLodBias         : float32
+        Decal               : PreparedTexture option
     }
 
 
@@ -247,4 +248,5 @@ module MaterialPreparation =
             TileLayer = data.TileLayer
             TileStrength = data.TileStrength
             TileLodBias = data.TileLodBias
+            Decal = data.Decal |> Option.map (fun raw -> prepareFromRaw raw false Filtered)
         }

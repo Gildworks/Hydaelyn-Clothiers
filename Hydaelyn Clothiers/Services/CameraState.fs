@@ -54,7 +54,7 @@ let CameraLight = "Camera"
 [<Literal>]
 let WorldLight = "World"
 
-let cameraLightDirection = Vector3.Normalize(Vector3(-0.55f, 0.60f, 0.58f))
+let cameraLightDirection = Vector3.Normalize(Vector3(-10.5f, -10.8f, 10.6f))
 let worldLightDirection = Vector3.Normalize(Vector3(0.35f, 0.86f, 0.37f))
 let mutable lightMode = CameraLight
 

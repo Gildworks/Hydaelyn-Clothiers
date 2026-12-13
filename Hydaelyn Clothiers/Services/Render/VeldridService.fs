@@ -3,19 +3,15 @@
 open Veldrid
 open Veldrid.SPIRV
 
-open ResourceLoader
 open CameraService
 
 open Hydaelyn_Clothiers.Services.Materials
 open Hydaelyn_Clothiers.Services.EquipSlot
 
 open System
-open System.Collections.Concurrent
 open System.Collections.Generic
-open System.IO
 open System.Numerics
 open System.Runtime.InteropServices
-open System.Text
 
 open xivModdingFramework.Materials.DataContainers
 open xivModdingFramework.Models.DataContainers
@@ -90,6 +86,19 @@ type SlotRenderState =
         MaterialPaths   : string list
         BaseMaterials   : IDictionary<string, XivMtrl>
     }
+    
+[<Struct; StructLayout(LayoutKind.Sequential)>]
+type TransformsUniform =
+    val mutable Mvp         : Matrix4x4
+    val mutable WorldView   : Matrix4x4
+    val mutable LightDirVS  : Vector4
+    
+[<Struct; StructLayout(LayoutKind.Sequential)>]
+type GridUniform =
+    val mutable ViewProjection  : Matrix4x4
+    val mutable LineColor       : Vector4
+    val mutable Params          : Vector4
+    
 
 [<Struct; StructLayout(LayoutKind.Sequential)>]
 type HCVertex =
@@ -131,6 +140,14 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
     let mutable height = uint32 (max 1 initHeight)
 
     let ssaaFactor = 2u
+    
+    let mutable clearColor = RgbaFloat.Grey
+    let mutable gridSpacing = 2.5f
+    let mutable gridLineColor = Vector4(0.0f, 0.0f, 0.0f, 0.22f)
+    let mutable gridVisible = true
+    let mutable gridBuff : DeviceBuffer = Unchecked.defaultof<DeviceBuffer>
+    let mutable gridSet : ResourceSet = Unchecked.defaultof<ResourceSet>
+    let mutable gridPipeline : Pipeline = Unchecked.defaultof<Pipeline>
 
     let enableValidation =
 #if DEBUG
@@ -184,6 +201,11 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             ResourceLayoutElementDescription("tex_Revealage", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
             ResourceLayoutElementDescription("PointSampler", ResourceKind.Sampler, ShaderStages.Fragment)
         ))
+        
+    let gridLayout =
+        factory.CreateResourceLayout(ResourceLayoutDescription(
+            ResourceLayoutElementDescription("GridBuffer", ResourceKind.UniformBuffer, ShaderStages.Vertex ||| ShaderStages.Fragment)
+        ))
 
     let downsampleLayout =
         factory.CreateResourceLayout(ResourceLayoutDescription(
@@ -213,7 +235,8 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             ResourceLayoutElementDescription("tex_TileNorm", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
             ResourceLayoutElementDescription("tex_TileOrb", ResourceKind.TextureReadOnly, ShaderStages.Fragment),
             ResourceLayoutElementDescription("SharedSampler", ResourceKind.Sampler, ShaderStages.Fragment),
-            ResourceLayoutElementDescription("CharParams", ResourceKind.UniformBuffer, ShaderStages.Fragment)
+            ResourceLayoutElementDescription("CharParams", ResourceKind.UniformBuffer, ShaderStages.Fragment),
+            ResourceLayoutElementDescription("tex_Decal", ResourceKind.TextureReadOnly, ShaderStages.Fragment)
         ))
 
     let paletteLayout =
@@ -222,7 +245,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         ))
 
     let paletteBuffer =
-        factory.CreateBuffer(BufferDescription(112u, BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
+        factory.CreateBuffer(BufferDescription(144u, BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
 
     let paletteSet = factory.CreateResourceSet(ResourceSetDescription(paletteLayout, paletteBuffer))
 
@@ -338,12 +361,12 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
 
     //Uniform Buffer
     let uBuff =
-        factory.CreateBuffer(BufferDescription(uint32 (sizeof<Matrix4x4> * 2), BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
+        factory.CreateBuffer(BufferDescription(uint32 sizeof<TransformsUniform>, BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
 
     //MVP layout and set
     let mvpLayout =
         factory.CreateResourceLayout(ResourceLayoutDescription(
-            ResourceLayoutElementDescription("MVP", ResourceKind.UniformBuffer, ShaderStages.Vertex)
+            ResourceLayoutElementDescription("MVP", ResourceKind.UniformBuffer, ShaderStages.Vertex ||| ShaderStages.Fragment)
         ))
 
     let mvpSet =
@@ -377,6 +400,14 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
     let coloredShaders : Shader[] = characterShaders "Shaders/character_colored.frag" []
     let compositeShaders : Shader[] = fullscreenShaders "Shaders/composite.frag"
     let downsampleShaders : Shader[] = fullscreenShaders "Shaders/downsample.frag"
+    let gridShaders : Shader[] =
+        let vertSpv = ShaderCompiler.compileGLSL "Shaders/grid.vert" ShaderStages.Vertex []
+        let fragSpv = ShaderCompiler.compileGLSL "Shaders/grid.frag" ShaderStages.Fragment [ "LINE_WIDTH", $"{float ssaaFactor}" ]
+        factory.CreateFromSpirv(
+            ShaderDescription(ShaderStages.Vertex, vertSpv, "main"),
+            ShaderDescription(ShaderStages.Fragment, fragSpv, "main"),
+            CrossCompileOptions(false, true)
+        )
 
 
     let livePipelines = Dictionary<int, Pipeline>()
@@ -394,6 +425,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         if hairCorePipeline <> Unchecked.defaultof<Pipeline> then hairCorePipeline.Dispose()
         if hairOitPipeline <> Unchecked.defaultof<Pipeline> then hairOitPipeline.Dispose()
         if compositePipeline <> Unchecked.defaultof<Pipeline> then compositePipeline.Dispose()
+        if gridPipeline <> Unchecked.defaultof<Pipeline> then gridPipeline.Dispose()
         if downsamplePipeline <> Unchecked.defaultof<Pipeline> then downsamplePipeline.Dispose()
 
         let vertexLayout =
@@ -574,6 +606,18 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
                     [| compositeLayout |],
                     framebuffer.OutputDescription
                 ))
+            
+        gridPipeline <-
+            factory.CreateGraphicsPipeline(
+                GraphicsPipelineDescription(
+                    compositeBlend,
+                    depthReadOnly,
+                    hairRasterizer,
+                    PrimitiveTopology.TriangleList,
+                    ShaderSetDescription(Array.empty<VertexLayoutDescription>, gridShaders),
+                    [| gridLayout |],
+                    framebuffer.OutputDescription
+            ))
 
         downsamplePipeline <-
             factory.CreateGraphicsPipeline(
@@ -624,7 +668,25 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
     // Initialize the render
     do
         createSizeDependantResources ()
+        gridBuff <- factory.CreateBuffer(BufferDescription(uint32 sizeof<GridUniform>, BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
+        gridSet <- factory.CreateResourceSet(ResourceSetDescription(gridLayout, gridBuff))
         createPipelines ()
+        
+    member _.ClearColor
+        with get () = clearColor
+        and set v = clearColor <- v
+        
+    member _.GridSpacing
+        with get () = gridSpacing
+        and set v = gridSpacing <- v
+        
+    member _.GridLineColor
+        with get () = gridLineColor
+        and set v = gridLineColor <- v
+        
+    member _.GridVisible
+        with get () = gridVisible
+        and set v = gridVisible <- v
 
     member _.Width = int width
     member _.Height = int height
@@ -734,6 +796,10 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             match prepared.Mask with
             | Some p -> uploadPreparedTexture p
             | None -> createSolidTexture [| 255uy; 128uy; 128uy; 255uy |] false
+        let decal =
+            match prepared.Decal with
+            | Some p -> uploadPreparedTexture p
+            | None -> createSolidTexture [| 0uy; 0uy; 0uy; 0uy |] false
 
         let paramData = [|
             prepared.DiffuseMultiplier.[0]; prepared.DiffuseMultiplier.[1]; prepared.DiffuseMultiplier.[2]; 0.0f
@@ -776,12 +842,13 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
                     tileNorm     :> BindableResource,
                     tileOrb      :> BindableResource,
                     anisoSampler :> BindableResource,
-                    paramBuf     :> BindableResource
+                    paramBuf     :> BindableResource,
+                    decal        :> BindableResource
                 ))
 
         {
             ResourceSet = resourceSet
-            Textures = [ diffuse; normal; mask ]
+            Textures = [ diffuse; normal; mask; decal ]
             ParamBuffer = paramBuf
         }
 
@@ -804,7 +871,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
 
 
     member _.UpdateCharacterPalette (colors: float32[]) =
-        if colors.Length = 28 then device.UpdateBuffer(paletteBuffer, 0u, colors)
+        if colors.Length = 36 then device.UpdateBuffer(paletteBuffer, 0u, colors)
 
     member _.UpdateBones (bones: Matrix4x4[]) =
         device.UpdateBuffer(bBuff, 0u, bones)
@@ -833,7 +900,13 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         let mvp = model * view * proj
         let worldView = model * view
 
-        let transformsData = [| mvp; worldView |]
+        let transformsData =
+            [| TransformsUniform(
+                    Mvp = mvp,
+                    WorldView = worldView,
+                    LightDirVS = Vector4(CameraState.lightDirection view, 0.0f)
+                )                
+            |]
 
         //Time for the commands
         device.WaitForFence(fence)
@@ -843,7 +916,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
 
         commandList.Begin()
         commandList.SetFramebuffer(framebuffer)
-        commandList.ClearColorTarget(0u, RgbaFloat.Grey)
+        commandList.ClearColorTarget(0u, clearColor)
         commandList.ClearDepthStencil(1.0f)
 
         let allBatches =
@@ -889,6 +962,21 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             | true, pipeline -> for batch in batches do drawBatch pipeline batch
             | _ -> ()
         for batch in hairBatches do drawColored hairCorePipeline batch
+        
+        if gridVisible then
+            let extent = 4000.0f
+            let gridData =
+                [|
+                    GridUniform(
+                        ViewProjection = view * proj,
+                        LineColor = gridLineColor,
+                        Params = Vector4(gridSpacing, extent*0.05f, extent*0.35f, extent)
+                    )
+                |]
+            device.UpdateBuffer(gridBuff, 0u, gridData)
+            commandList.SetPipeline(gridPipeline)
+            commandList.SetGraphicsResourceSet(0u, gridSet)
+            commandList.Draw(6u)
 
         if not (List.isEmpty hairBatches) then
             commandList.SetFramebuffer(oitFramebuffer)
@@ -943,6 +1031,10 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             hairCorePipeline.Dispose()
             hairOitPipeline.Dispose()
             compositePipeline.Dispose()
+            gridPipeline.Dispose()
+            gridSet.Dispose()
+            gridBuff.Dispose()
+            gridLayout.Dispose()
             downsamplePipeline.Dispose()
             for s in liveShaders do s.Dispose()
             for s in coloredShaders do s.Dispose()

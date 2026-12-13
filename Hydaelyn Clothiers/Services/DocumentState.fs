@@ -24,13 +24,13 @@ type private Snapshot =
         Facepaint       : SharpDX.Color
         ApplyHighlights : bool
         Heterochromia   : bool
-        HasLimbalRing   : bool
         LipIntensity    : LipIntensity
         Height          : int
         MuscleTone      : int
         Bust            : int
         EarLength       : int
         TailLength      : int
+        Face            : FaceCustomizations
         Gear            : (string * int * int) list
     }
     
@@ -44,7 +44,7 @@ let private gearKey (gear: DyedGear option) =
     | Some g -> g.Item.Item.Name, defaultArg g.DyeSlot1 -1, defaultArg g.DyeSlot2 -1
     | None -> String.Empty, -1, -1
     
-let resolveSelections (selections: CharacterColorSelections) (intensity: LipIntensity) =
+let resolveSelections (selections: CharacterColorSelections) (intensity: LipIntensity) (paintLight: bool) =
     let resolve kind stored =
         if stored >= 0 then stored else ColorPalette.Defaults.forPaletteKind kind
     {
@@ -60,6 +60,10 @@ let resolveSelections (selections: CharacterColorSelections) (intensity: LipInte
                 )
                 selections.Lip
         Tattoo = resolve ColorPalette.Tattoo selections.Tattoo
+        FacePaint =
+            resolve
+                (if paintLight then ColorPalette.FacePaintLight else ColorPalette.FacePaintDark)
+                selections.FacePaint
         OddEye = selections.OddEye
     }
     
@@ -77,12 +81,11 @@ let private snapshot () : Snapshot =
         Gender = model.Gender
         Parts = [ partKey model.Hair; partKey model.Ears; partKey model.Face; partKey model.Tail ]
         
-        Selections = resolveSelections customizations.ColorSelections colors.LipIntensity
+        Selections = resolveSelections customizations.ColorSelections colors.LipIntensity customizations.Face.FacePaintLight
         OddEye = colors.OddEye
         Facepaint = colors.Facepaint
         ApplyHighlights = colors.ApplyHighlights
         Heterochromia = colors.Heterochromia
-        HasLimbalRing = colors.HasLimbalRing
         LipIntensity = colors.LipIntensity
         
         Height = customizations.Height
@@ -90,6 +93,7 @@ let private snapshot () : Snapshot =
         Bust = slider customizations.Bust
         EarLength = slider customizations.EarLength
         TailLength = slider customizations.TailLength
+        Face = customizations.Face
         Gear =
             [
                 gearKey gear.Head; gearKey gear.Body; gearKey gear.Hands; gearKey gear.Legs; gearKey gear.Feet

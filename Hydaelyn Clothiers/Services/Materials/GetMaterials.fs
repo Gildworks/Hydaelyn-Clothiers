@@ -2,11 +2,9 @@ namespace Hydaelyn_Clothiers.Services.Materials
 
 open Constants
 
-open System.Collections.Generic
+open Serilog
 
-open Veldrid
 open xivModdingFramework.Materials.DataContainers
-open xivModdingFramework.Models.ModelTextures
 open xivModdingFramework.Textures.Enums
 open xivModdingFramework.Textures.FileTypes
 
@@ -31,7 +29,7 @@ type LiveMaterialData =
         AlphaMultiplier     : float32
         AllowTranslucency   : bool
         NormalScale         : float32
-        TileLodBias        : float32
+        TileLodBias         : float32
         OcclusionFloor      : float32
     }
 
@@ -71,6 +69,7 @@ type LiveCharacterData =
         TileLayer           : float32
         TileStrength        : float32
         TileLodBias         : float32
+        Decal               : RawTexture option
     }
 
 //This is a fun one because it's mostly small repeating textures like chainmail or linen weave, stuff like that.
@@ -79,22 +78,6 @@ type TileSet =
         NormalLayers        : RawTexture[]
         OrbLayers           : RawTexture[]
     }
-
-
-module GetMaterials =
-    let buildSlotMaterials  (dye1: int) (dye2: int)
-                            (colors: CustomModelColors)
-                            (baseMaterials: IDictionary<string, XivMtrl>)
-                            (materialPaths: string list)
-                            : MaterialTextures list =
-        materialPaths
-        |> List.map (fun path ->
-            let baseMtrl = baseMaterials.[path]
-            let dyed = 
-                if dye1 < 0 && dye2 < 0 then baseMtrl
-                else DyeMaterial.addDyeToMaterial dye1 dye2 baseMtrl |> Async.AwaitTask |> Async.RunSynchronously
-            TextureData.getHCMaterial dyed colors |> Async.AwaitTask |> Async.RunSynchronously
-        )
 
 
 //This is where we send per-material parameters to the fragment shader to select the right shader branch/logic.
@@ -227,7 +210,7 @@ module RawMaterials =
                 match keyValue mtrl cSkinPartKeyId with
                 | Some v when v = cSkinPartFace -> cRoleLip, true, cRoleNone
                 | Some v when v = cSkinPartHrothgar ->
-                    // Hrothgar fur: hair colour, with the highlight as a second tone
+                    // Hrothgar fur: hair color, with the highlight as a second tone
                     cRoleHair, false, cRoleHairHighlight
                 | Some v when v = cSkinPartBody -> cRoleNone, false, cRoleNone
                 | Some _ -> cRoleNone, false, cRoleNone
@@ -241,7 +224,7 @@ module RawMaterials =
             | _ -> cRoleHairHighlight, false, cRoleNone
 
         | ShaderHelpers.EShaderPack.CharacterTattoo ->
-            // Tattoo tints toward the tattoo colour, or the highlight on faces
+            // Tattoo tints toward the tattoo color, or the highlight on faces
             match keyValue mtrl cHairPartKeyId with
             | Some v when v = cHairPartHair -> cRoleHairHighlight, false, cRoleNone
             | _ -> cRoleTattoo, false, cRoleNone
@@ -424,7 +407,23 @@ module RawMaterials =
                     TileLayer = floatConst mtrl cTileLayerConstantId 0.0f
                     TileStrength = floatConst mtrl cTileStrengthConstantId 0.0f
                     TileLodBias = floatConst mtrl cSkinTileLodBiasConstId 0.0f
+                    Decal = None
                 }                        
+        }
+        
+    //Face Paint
+    let loadFacePaint (paint: int) : Async<RawTexture option> =
+        async {
+            if paint <= 0 then return None else
+            try
+                let! tex =
+                    Tex.GetXivTex($"chara/common/texture/decal_face/_decal_{paint}.tex", false)
+                    |> Async.AwaitTask
+                let! pixels = tex.GetRawPixels() |> Async.AwaitTask
+                return Some { Width = tex.Width; Height = tex.Height; Pixels = pixels }
+            with ex ->
+                Log.Warning("No texture for face paint {Paint}: {Message}", paint, ex.Message)
+                return None
         }
 
 

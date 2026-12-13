@@ -30,6 +30,8 @@ let cBustBoneName : string = "j_mune"
 let cTailBoneName : string = "n_sippo"
 let cVieraEarBoneName : string = "j_zera"
 
+let cFaceEarBoneName : string = "j_mimi"
+
 let cTailRootBoneName : string = "n_sippo_a"
 let cVieraEarRootLeft : string = "j_zera_a_l"
 let cVieraEarRootRight : string = "j_zera_a_r"
@@ -108,6 +110,26 @@ let cCharacterChangedEar : string = cCharacterChangedPrefix + "Ear"
 [<Literal>]
 let cCharacterChangedTail : string = cCharacterChangedPrefix + "Tail"
 
+[<Literal>]
+let cCharacterChangedMuscleTone : string = cCharacterChangedPrefix + "MuscleTone"
+
+[<Literal>]
+let cCharacterChangedFaceDetail : string = cCharacterChangedPrefix + "FaceDetail"
+
+[<Literal>]
+let cCharacterChangedFaceLook : string = cCharacterChangedPrefix + "FaceLook"
+
+[<Literal>]
+let cCharacterChangedFurPattern : string = cCharacterChangedPrefix + "FurPattern"
+
+[<Literal>]
+let cRendererPrefix : string = "Renderer_"
+
+[<Literal>]
+let cRendererRebuild : string = cRendererPrefix + "Rebuild"
+
+[<Literal>]
+let cRendererReinitialize : string = cRendererPrefix + "Reinitialize"
 
 [<Literal>]
 let cCharacterColorChangedPrefix : string = "CharacterColorChanged_"

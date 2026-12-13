@@ -44,53 +44,67 @@ layout(set = 1, binding = 6) uniform CharParams {
     vec4 diffuseMul;    // material's diffuse colour constant, linearised
     vec4 emissiveMul;   // material's emissive colour constant, linearised
     vec4 secondary;     // iris: the sclera colour constant, linearised
-    // x: alpha multiplier, y: allow translucency, z: has diffuse, w: metalness const
+// x: alpha multiplier, y: allow translucency, z: has diffuse, w: metalness const
     vec4 misc;
-    // x: bonus colour role, y: bonus blends (1) or replaces (0),
-    // z: second bonus role, w: is hrothgar
+// x: bonus colour role, y: bonus blends (1) or replaces (0),
+// z: second bonus role, w: is hrothgar
     vec4 roles;
-    // x: hair reads its alpha from UV2 rather than UV1 (unused by these packs)
-    // y: skin's lip roughness multiplier, 0x3632401A (cb0[3].w)
+// x: hair reads its alpha from UV2 rather than UV1 (unused by these packs)
+// y: skin's lip roughness multiplier, 0x3632401A (cb0[3].w)
     vec4 flags;
-    // Shared with hair.frag, which declares the same buffer up to here:
-    // x g_AlphaThreshold 0x29AC0223, y g_NormalScale 0xB5545FBB,
-    // z vertex alpha blend 0xAD94E254, w LOD bias 0x39551220
+// Shared with hair.frag, which declares the same buffer up to here:
+// x g_AlphaThreshold 0x29AC0223, y g_NormalScale 0xB5545FBB,
+// z vertex alpha blend 0xAD94E254, w LOD bias 0x39551220
     vec4 hairParams;
-    // iris.shpk constants, by their real ids. See the iris block in main().
-    // x iris size 0x37DEA328 (cb0[12].w), yz limbal ring inner/outer radius
-    // 0xE18398AE (cb0[7].zw), w option-colour influence 0x29253809 (cb0[13].w)
+// iris.shpk constants, by their real ids. See the iris block in main().
+// x iris size 0x37DEA328 (cb0[12].w), yz limbal ring inner/outer radius
+// 0xE18398AE (cb0[7].zw), w option-colour influence 0x29253809 (cb0[13].w)
     vec4 irisA;
-    // xy ring edge softness 0x5B608CFE (cb0[8].xy),
-    // zw sclera skin-tint range 0x1A60F60E (cb0[8].zw)
+// xy ring edge softness 0x5B608CFE (cb0[8].xy),
+// zw sclera skin-tint range 0x1A60F60E (cb0[8].zw)
     vec4 irisB;
-    // xyz limbal ring colour override 0x58DE06E2 (cb0[5].xyz), squared;
-    // all-zero means "unset", which is what selects the option colour instead.
-    // w left/right ring strength blend 0x285F72D2 (cb0[13].y)
+// xyz limbal ring colour override 0x58DE06E2 (cb0[5].xyz), squared;
+// all-zero means "unset", which is what selects the option colour instead.
+// w left/right ring strength blend 0x285F72D2 (cb0[13].y)
     vec4 irisRing;
-    // skin.shpk's tile detail: xy scale 0x2E60B071 (cb0[7].xy),
-    // zw unused
+// skin.shpk's tile detail: xy scale 0x2E60B071 (cb0[7].xy),
+// zw unused
     vec4 tileA;
-    // x layer index 0x4255F2F4 (cb0[10].z), y strength 0x12C6AC9F (cb0[10].w),
-    // z LOD bias 0x6421DD30 (cb0[19].x)
+// x layer index 0x4255F2F4 (cb0[10].z), y strength 0x12C6AC9F (cb0[10].w),
+// z LOD bias 0x6421DD30 (cb0[19].x)
     vec4 tileB;
 } charParams;
 
 // The player's palette, shared by every character material and rewritten in
 // place when a colour changes. Roles index into it; a role of 0 means the
 // material does not use a bonus colour at all.
+// skin.shpk's g_SamplerDecal: the face paint, bound on the face's skin and
+// blank black on every other material
+layout(set = 1, binding = 7) uniform texture2D tex_Decal;
+
 layout(set = 3, binding = 0) uniform CharacterPalette {
-    vec4 colors[7];     // 0 skin, 1 hair, 2 highlight, 3 eye(left), 4 lip,
-                        // 5 m_OptionColor0, 6 eye(right)
-                        //
-                        // Slot 5 is one value the game presents under different
-                        // names per race -- a limbal ring on Au Ra, an ear clasp
-                        // on Elezen, facial markings otherwise. iris.shpk and
-                        // charactertattoo.shpk both read it.
+    vec4 colors[9];     // 0 skin, 1 hair, 2 highlight, 3 eye(left), 4 lip,
+// 5 m_OptionColor0, 6 eye(right),
+// 7 face paint colour (g_DecalColor, strength in a),
+// 8 face paint U scale and offset in xy
+//
+// Slot 5 is one value the game presents under different
+// names per race -- a limbal ring on Au Ra, an ear clasp
+// on Elezen, facial markings otherwise. iris.shpk and
+// charactertattoo.shpk both read it.
 } palette;
 
 layout(location = 0) out vec4 fsout_Color;
 
-const vec3 LIGHT_VECTOR_TO_SOURCE = normalize(-vec3(10.5, 10.8, -10.6));
+layout(set = 0, binding = 0) uniform TransformsBuffer {
+    mat4 u_WorldViewProjection;
+    mat4 u_WorldView;
+// Direction FROM the surface TO the light, already in view space. The
+// renderer decides what that means: held constant so the light rides with
+// the camera, or a world direction rotated into view space every frame so
+// it stays put while the camera orbits.
+    vec4 u_LightDirVS;
+};
 const vec3 LIGHT_COLOR         = vec3(1.0, 0.947, 0.888);
 const vec3 AMBIENT_LIGHT_COLOR = vec3(0.154, 0.203, 0.33);
 
@@ -119,8 +133,8 @@ vec3 toneMapGamma(vec3 lightingLinear){
 // the same construction character.shpk uses.
 float softLight(float base, float top){
     return (top <= 0.5)
-        ? 2.0 * base * top + base * base * (1.0 - 2.0 * top)
-        : 2.0 * base * (1.0 - top) + sqrt(base) * (2.0 * top - 1.0);
+    ? 2.0 * base * top + base * base * (1.0 - 2.0 * top)
+    : 2.0 * base * (1.0 - top) + sqrt(base) * (2.0 * top - 1.0);
 }
 
 
@@ -181,7 +195,7 @@ void main(){
         float outer = (r - 1.0) * 0.5 / max(length(dir * s * 0.5), 0.00001) + irisSize;
         insideIris  = r < 1.0;
         vec2 warped = insideIris ? (pow(r, irisParam.z) * nDir * irisSize)
-                                 : (outer * nDir);
+        : (outer * nDir);
 
         // The normal is read at the UNwarped position scaled by the iris param,
         // not at the dilated one -- the cornea surface does not move when the
@@ -320,15 +334,15 @@ void main(){
         // LOD; scaling stable derivatives by 2^bias applies the same bias
         // without differencing a UV that jumps at material boundaries.
         float tileBias = max(log2(min(tileScale.x, tileScale.y) * 0.0078125), 0.0)
-                       + charParams.tileB.z;
+        + charParams.tileB.z;
         float tGrow = exp2(tileBias);
         vec2  tdx = dFdx(fs_UV2_VS) * tileScale * tGrow;
         vec2  tdy = dFdy(fs_UV2_VS) * tileScale * tGrow;
 
         vec2 tileN = textureGrad(sampler2DArray(tex_TileNorm, SharedSampler),
-                                 vec3(tileUV, tileLayer), tdx, tdy).xy - 0.5;
+                vec3(tileUV, tileLayer), tdx, tdy).xy - 0.5;
         vec4 tileOrb = textureGrad(sampler2DArray(tex_TileOrb, SharedSampler),
-                                   vec3(tileUV, tileLayer), tdx, tdy);
+                vec3(tileUV, tileLayer), tdx, tdy);
 
         // Strength is the normal's blue -- the same channel that drives the skin
         // colour blend -- scaled by a constant and by vertex alpha:
@@ -336,7 +350,7 @@ void main(){
         //   mul r1.w, r5.z, cb0[10].w
         //   mul r1.w, r1.w, v1.w
         float tileStrength =
-            clamp(skinInfluence * charParams.tileB.y * fs_Color_VS.a, 0.0, 1.0);
+        clamp(skinInfluence * charParams.tileB.y * fs_Color_VS.a, 0.0, 1.0);
 
         tileOrb = mix(vec4(1.0, 0.5, 1.0, 1.0), tileOrb, tileStrength);
 
@@ -352,8 +366,8 @@ void main(){
 
         specular = vec3(maskSample.r * fs_Color_VS.b * tileOrb.a);
         roughness = softLight(
-            clamp(maskSample.g * mix(1.0, charParams.flags.y, lipTerm), 0.0, 1.0),
-            tileOrb.g);
+                clamp(maskSample.g * mix(1.0, charParams.flags.y, lipTerm), 0.0, 1.0),
+                tileOrb.g);
 
         vec4 bonus = roleColor(charParams.roles.x);
         if (charParams.roles.x > 0.5){
@@ -380,6 +394,23 @@ void main(){
 
         //   mul r2.xyw, r2.zzzz, r0.xyxz    albedo *= orb.B, after the blends
         diffuse *= skinTileAlbedo;
+
+        // Face paint, straight after, and before the material's own colour:
+        //
+        //   mad r3.x, cb5[2].w, v2.z, cb5[3].w      u = scale * uv2.x + offset
+        //   mov r3.y, v2.w
+        //   sample r0.w, r3.xyxx, t4.yzwx, s1       the paint's red
+        //   mul r0.w, r0.w, cb4[0].w                * g_DecalColor.a
+        //   mad r0.xyz, r0.wwww, r0.xyzx, r2.xywx   albedo -> g_DecalColor.rgb
+        //
+        // Parts that are not meant to take paint park their second UV set at
+        // (-1, 2), well off the texture; reading nothing outside it keeps the
+        // wrapping sampler from finding paint there.
+        vec2 paintUV = vec2(palette.colors[8].x * fs_UV2_VS.x + palette.colors[8].y, fs_UV2_VS.y);
+        if (all(greaterThanEqual(paintUV, vec2(0.0))) && all(lessThanEqual(paintUV, vec2(1.0)))){
+            float paint = texture(sampler2D(tex_Decal, SharedSampler), paintUV).r * palette.colors[7].a;
+            diffuse = mix(diffuse, palette.colors[7].rgb, clamp(paint, 0.0, 1.0));
+        }
 
         // g_DiffuseColor, already squared when the constant was read
         diffuse *= charParams.diffuseMul.rgb;
@@ -466,7 +497,7 @@ void main(){
         vec2  soft       = charParams.irisB.xy + 0.000001;
         float d          = ringRadius - ringCentre;
         float band = (d < 0.0) ? clamp((d + ringHalf + soft.x) / soft.x, 0.0, 1.0)
-                               : clamp((ringHalf + soft.y - d) / soft.y, 0.0, 1.0);
+        : clamp((ringHalf + soft.y - d) / soft.y, 0.0, 1.0);
 
         //   mad r0.w, r0.w, 1 - band^2, band^2
         //   mul r0.w, r0.w, max(overrideSet, ringAlpha)
@@ -582,12 +613,12 @@ void main(){
         //   mad r1.w, v1.x, r7.x, l(1.000000)      mix(1, m_SkinColor.w, v.r)
         //   mul r6.xy, r1.wwww, r5.xyxx
         //
-        // Neither input reaches this shader as anything but 1 and 0 on the
-        // meshes measured so far, so it is presently the identity -- but it is
-        // a real input and was simply absent.
+        // That alpha is muscle tone: the palette carries the Muscle Tone slider
+        // there (BodyScaling.muscleDepth), and body meshes paint vertex red
+        // over the torso and legs and leave the hands at zero.
         float nScale = (SHADER_PACK == PACK_SKIN)
-            ? mix(1.0, palette.colors[0].a, fs_Color_VS.r)
-            : 1.0;
+        ? mix(1.0, palette.colors[0].a, fs_Color_VS.r)
+        : 1.0;
 
         // The game subtracts 0.5 and derives z against 0.25; doubling first and
         // deriving against 1.0 gives the same vector twice as long, which
@@ -610,7 +641,7 @@ void main(){
         N = normalize(TBN * n_ts);
     }
 
-    vec3 L = LIGHT_VECTOR_TO_SOURCE;
+    vec3 L = normalize(u_LightDirVS.xyz);
     vec3 H = normalize(L + V);
 
     float NdotL = max(dot(N, L), 0.0);

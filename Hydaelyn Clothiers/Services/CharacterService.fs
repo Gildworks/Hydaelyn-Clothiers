@@ -1,7 +1,6 @@
 ﻿//module CharacterService
 namespace Hydaelyn_Clothiers.Services.CharacterService
 
-
 open GearItemService
 
 open Hydaelyn_Clothiers.Services.EquipSlot
@@ -28,7 +27,6 @@ module CharacterService =
             MainEye         : SharpDX.Color
             Heterochromia   : bool
             OddEye          : SharpDX.Color option
-            HasLimbalRing   : bool
             Skin            : SharpDX.Color
             Lips            : SharpDX.Color
             LipIntensity    : LipIntensity
@@ -45,21 +43,44 @@ module CharacterService =
             OddEye          : int
             Lip             : int
             Tattoo          : int
+            FacePaint       : int
         }
         static member Unset =
-            { Skin = -1; Hair = -1; Highlights = -1; Eye = -1; OddEye = -1; Lip = -1; Tattoo = -1 }
+            { Skin = -1; Hair = -1; Highlights = -1; Eye = -1; OddEye = -1; Lip = -1; Tattoo = -1; FacePaint = -1 }
+            
+            
+    type FaceCustomizations =
+        {
+            Features        : int
+            Eyebrows        : int
+            EyeShape        : int
+            IrisSize        : int
+            Nose            : int
+            Jaw             : int
+            Mouth           : int
+            EarShape        : int
+            FacePaint       : int
+            FacePaintFlipped: bool
+            FacePaintLight  : bool
+            FurPattern      : int
+        }
+        static member Default =
+            {
+                Features = 0; Eyebrows = 0; EyeShape = 0
+                IrisSize = 0; Nose = 0; Jaw = 0
+                Mouth = 0; EarShape = 0; FacePaint = 0
+                FacePaintFlipped = false; FacePaintLight = false
+                FurPattern = 1
+            }
 
     type CharacterCustomizations =
         {
             Height          : int
-            HasMuscle       : bool
             MuscleTone      : int option
-            IsFemale        : bool
             Bust            : int option
-            HasEarSlider    : bool
             EarLength       : int option
-            HasTailSlider   : bool
             TailLength      : int option
+            Face            : FaceCustomizations
             Colors          : CharacterColorCustomizations
             ColorSelections : CharacterColorSelections
         }
@@ -123,7 +144,6 @@ module CharacterService =
             MainEye = SharpDX.Color.Black
             Heterochromia = false
             OddEye = None
-            HasLimbalRing = false
             Skin = SharpDX.Color.Tan
             Lips = SharpDX.Color.Red
             LipIntensity = LipIntensity.NoColor
@@ -134,14 +154,11 @@ module CharacterService =
     let _defaultCustomizations =
         {
             Height = 50
-            HasMuscle = true
             MuscleTone = Some 50
-            IsFemale = false
             Bust = None
-            HasEarSlider = false
             EarLength = None
-            HasTailSlider = false
             TailLength = None
+            Face = FaceCustomizations.Default
             Colors = _defaultColors
             ColorSelections = CharacterColorSelections.Unset
         }
@@ -389,6 +406,20 @@ module CharacterService =
 
 module CharacterState =
     let character = CharacterService.GlamourService()
+    
+module RaceFeature =
+    type Kind =
+        | MuscleTone
+        | EarSize
+        | TailLength
+        | EarLength
+        
+    let ofRace (race: XivBaseRace) : Kind =
+        match race with
+        | XivBaseRace.Hyur | XivBaseRace.Roegadyn -> MuscleTone
+        | XivBaseRace.Elezen | XivBaseRace.Lalafell -> EarSize
+        | XivBaseRace.Viera -> EarLength
+        | _ -> TailLength
 
 
 // Quick module to just convert between our custom colors and XIV Modding Framework's
@@ -421,12 +452,27 @@ module CharacterColors =
 
         custom
 
+    // Limbal Ring Stuff
     let supportsLimbalRing (race: XivBaseRace) = race = XivBaseRace.AuRa
+    
+    let limbalRings (race: XivBaseRace) (features: int) : float32 * float32 =
+        if not (supportsLimbalRing race) then 0.0f, 0.0f
+        else
+            let bit b = if (features >>> b) &&& 1 = 1 then 1.0f else 0.0f
+            bit 6, bit 5
+            
+            
+    // Face Paint Stuff
+    let private facePaintUV (flipped: bool) =
+        if flipped then [| -1.0f; 1.0f; 0.0f; 0.0f |] else [| 1.0f; 0.0f; 0.0f; 0.0f |]
 
     let toPalette
         (colors: CustomModelColors)
         (oddEye: SharpDX.Color option)
-        (limbalRingEnabled: bool) : float32[] =
+        (limbalRings: float32 * float32)
+        (muscle: float32)
+        (facePaint: SharpDX.Color option)
+        (fpFlipped: bool) : float32[] =
         let raw (c: SharpDX.Color) =
             [| float32 c.R / 255.0f; float32 c.G / 255.0f; float32 c.B / 255.0f; float32 c.A / 255.0f |]
             
@@ -434,18 +480,29 @@ module CharacterColors =
             if colors.HairHighlightColor.HasValue then colors.HairHighlightColor.Value
             else colors.HairColor
             
-        let ringStrength = if limbalRingEnabled then 1.0f else 0.0f
-        let eyeSlot (c: SharpDX.Color) =
+        let ringLeft, ringRight = limbalRings
+        let eyeSlot (ring: float32) (c: SharpDX.Color) =
             let v = raw c
-            v.[3] <- ringStrength
+            v[3] <- ring
+            v
+            
+        let skinSlot =
+            let v = raw colors.SkinColor
+            v[3] <- muscle
             v
 
         Array.concat [
-            raw colors.SkinColor
+            skinSlot
             raw colors.HairColor
             raw highlight
-            eyeSlot colors.EyeColor
+            eyeSlot ringLeft colors.EyeColor
             raw colors.LipColor
             raw colors.TattooColor
-            eyeSlot (defaultArg oddEye colors.EyeColor)
+            eyeSlot ringRight (defaultArg oddEye colors.EyeColor)
+            (
+                match facePaint with
+                | Some paint -> raw paint
+                | None -> [| 0.0f; 0.0f; 0.0f; 0.0f |]
+            )
+            facePaintUV fpFlipped
         ]

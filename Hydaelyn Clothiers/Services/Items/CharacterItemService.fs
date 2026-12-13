@@ -211,14 +211,46 @@ module CharaMakeIcons =
     let hairIconsFor (table: Map<string, Map<int, int>>) (race: XivRace) : Map<int, int> =
         table |> Map.tryFind (race.GetRaceCode()) |> Option.defaultValue Map.empty
         
+        
+    //Face Paint section
+    let private loadCustomizeRows () =
+        async {
+            let! rows = Ex().ReadExData(XivEx.charamakecustomize) |> Async.AwaitTask
+            return rows
+        }
+    
+    let private customizeCache = Hydaelyn_Clothiers.Services.AsyncCache<_>(loadCustomizeRows)
+    
+    let facePaintOptions (menuRows: int list) : Async<(int * int) list> =
+        async {
+            let! rows = customizeCache.Get()
+            let paintAt (r: int) =
+                match rows.TryGetValue r with
+                | true, row ->
+                    let number = try Convert.ToInt32(row.GetColumn(0)) with _ -> 0
+                    let icon = try Convert.ToInt32(row.GetColumn(1)) with _ -> 0
+                    if number > 0 then Some (number, icon) else None
+                | _ -> None
+            let listed = menuRows |> List.choose paintAt
+            let unlockable =
+                match List.tryLast menuRows with
+                | Some last when not listed.IsEmpty ->
+                    Seq.initInfinite (fun k -> paintAt (last + 1 + k))
+                    |> Seq.takeWhile Option.isSome
+                    |> Seq.choose id
+                    |> List.ofSeq
+                | _ -> []
+            return (0, 0) :: listed @ unlockable
+        }
+        
     let private creatorRace : Map<string, int * bool> =
         Map [
             "0101", (1, false); "0201", (1, true)
             "0301", (1, false); "0401", (1, true)
             "0501", (2, false); "0601", (2, true)
+            "1101", (5, false); "1201", (5, true)
             "0701", (3, false); "0801", (3, true)
             "0901", (4, false); "1001", (4, true)
-            "1101", (5, false); "1201", (5, true)
             "1301", (6, false); "1401", (6, true)
             "1501", (7, false); "1601", (7, true)
             "1701", (8, false); "1801", (8, true)
@@ -271,12 +303,24 @@ module CharaMakeMenus =
     let private optionCountOffset = 111
     [<Literal>]
     let private paramCount = 106
+    [<Literal>]
+    let private firstGraphicOffset = 113
+    [<Literal>]
+    let private graphicCount = 10
+    
+    // Features
+    [<Literal>]
+    let private featureIconCol = 3456
+    [<Literal>]
+    let private featureFaces = 8
+    [<Literal>]
+    let private featureOptions = 7
     
     //Actually stable (for now, at least) indices
     [<Literal>]
     let Face = 5
     [<Literal>]
-    let hair = 6
+    let Hair = 6
     [<Literal>]
     let Tail = 22
     [<Literal>]
@@ -305,6 +349,14 @@ module CharaMakeMenus =
             Customize   : int
             MenuType    : int
             Options     : int list
+            Title       : string
+            Graphics    : int list
+        }
+        
+    type MenuTable =
+        {
+            Menus       : Map<int * int, Menu list>
+            FeatureIcons: Map<int * int, int[][]>
         }
         
     //The sheets are chaotic, here we conform it to an actually sane schema
@@ -318,9 +370,23 @@ module CharaMakeMenus =
             offset
         )
         
-    let private loadMenus () : Async<Map<int * int, Menu list>> =
+    let private loadMenus () : Async<MenuTable> =
         async {
             let! rows = Ex().ReadExData(XivEx.charamaketype) |> Async.AwaitTask
+            let! lobby = Ex().ReadExData(XivEx.lobby) |> Async.AwaitTask
+            
+            let lobbyText (id: int) =
+                match lobby.TryGetValue id with
+                | true, row ->
+                    [ 0 .. row.Columns.Count - 1 ]
+                    |> List.tryPick (fun i ->
+                        match (try row.GetColumn(i) with _ -> null) with
+                        | :? string as text when text <> String.Empty -> Some text
+                        | _ -> None
+                    )
+                    |> Option.defaultValue String.Empty
+                | _ -> String.Empty
+                
             let order =
                 rows.Values
                 |> Seq.tryHead
@@ -347,22 +413,60 @@ module CharaMakeMenus =
                                     MenuType = value row (start + menuTypeOffset)
                                     Options =
                                         [ for k in 0 .. count - 1 -> value row (start + firstParamOffset + k) ]
+                                    Title = lobbyText (value row (start + menuOffset))
+                                    Graphics =
+                                        [ for k in 0 .. graphicCount - 1 -> value row (start + firstGraphicOffset + k) ]
                                 }
                 ]
                 
-            return
+            let featureIconOf (row: Ex.ExdRow) =
+                [|
+                    for face in 0 .. featureFaces - 1 ->
+                        [|
+                            for option in 0 .. featureOptions - 1 ->
+                                value row (featureIconCol + face * featureOptions + option)
+                        |]
+                |]
+            let keyed =
                 [
                     for row in rows.Values do
                         let key = value row tribeColumn, value row genderColumn
-                        if fst key > 0 then yield key, menusOf row
-                ]
-                |> Map.ofList
+                        if fst key > 0 then yield key, row
+                ]                
+            return
+                {
+                    Menus = keyed |> List.map (fun (key, row) -> key, menusOf row) |> Map.ofList
+                    FeatureIcons = keyed |> List.map (fun (key, row) -> key, featureIconOf row) |> Map.ofList
+                }
         }
         
     let private menuCache =
-        Hydaelyn_Clothiers.Services.AsyncCache<Map<int * int, Menu list>>(loadMenus)
+        Hydaelyn_Clothiers.Services.AsyncCache<MenuTable>(loadMenus)
         
-    let menuTable () : Async<Map<int * int, Menu list>> = menuCache.Get()
+    let menuTable () : Async<Map<int * int, Menu list>> =
+        async {
+            let! table = menuCache.Get()
+            return table.Menus
+        }
+        
+    let private rowKey (tribe: XivSubRace) (gender: XivGender) =
+        int tribe + 1, (if gender = XivGender.Female then 1 else 0)
+        
+    let findAll (table: Map<int * int, Menu list>) (tribe: XivSubRace) (gender: XivGender) (customize: int) =
+        table
+        |> Map.tryFind (rowKey tribe gender)
+        |> Option.map (List.filter (fun menu -> menu.Customize = customize))
+        |> Option.defaultValue []
+        
+    let featureIcons (tribe: XivSubRace) (gender: XivGender) (faceType: int) : Async<int[]> =
+        async {
+            let! table = menuCache.Get()
+            return
+                table.FeatureIcons
+                |> Map.tryFind (rowKey tribe gender)
+                |> Option.bind (fun faces -> faces |> Array.tryItem (faceType - 1))
+                |> Option.defaultValue (Array.zeroCreate featureOptions)
+        }
     
     let find (table: Map<int * int, Menu list>) (tribe: XivSubRace) (gender: XivGender) (customize: int) =
         let key = int tribe + 1, (if gender = XivGender.Female then 1 else 0)
@@ -569,7 +673,7 @@ module ColorPalette =
             srgbToLinear (input.X / 255.0f),
             srgbToLinear (input.Y / 255.0f),
             srgbToLinear (input.Z / 255.0f),
-            srgbToLinear (input.W / 255.0f)
+            Math.Clamp(input.W / 255.0f, 0.0f, 1.0f)
         )
 
 
@@ -581,7 +685,9 @@ module ColorPalette =
         | Skin
         | Hair
         | Highlights
-        | Tattoo -> toLinearDXColor input
+        | Tattoo
+        | LipDark
+        | LipLight -> toLinearDXColor input
         | _ -> toDXColor input
 
     //Now we just make a list of Avalonia colors for the actual UI

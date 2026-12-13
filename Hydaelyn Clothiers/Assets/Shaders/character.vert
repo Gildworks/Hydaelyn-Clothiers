@@ -18,6 +18,11 @@
 layout(set = 0, binding = 0) uniform TransformsBuffer {
     mat4 u_WorldViewProjection;
     mat4 u_WorldView;
+// Direction FROM the surface TO the light, already in view space. The
+// renderer decides what that means: held constant so the light rides with
+// the camera, or a world direction rotated into view space every frame so
+// it stays put while the camera orbits.
+    vec4 u_LightDirVS;
 };
 
 layout(set = 2, binding = 0) uniform BoneTransforms {
@@ -51,10 +56,10 @@ void main() {
     // Linear blend skinning against the bone palette. Meshes with no skinning
     // arrive weighted entirely to an identity bone, so this path is universal.
     mat4 skinMatrix =
-          in_BoneWeights.x * u_Bones[int(in_BoneIndices.x)]
-        + in_BoneWeights.y * u_Bones[int(in_BoneIndices.y)]
-        + in_BoneWeights.z * u_Bones[int(in_BoneIndices.z)]
-        + in_BoneWeights.w * u_Bones[int(in_BoneIndices.w)];
+    in_BoneWeights.x * u_Bones[int(in_BoneIndices.x)]
+    + in_BoneWeights.y * u_Bones[int(in_BoneIndices.y)]
+    + in_BoneWeights.z * u_Bones[int(in_BoneIndices.z)]
+    + in_BoneWeights.w * u_Bones[int(in_BoneIndices.w)];
 
     // w = 0 for directions so the bone translation does not apply to them
     vec4 skinnedPosition  = skinMatrix * vec4(in_Position_OS,  1.0);

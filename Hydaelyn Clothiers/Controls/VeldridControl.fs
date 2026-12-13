@@ -1,11 +1,13 @@
 ﻿namespace Hydaelyn_Clothiers.Controls
 
+open ActivityState
 open Avalonia
 open Avalonia.Controls
 open Avalonia.Media
 open Avalonia.Media.Imaging
 open Avalonia.Platform
 
+open GearItemService
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.EquipSlot
 open Hydaelyn_Clothiers.Services.Materials
@@ -14,6 +16,7 @@ open Hydaelyn_Clothiers.Services.Render
 
 open CameraService
 
+open Hydaelyn_Clothiers.Services.Render.SceneBuilder
 open Serilog
 
 open System
@@ -89,6 +92,44 @@ type VeldridControl() as this =
     [<Literal>]
     let maxRetries = 5
     let mutable currentFailureCount = 0
+    let mutable frameFailures = 0
+    //Adding a "Panic" button to reload the render view
+    let mutable rebuildRequested = false
+    let mutable reinitRequested = false
+    let mutable buildGeneration = 0
+    //Also adding a grid floor pane
+    let stageBackdrop (dark: bool) =
+        if dark then RgbaFloat(0.067f, 0.057f, 0.029f, 1.0f)
+        else RgbaFloat(0.726f, 0.704f, 0.669f, 1.0f)
+    let stageGridColor (dark: bool) =
+        if dark then Vector4(1.0f, 0.97f, 0.90f, 0.16f)
+        else Vector4(0.0f, 0.0f, 0.0f, 0.20f)
+    let mutable stageDark : bool option = None
+    
+    let requeue (request: BuildRequest) =
+        dirtyGeometrySlots <- Set.union dirtyGeometrySlots request.GeometrySlots
+        dirtyMaterialSlots <- Set.union dirtyMaterialSlots request.MaterialSlots
+        if request.RebuildSkeleton then skeletonInvalidated <- true
+        
+    let isCancellation (ex: exn) =
+        match ex with
+        | :? OperationCanceledException -> true
+        | :? AggregateException as aggregate ->
+            aggregate.Flatten().InnerExceptions
+            |> Seq.forall (fun inner -> inner :? OperationCanceledException)
+        | _ -> false
+        
+    let resetScene () =
+        buildCts |> Option.iter (fun cts -> cts.Cancel())
+        buildGeneration <- buildGeneration + 1
+        pendingResult <- None
+        currentSkeleton <- None
+        skeletonInvalidated <- true
+        activeFlags <- VisibilityFlags.empty
+        dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+        dirtyMaterialSlots <- Set.empty
+        paletteDirty <- true
+        currentFailureCount <- 0
     
     let publishSceneBounds () =
         if slotBounds.Count = 0 then CameraState.sceneBounds <- None
@@ -171,6 +212,22 @@ type VeldridControl() as this =
         let w = int bounds.Width
         let h = int bounds.Height
         if w <= 0 || h <= 0 then () else
+        
+        if reinitRequested then
+            reinitRequested <- false
+            match renderer with
+            | Some old ->
+                try (old :> IDisposable).Dispose()
+                with ex -> Log.Error(ex, "The old renderer did not dispose cleanly. Still replacing it though.")
+            | None -> ()
+            renderer <- None
+            frameFailures <- 0
+            stageDark <- None
+            rebuildRequested <- true
+            
+        if rebuildRequested then
+            rebuildRequested <- false
+            resetScene ()
 
         let r =
             match renderer with
@@ -179,20 +236,32 @@ type VeldridControl() as this =
                 let r = new VeldridRenderer(w, h, None, camera)
                 renderer <- Some r
                 r
+        let dark = ThemeService.isDark ()
+        if stageDark <> Some dark then
+            r.ClearColor <- stageBackdrop dark
+            r.GridLineColor <- stageGridColor dark
+            stageDark <- Some dark
                 
         //Turntable functionality
         camera.Advance()
 
         if paletteDirty then
             paletteDirty <- false
-            let colors = CharacterState.character.GetCharacterCustomizations.Colors
+            let customizations = CharacterState.character.GetCharacterCustomizations
+            let colors = customizations.Colors
+            let character = CharacterState.character
+            let muscle =
+                BodyScaling.muscleDepth
+                    character.GetCharacterTribe character.GetCharacterGender customizations.MuscleTone
+                    |> Async.RunSynchronously
             r.UpdateCharacterPalette(
                 CharacterColors.toPalette
                     (CharacterColors.toCustomModelColors colors)
                     (if colors.Heterochromia then colors.OddEye else None)
-                    (colors.HasLimbalRing
-                     && CharacterColors.supportsLimbalRing
-                            CharacterState.character.GetCharacterRace))
+                    (CharacterColors.limbalRings character.GetCharacterRace customizations.Face.Features)
+                    muscle
+                    (if customizations.Face.FacePaint > 0 then Some colors.Facepaint else None)
+                    customizations.Face.FacePaintFlipped)
 
         if firstLoadPending then
             let equipped =
@@ -238,17 +307,15 @@ type VeldridControl() as this =
             backBitmap <- tmp
 
             this.InvalidateVisual()
-            
-    let mutable frameFails = 0
 
     let onRenderTick (_: TimeSpan) =
         try
             renderFrame ()
         with ex ->
-            frameFails <- frameFails + 1
-            if frameFails <= 5 then
-                Log.Error(ex, "Frame render failed ({Count})", box frameFails)
-            elif frameFails = 6 then
+            frameFailures <- frameFailures + 1
+            if frameFailures <= 5 then
+                Log.Error(ex, "Frame render failed ({Count})", box frameFailures)
+            elif frameFailures = 6 then
                 Log.Error("Failed 5 consecutive frames, not gonna log any further failures until that count resets.")
 
     override this.OnAttachedToVisualTree(e) =
@@ -286,7 +353,7 @@ type VeldridControl() as this =
         frontBitmap <- None
         backBitmap <- None
         renderCallbackAttached <- false
-        frameFails <- 0
+        frameFailures <- 0
         currentFailureCount <- 0
 
     override this.OnDetachedFromVisualTree(e) =
@@ -361,42 +428,38 @@ type VeldridControl() as this =
                     do! Async.SwitchToThreadPool()
                     return! SceneBuilder.build request snapshots currentSkeleton activeFlags cts.Token
                 })
+                
+        let generation = buildGeneration
 
         Async.StartWithContinuations(
             buildOffThread,
             (fun result ->
                 Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
                     buildRunning <- false
-                    currentFailureCount <- 0
-                    pendingResult <- Some result)),
+                    if generation = buildGeneration then
+                        currentFailureCount <- 0
+                        pendingResult <- Some result)),
             (fun ex ->
                 Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
                     buildRunning <- false
-                    match ex with
-                    | :? OperationCanceledException ->
-                        dirtyGeometrySlots <- Set.union dirtyGeometrySlots request.GeometrySlots
-                        dirtyMaterialSlots <- Set.union dirtyMaterialSlots request.MaterialSlots
-                        if request.RebuildSkeleton then skeletonInvalidated <- true
-                    | _ ->
+                    if isCancellation ex then
+                        requeue request
+                    elif generation <> buildGeneration then
+                        Log.Error(ex, "A superseded scene build failed")
+                    else
                         currentFailureCount <- currentFailureCount + 1
                         Log.Error(
                             ex,
-                            "Scene build failed: {Count}. {Skel}; {Slot}",
+                            "Scene build failed ({Count} in a row). Skeleton: {Skeleton}. Slots: {Slots}",
                             box currentFailureCount,
                             box request.RebuildSkeleton,
-                            box (request.GeometrySlots |> Seq.toList |> List.map string |> String.concat ", "))
-                        if currentFailureCount <= maxRetries then
-                            dirtyGeometrySlots <- Set.union dirtyGeometrySlots request.GeometrySlots
-                            dirtyMaterialSlots <- Set.union dirtyMaterialSlots request.MaterialSlots
-                            if request.RebuildSkeleton then skeletonInvalidated <- true
-                        else
-                            Log.Error("Giving up after 5 consecutive failures."))),
+                            box (request.GeometrySlots |> Set.toList |> List.map string |> String.concat ", ")
+                        )
+                        if currentFailureCount <= maxRetries then requeue request else Log.Error("Giving up. Holding the last frame until a new request comes in."))),
             (fun _ ->
                 Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
                     buildRunning <- false
-                    dirtyGeometrySlots <- Set.union dirtyGeometrySlots request.GeometrySlots
-                    dirtyMaterialSlots <- Set.union dirtyMaterialSlots request.MaterialSlots
-                    if request.RebuildSkeleton then skeletonInvalidated <- true)),
+                    requeue request)),
             cts.Token)
 
     member private this.ApplyResult (r: VeldridRenderer) (result: BuildResult) =
@@ -466,6 +529,8 @@ type VeldridControl() as this =
 
     member private this.HandleUiEvent (eventName: string) =
             match eventName with
+            | Constants.cRendererRebuild -> rebuildRequested <- true
+            | Constants.cRendererReinitialize -> reinitRequested <- true
             | name when name.StartsWith("GearChange") ->
                 match getSlotFromProp name with
                 | Some slot when List.contains slot SceneBuilder.renderableSlots ->
@@ -480,6 +545,7 @@ type VeldridControl() as this =
                 initialFramePending <- true
                 skeletonInvalidated <- true
                 dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+                paletteDirty <- true
             | Constants.cCharacterChangedHair
             | Constants.cCharacterChangedFace
             | Constants.cCharacterChangedEar
@@ -488,6 +554,13 @@ type VeldridControl() as this =
                 dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
             | Constants.cCharacterCustomizationsChanged ->
                 dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+            | Constants.cCharacterChangedMuscleTone
+            | Constants.cCharacterChangedFaceLook -> paletteDirty <- true
+            | Constants.cCharacterChangedFaceDetail ->
+                dirtyGeometrySlots <- Set.add GearItemSlot.Face dirtyGeometrySlots
+                paletteDirty <- true
+            | Constants.cCharacterChangedFurPattern ->
+                dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
             | Constants.cCharacterChangedColors ->
                 paletteDirty <- true
                 dirtyMaterialSlots <- Set.ofList SceneBuilder.renderableSlots
@@ -495,10 +568,10 @@ type VeldridControl() as this =
                 match colorAffectedPacks name with
                 | Some packs ->
                     paletteDirty <- true
-                    let stillBaked =
+                    let needRebuild =
                         packs |> List.filter (fun p -> not (MaterialParams.isColoredPack p))
-                    if not (List.isEmpty stillBaked) then
-                        dirtyMaterialSlots <- Set.union dirtyMaterialSlots (slotsWithPacks stillBaked)
+                    if not (List.isEmpty needRebuild) then
+                        dirtyMaterialSlots <- Set.union dirtyMaterialSlots (slotsWithPacks needRebuild)
                 | None -> ()
 
 

@@ -15,15 +15,11 @@ open System.Collections.Generic
 open System.Numerics
 
 open xivModdingFramework.General.Enums
-
 open xivModdingFramework.Items.Interfaces
-
 open xivModdingFramework.Materials.DataContainers
-
 open xivModdingFramework.Models.DataContainers
 open xivModdingFramework.Models.Helpers
 open xivModdingFramework.Models.ModelTextures
-
 open xivModdingFramework.Variants.FileTypes
 
 type MeshData =
@@ -150,6 +146,7 @@ module GetGeometry =
                 cBustBoneName, sameBone, scales.Bust
                 cTailBoneName, tailRoot, uniform scales.Tail
                 cVieraEarBoneName, earRoot, uniform scales.Ear
+                cFaceEarBoneName, sameBone, uniform scales.Ear
             ]
 
         for part in mesh.Parts do
@@ -358,12 +355,13 @@ module GetGeometry =
             |> fun m -> fixModel m race
             |> VisibilityFlags.applyVariantMask variantMask
             |> VisibilityFlags.applyMeshFlags visibility hasTail slot
+            |> fun m -> if slot = GearItemSlot.Face then FaceParts.apply customizations.Face m else m
 
         let scales = currentScales ()
 
         [ for mesh in model.MeshGroups do
             let matPath, verts, inds = getRawVertices mesh boneLookup boneWorlds scales customizations
-            let mtrl = ResolveMaterial.resolveMtrl model race tribe matPath item |> Async.RunSynchronously
+            let mtrl = ResolveMaterial.resolveMtrl model race tribe customizations.Face.FurPattern matPath item |> Async.RunSynchronously
             if mtrl.ShaderPack <> ShaderHelpers.EShaderPack.CharacterOcclusion then
                 let materialData =
                     if RawMaterials.isEligible mtrl then
@@ -371,10 +369,13 @@ module GetGeometry =
                         |> Async.RunSynchronously
                         |> Option.map LiveData
                     elif RawMaterials.isColorEligible mtrl then
-                        let hasUv2 = verts |> Seq.exists (fun v -> v.UV2.X <> 0.0f)
+                        let decal =
+                            if slot = GearItemSlot.Face && mtrl.ShaderPack = ShaderHelpers.EShaderPack.Skin
+                            then RawMaterials.loadFacePaint customizations.Face.FacePaint |> Async.RunSynchronously
+                            else None
                         RawMaterials.loadCharacterMaterial mtrl
                         |> Async.RunSynchronously
-                        |> Option.map ColoredData
+                        |> Option.map (fun data -> ColoredData { data with Decal = decal })
                     else
                         None
 

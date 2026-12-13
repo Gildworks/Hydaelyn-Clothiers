@@ -10,7 +10,6 @@ open Hydaelyn_Clothiers.Services.EquipSlot
 open Serilog
 
 open System
-open System.Text.Json
 open System.Text.Json.Nodes
 open System.Threading.Tasks
 
@@ -38,16 +37,33 @@ type CharacterDocument =
         Lips            : int
         LipIntensity    : LipIntensity
         Tattoo          : int
+        FacePaintColor  : int
         
         Height          : int
         Bust            : int option
         MuscleTone      : int option
         EarLength       : int option
-        TailLength      : int option        
+        TailLength      : int option
+        
+        Features        : int
+        Eyebrows        : int
+        EyeShape        : int
+        IrisSize        : int
+        Nose            : int
+        Jaw             : int
+        Mouth           : int
+        EarShape        : int
+        
+        FacePaint       : int
+        FacePaintFlipped: bool
+        FacePaintLight  : bool
+        FurPattern      : int
     }
     
 [<Literal>]
 let private CurrentVersion = 1
+[<Literal>]
+let private LimbalRingBits = 0b1100000
 let private fallbackIdentity : DefaultIdentity =
     { Race = XivBaseRace.Hyur; Tribe = XivSubRace.Hyur_Midlander; Gender = XivGender.Male }
 
@@ -73,12 +89,27 @@ let ofIdentity (identity: DefaultIdentity) : CharacterDocument =
         Lips = -1
         LipIntensity = LipIntensity.NoColor
         Tattoo = -1
+        FacePaintColor = -1
         
         Height = 50
         Bust = None
         MuscleTone = Some 50
         EarLength = None
         TailLength = None
+        
+        Features = 0
+        Eyebrows = 0
+        EyeShape = 0
+        IrisSize = 0
+        Nose = 0
+        Jaw = 0
+        Mouth = 0
+        EarShape = 0
+        
+        FacePaint = 0
+        FacePaintFlipped = false
+        FacePaintLight = false
+        FurPattern = 1
     }
 
 let identityOf (document: CharacterDocument) : DefaultIdentity =
@@ -112,16 +143,33 @@ let capture () : CharacterDocument =
         Eyes = selections.Eye
         OddEye = selections.OddEye
         Heterochromia = colors.Heterochromia
-        LimbalRing = colors.HasLimbalRing
+        LimbalRing =
+            CharacterColors.supportsLimbalRing character.GetCharacterRace
+            && customizations.Face.Features &&& LimbalRingBits <> 0
         Lips = selections.Lip
         LipIntensity = colors.LipIntensity
         Tattoo = selections.Tattoo
+        FacePaintColor = selections.FacePaint
         
         Height = customizations.Height
         Bust = customizations.Bust
         MuscleTone = customizations.MuscleTone
         EarLength = customizations.EarLength
         TailLength = customizations.TailLength
+        
+        Features = customizations.Face.Features
+        Eyebrows = customizations.Face.Eyebrows
+        EyeShape = customizations.Face.EyeShape
+        IrisSize = customizations.Face.IrisSize
+        Nose = customizations.Face.Nose
+        Jaw = customizations.Face.Jaw
+        Mouth = customizations.Face.Mouth
+        EarShape = customizations.Face.EarShape
+        
+        FacePaint = customizations.Face.FacePaint
+        FacePaintFlipped = customizations.Face.FacePaintFlipped
+        FacePaintLight = customizations.Face.FacePaintLight
+        FurPattern = customizations.Face.FurPattern
     }
     
 let private replaced = Event<unit>()
@@ -150,8 +198,10 @@ let apply (document: CharacterDocument) : Async<unit> =
             match document.LipIntensity with
             | LipIntensity.Light -> ColorPalette.LipLight
             | _ -> ColorPalette.LipDark
+        let paintKind =
+            if document.FacePaintLight then ColorPalette.FacePaintLight else ColorPalette.FacePaintDark
         let kinds =
-            [ ColorPalette.Skin; ColorPalette.Hair; ColorPalette.Highlights; ColorPalette.EyeColor; lipKind; ColorPalette.Tattoo ]
+            [ ColorPalette.Skin; ColorPalette.Hair; ColorPalette.Highlights; ColorPalette.EyeColor; lipKind; ColorPalette.Tattoo; paintKind ]
         let! palettes =
             kinds
             |> List.map (fun kind ->
@@ -177,6 +227,7 @@ let apply (document: CharacterDocument) : Async<unit> =
             if document.OddEye >= 0 then resolve ColorPalette.EyeColor document.OddEye else -1
         let lips = resolve lipKind document.Lips
         let tattoo = resolve ColorPalette.Tattoo document.Tattoo
+        let facePaint = resolve paintKind document.FacePaintColor
         
         do! AppWindows.onUiAsync (fun () ->
             let character = CharacterState.character
@@ -198,8 +249,23 @@ let apply (document: CharacterDocument) : Async<unit> =
                     MuscleTone = document.MuscleTone
                     EarLength = document.EarLength
                     TailLength = document.TailLength
+                    Face =
+                        {
+                            Features = document.Features
+                            Eyebrows = document.Eyebrows
+                            EyeShape = document.EyeShape
+                            IrisSize = document.IrisSize
+                            Nose = document.Nose
+                            Jaw = document.Jaw
+                            Mouth = document.Mouth
+                            EarShape = document.EarShape
+                            FacePaint = document.FacePaint
+                            FacePaintFlipped = document.FacePaintFlipped
+                            FacePaintLight = document.FacePaintLight
+                            FurPattern = document.FurPattern
+                        }
                     ColorSelections =
-                        { Skin = skin; Hair = hair; Highlights = highlights; Eye = eyes; OddEye = oddEye; Lip = lips; Tattoo = tattoo; }
+                        { Skin = skin; Hair = hair; Highlights = highlights; Eye = eyes; OddEye = oddEye; Lip = lips; Tattoo = tattoo; FacePaint = facePaint }
                     Colors =
                         { colors with
                             Skin = colorAt ColorPalette.Skin skin |> Option.defaultValue colors.Skin
@@ -209,10 +275,10 @@ let apply (document: CharacterDocument) : Async<unit> =
                             MainEye = colorAt ColorPalette.EyeColor eyes |> Option.defaultValue colors.MainEye
                             OddEye = if oddEye >= 0 then colorAt ColorPalette.EyeColor oddEye else None
                             Heterochromia = document.Heterochromia
-                            HasLimbalRing = document.LimbalRing
                             Lips = colorAt lipKind lips |> Option.defaultValue colors.Lips
                             LipIntensity = document.LipIntensity
                             Tattoo = colorAt ColorPalette.Tattoo tattoo |> Option.defaultValue colors.Tattoo
+                            Facepaint = colorAt paintKind facePaint |> Option.defaultValue colors.Facepaint
                         }
                 }
             UIEvents.publish Constants.cCharacterChangedIdentity
@@ -266,6 +332,7 @@ let toJson (document: CharacterDocument) : JsonObject =
     colors["Lips"] <- number document.Lips
     colors["LipIntensity"] <- text (string document.LipIntensity)
     colors["Tattoo"] <- number document.Tattoo
+    colors["FacePaintColor"] <- number document.FacePaintColor
     root["Colors"] <- colors
 
     let body = JsonObject()
@@ -276,6 +343,22 @@ let toJson (document: CharacterDocument) : JsonObject =
     slider "EarLength" document.EarLength
     slider "TailLength" document.TailLength
     root["Body"] <- body
+    
+    let face = JsonObject()
+    face.["Features"] <- number document.Features
+    face.["Eyebrows"] <- number document.Eyebrows
+    face.["EyeShape"] <- number document.EyeShape
+    face.["IrisSize"] <- number document.IrisSize
+    face.["Nose"] <- number document.Nose
+    face.["Jaw"] <- number document.Jaw
+    face.["Mouth"] <- number document.Mouth
+    face.["EarShape"] <- number document.EarShape
+    face.["FacePaint"] <- number document.FacePaint
+    face.["FacePaintFlipped"] <- flag document.FacePaintFlipped
+    face.["FacePaintLight"] <- flag document.FacePaintLight
+    face.["FurPattern"] <- number document.FurPattern
+    root.["FaceOptions"] <- face
+    
     root
     
 let private child (node: JsonNode) (key: string) : JsonNode | null =
@@ -330,8 +413,17 @@ let fromJson (node: JsonNode) : CharacterDocument option =
         let parts = child node "Parts"
         let colors = child node "Colors"
         let body = child node "Body"
+        let face = child node "FaceOptions"
         let index (key: string) fallback = intOf (child colors key) |> Option.defaultValue fallback
         let toggle (key: string) fallback = boolOf (child colors key) |> Option.defaultValue fallback
+        let option (key: string) fallback = intOf (child face key) |> Option.defaultValue fallback
+        let faceFlag (key: string) fallback = boolOf (child face key) |> Option.defaultValue fallback
+        let features =
+            match intOf (child face "Features") with
+            | Some bits -> bits
+            | None when toggle "LimbalRing" false
+                        && CharacterColors.supportsLimbalRing race -> LimbalRingBits
+            | None -> 0
         Some
             { blank with
                 Hair = intOf (child parts "Hair")
@@ -349,11 +441,24 @@ let fromJson (node: JsonNode) : CharacterDocument option =
                 Lips = index "Lips" blank.Lips
                 LipIntensity = lipIntensityOf (child colors "LipIntensity") |> Option.defaultValue blank.LipIntensity
                 Tattoo = index "Tattoo" blank.Tattoo
+                FacePaintColor = index "FacePaintColor" blank.FacePaintColor
                 Height = intOf (child body "Height") |> Option.defaultValue blank.Height
                 Bust = intOf (child body "Bust") |> Option.orElse blank.Bust
                 MuscleTone = intOf (child body "MuscleTone") |> Option.orElse blank.MuscleTone
                 EarLength = intOf (child body "EarLength") |> Option.orElse blank.EarLength
-                TailLength = intOf (child body "TailLength") |> Option.orElse blank.TailLength }
+                TailLength = intOf (child body "TailLength") |> Option.orElse blank.TailLength
+                Features = features
+                Eyebrows = option "Eyebrows" blank.Eyebrows
+                EyeShape = option "EyeShape" blank.EyeShape
+                IrisSize = option "IrisSize" blank.IrisSize
+                Nose = option "Nose" blank.Nose
+                Jaw = option "Jaw" blank.Jaw
+                Mouth = option "Mouth" blank.Mouth
+                EarShape = option "EarShape" blank.EarShape
+                FacePaint = option "FacePaint" blank.FacePaint
+                FacePaintFlipped = faceFlag "FacePaintFlipped" blank.FacePaintFlipped
+                FacePaintLight = faceFlag "FacePaintLight" blank.FacePaintLight
+                FurPattern = option "FurPattern" blank.FurPattern }
     | _ -> None
     
     
