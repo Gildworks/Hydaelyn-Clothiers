@@ -1,6 +1,6 @@
 ﻿namespace Hydaelyn_Clothiers.ViewModels
 
-open Avalonia.Media
+open System.ComponentModel
 open Avalonia.Media.Imaging
 
 open GearItemService
@@ -18,6 +18,8 @@ open System.Windows.Input
 //Collapsing the slots into a single view model so I can make a single change instead of hand coding every block.
 
 type GearItemViewModel(item: GearItem, isEquipped: bool) =
+    let mutable equipped = isEquipped
+    let propertyChanged = Event<PropertyChangedEventHandler, PropertyChangedEventArgs>()
     new(item: GearItem) = GearItemViewModel(item, false)
     
     member _.Source = item
@@ -25,14 +27,25 @@ type GearItemViewModel(item: GearItem, isEquipped: bool) =
     member _.Icon : Task<Bitmap | null> = item.Icon
     member _.Rarity = item.Rarity
     member _.RarityName = string item.Rarity
-    member _.IsEquipped = isEquipped
+    member this.IsEquipped
+        with get() = equipped
+        and set (v: bool) =
+            if v <> equipped then
+                equipped <- v
+                propertyChanged.Trigger(this, PropertyChangedEventArgs(nameof this.IsEquipped))
+                
+    interface INotifyPropertyChanged with
+        [<CLIEvent>]
+        member _.PropertyChanged = propertyChanged.Publish
+        
+        
     member _.LevelText = $"iLvl {item.ItemLevel} · Lvl {item.CharacterLevel}"
     member _.SourceText =
         match item.CraftingDetails with
         | recipe :: _ -> $"Crafted · {recipe.Job} {recipe.RecipeLevel}"
         | [] -> "Not Crafted"
     
-    member val VariantCount = List.length (GearItemService.variantsOf item)
+    member val VariantCount = List.length (variantsOf item)
     member this.HasVariants = this.VariantCount > 1
     override this.ToString() = item.Item.Name
     
@@ -83,6 +96,17 @@ type SlotViewModel(host: ISlotHost,
             built
             
     let invalidate () = cached <- None
+    
+    let markWorn () =
+        match cached with
+        | None -> ()
+        | Some built ->
+            let wornItem = equipped () |> Option.map _.Item
+            for row in built do
+                row.IsEquipped <-
+                    match wornItem with
+                    | Some worn -> obj.ReferenceEquals(row.Source.Item, worn)
+                    | None -> false
     
     member _.Slot = slot
     member _.Label = label
@@ -270,6 +294,6 @@ type SlotViewModel(host: ISlotHost,
                     | _ -> None
                 | _ -> None
             match channel with
-            | Some n when n = 1 || n = 2 -> this.SetDye n (-1)
+            | Some n when n = 1 || n = 2 -> this.SetDye n -1
             | _ -> Log.Error("Dye clear pressed on {Slot} without a channel of 1 or 2, probably my bad, sorry.", slot)
         )

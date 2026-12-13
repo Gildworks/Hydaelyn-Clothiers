@@ -215,6 +215,18 @@ let cVertexAlphaConstantId  = 0xAD94E254u
 let cLodBiasConstantId      = 0x39551220u
 
 [<Literal>]
+let cGrazePowerConstantId    = 0xD62BF368u
+
+[<Literal>]
+let cGrazeStrengthConstantId = 0xD07A6A65u
+
+[<Literal>]
+let cGlassNormalBlendConstantId = 0xAE4F649Cu
+
+[<Literal>]
+let cSpecularMapGlossConstantId = 0x15B70E35u
+
+[<Literal>]
 let cTileLodBiasConstantId  = 0x6421DD30u
 
 [<Literal>]
@@ -300,6 +312,8 @@ let cPackSkin = 2
 let cPackHair = 3
 [<Literal>]
 let cPackTattoo = 4
+[<Literal>]
+let cPackOcclusion = 5
 
 [<Literal>]
 let cRoleNone = 0
@@ -315,11 +329,19 @@ let cRoleEye = 4
 let cRoleLip = 5
 [<Literal>]
 let cRoleTattoo = 6
+[<Literal>]
+let cThroughNone = 0
 
 [<Literal>]
 let cColorsetModern = 0
 [<Literal>]
 let cColorsetLegacy = 1
+[<Literal>]
+let cThroughSkin = 1
+[<Literal>]
+let cThroughBlend = 2
+[<Literal>]
+let cThroughGlass = 3
 
 
 //Also adding some commonly accessed paths here, though not as literals because I think they might count as dynamic?

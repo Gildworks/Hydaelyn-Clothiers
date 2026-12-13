@@ -46,7 +46,32 @@ layout(set = 1, binding = 8) uniform LiveParams {
     vec4 misc;          // x: alpha multiplier, y: allow translucency, z: has diffuse
 // w: tile LOD bias 0x6421DD30 (cb0[19].x)
     vec4 misc2;         // x: occlusion floor 0xB61D7498 (cb0[16].y)
+// y: characterglass.shpk's 0xAE4F649C (cb0[15].y), how
+//    far the lit normal is pulled back to the mesh's
+// z: 1 for characterlegacy.shpk in its compatibility
+//    texture mode (diffuse texture + specular map)
+// w: that mode's 0x15B70E35 (cb0[11].x)
+    vec4 misc3;         // the packs that are seen through:
+// x: which (THROUGH_ below), 0 for the rest
+// y: edge-on density power 0xD62BF368 (cb0[14].z)
+// z: edge-on density strength 0xD07A6A65 (cb0[14].w)
+// w: vertex alpha blend 0xAD94E254 (cb0[15].x)
 } liveParams;
+
+// characterstockings.shpk: fabric over the wearer's own skin
+const int THROUGH_SKIN  = 1;
+// charactertransparency.shpk: the surface fades as a whole
+const int THROUGH_BLEND = 2;
+// characterglass.shpk: the scene behind, tinted. Compiled as its own variant
+// (GLASS), because it reads that scene and no other gear material does.
+const int THROUGH_GLASS = 3;
+
+#ifdef GLASS
+// The scene as it stood when the glass came to be drawn -- the game's
+// g_SamplerFinalColor
+layout(set = 3, binding = 0) uniform texture2D tex_Scene;
+layout(set = 3, binding = 1) uniform sampler SceneSampler;
+#endif
 
 // 32 rows x 8 vec4s of colorset data
 layout(set = 1, binding = 9) uniform ColorSetRows {
@@ -118,6 +143,21 @@ vec3 toneMapGamma(vec3 lightingLinear){
     vec3 lower  = toneMapped * vec3(12.92);
     return mix(higher, lower, cutoff);
 }
+
+#ifdef GLASS
+// toneMapGamma, backwards: what light a pixel already in the picture stands
+// for. The tone curve is t = L (1 + L / w^2) / (1 + L), a quadratic in L.
+vec3 sceneLight(vec3 encoded){
+    bvec3 cutoff = lessThan(encoded, vec3(0.04045));
+    vec3 higher = pow((encoded + vec3(0.055)) / vec3(1.055), vec3(2.4));
+    vec3 lower  = encoded / vec3(12.92);
+    vec3 t = mix(higher, lower, cutoff);
+
+    float w2 = 2.5 * 2.5;
+    vec3 b = vec3(1.0) - t;
+    return (sqrt(b * b + 4.0 * t / w2) - b) * (0.5 * w2);
+}
+#endif
 
 // Pre-Dawntrail colorset tables carry no roughness or metalness slot, so those
 // two values are derived differently. Specialised at pipeline creation rather
@@ -439,7 +479,45 @@ void main(){
         * tileOrb.b * fs_Color_VS.rgb;
         specColorMap = rowSpecular * (maskSample.g * maskSample.g);
         legacyStrength = rowLegacy.y * (specMask * specMask) * tileOrb.r;
+
+        // The compatibility texture mode is the pre-Dawntrail layout carried
+        // over as it was: the colour is in a diffuse texture, and what is
+        // bound as the mask is the old specular map. Its G-buffer pass takes
+        // the albedo from the diffuse texture alone --
+        //
+        //   sample r4.xyz, uv, t0 (g_SamplerDiffuse) ; mul r4, r4, r4
+        //   mul r4.xyz, r4.xyzx, v1.xyzx               * vertex colour
+        //   mul r4.xyz, r0.xxxx, r4.xyzx               * orb
+        //   mul r1.xyz, r1.xyzx, r4.xyzx               * the row's diffuse
+        //
+        // -- with no blue-of-the-mask in it at all, and its composite scales
+        // the specular colour by the map's RED where the default mode uses
+        // green:
+        //
+        //   sample r5.yz, uv, t6.xyzw (mask) ; mul r5.yz, r5.yyzy, r5.yyzy
+        //   mul r6.xyz, r4.xyzx, r5.yyyy
+        //
+        // Read as the default mode, a specular map is an occlusion map that
+        // is nearly black everywhere, and squaring it took the albedo to
+        // nothing: the Scion Conjurer's Chausses, and the 451 other
+        // materials in this mode, drew as a hole.
+        if (liveParams.misc2.z > 0.5){
+            baseColor    = diffuseTex * rowDiffuse * tileOrb.b * fs_Color_VS.rgb;
+            specColorMap = rowSpecular * (specMask * specMask);
+        }
     }
+    #ifdef GLASS
+    // characterglass.shpk has no diffuse texture and no occlusion in its
+    // albedo, and takes the whole vertex colour, where gear takes its green
+    // into albedo and its blue into specular:
+    //
+    //   mul r18.xyz, r6.zzzz, v1.xyzx        orb.b * vertex colour
+    //   mul r2.xyzw, r10.xyzw, r18.xyzw      * the row's diffuse
+    //   mul r7.xyz, r1.wwww, r7.xyzx         specular = row * mask.r^2
+    //   mul r7.xyz, r6.wwww, r7.xyzx                   * orb.a
+    baseColor    = rowDiffuse * tileOrb.b * fs_Color_VS.rgb;
+    specColorMap = vec3(specMask * specMask) * rowSpecular * tileOrb.a;
+    #endif
     vec3 emissive = rowEmissive * liveParams.emissiveMul.rgb;
     float metalness = clamp(rowMetal, 0.0, 1.0);
 
@@ -463,6 +541,48 @@ void main(){
     vec3 u = tileNormal * vec3(-1.0, -1.0, 1.0);
     vec3 n_ts = normalize(t * dot(t, u) - u * t.z);
     vec3 N = normalize(TBN * n_ts);
+
+    // characterstockings.shpk. The fabric lies over the wearer's own skin,
+    // which the same mesh has already drawn (GetGeometry.skinUnder), and the
+    // normal map's blue channel is how much of the fabric is there:
+    //
+    //   add  r9.w, -v1.w, l(1.0)
+    //   mad  r9.w, cb0[15].x, r9.w, v1.w      vertex alpha, blended toward 1
+    //   mul  r3.z, r3.z, r9.w                 normal.b * that
+    //   mul  r11.w, r3.z, r6.w                * the tile's alpha
+    //
+    // At 1 it is all fabric and at 0 all skin. In between the game thickens
+    // it toward a glancing view, as a sheer weave does:
+    //
+    //   dp3  r1.w, N, V ; min |.|, 1 ; 1 - that
+    //   log / mul cb0[14].z / exp             ^ power
+    //   mul  r1.w, r1.w, cb0[14].w            * strength
+    //   mul_sat r2.w, r11.w, l(3.333333)
+    //   mad_sat r1.w, r1.w, r2.w, r5.w        + the coverage itself
+    //   (and leaves it alone when the strength is zero or less)
+    //
+    // The game never discards here. It was the cutout above, right for every
+    // other gear material, that left a sheer panel with nothing drawn at all.
+    //
+    // charactertransparency.shpk's forward pass builds its alpha the same way,
+    // less the tile's alpha:
+    //
+    //   mad  r8.z, cb0[15].x, (1 - v1.w), v1.w
+    //   mul  r19.w, r3.z, r8.z
+    //   (the same edge-on thickening, on cb0[14].zw)
+    int  through = int(liveParams.misc3.x + 0.5);
+    bool sheerOverSkin = through == THROUGH_SKIN;
+    if (through == THROUGH_SKIN || through == THROUGH_BLEND || through == THROUGH_GLASS){
+        float cover = normalSample.b * mix(fs_Color_VS.a, 1.0, liveParams.misc3.w);
+        if (sheerOverSkin) cover *= tileOrb.a;
+        cover = clamp(cover, 0.0, 1.0);
+        if (cover > 0.0 && cover < 1.0 && liveParams.misc3.z > 0.0){
+            float graze = pow(1.0 - min(abs(dot(N, V)), 1.0), liveParams.misc3.y)
+            * liveParams.misc3.z;
+            cover = clamp(graze * clamp(cover * 3.333333, 0.0, 1.0) + cover, 0.0, 1.0);
+        }
+        outAlpha = cover;
+    }
 
     // --- Lighting ---
     // (V is already established above -- the row blend needs it.)
@@ -645,6 +765,21 @@ void main(){
     // turns into lacquer.
     if (COLORSET_LEGACY == 1){
         float power = max(rowLegacy.x, 0.0);
+
+        // In the compatibility mode the specular map's blue can flatten the
+        // highlight: where it clears a threshold the exponent drops to 1.
+        //
+        //   mul r0.w, r1.y (mask.b^2), cb0[11].x ; lt r0.w, r0.w, l(0.01)
+        //   mad r0.x, r0.w, (power - 1), l(1.0)
+        //
+        // The constant is zero or absent on every one of the 452 materials
+        // that use the mode, which leaves the row's own exponent in place.
+        // Its second use, a term added to the reflection in the composite,
+        // is not carried across for the same reason.
+        if (liveParams.misc2.z > 0.5
+            && maskSample.b * maskSample.b * liveParams.misc2.w >= 0.01){
+            power = 1.0;
+        }
         vec3  S = specColorMap;
         vec3  F = S + (1.0 - S) * pow(1.0 - min(NdotV, 1.0), 4.0);
         float avgF = (F.r + F.g + F.b) / 3.0;
@@ -656,6 +791,62 @@ void main(){
         vec3 probe = studioRadiance(R, upVS, 8.0 / (power + 9.0)) * 0.679061 * reached * tileOrb.r;
         reflection = F * (avgF * avgF) * probe * legacyStrength;
     }
+
+    #ifdef GLASS
+    // characterglass.shpk's one colour pass. Glass is not a surface with
+    // something showing through: it is a filter over the scene. The pass
+    // reads the colour already drawn and puts it where the light on an
+    // opaque surface would go, weighted by the coverage --
+    //
+    //   sample r0.yzw, uv, t2 (g_SamplerFinalColor) ; squared
+    //   mad r1.xyw, r1.yyyy, r7.xyxz, r0.xxxx       the light: ambient + camera
+    //   mad r0.xyz, -r0.yzwy, r0.yzwy, r1.xywx      light - scene
+    //   mad r0.xyz, r1.zzzz, r0.xyzx, r9.xyzx       mix(scene, light, coverage)
+    //
+    // -- and multiplies the result by its diffuse colour, sheen included and
+    // no metalness taken out. So a clear lens is the scene times the lens's
+    // colour, which is what tints it, and a frosted one is lit as itself.
+    // Over that goes the reflection of the surroundings and nothing else: the
+    // pass reads no light buffers, so glass has no highlight from a light,
+    // and its reflectance is a dielectric's whatever the row says --
+    //
+    //   max r1.w, (1 - roughness), l(0.04) ; add l(-0.04)
+    //   mad r1.w, r1.w, (1 - |N.V|)^5, l(0.04)
+    //   mul r1.xyz, r6.xyzx, (reflection + sphere map)   * the specular colour
+    //   mad r0.xyz, r0.xyzx, r2.xyzx, r1.xyzx
+    //
+    // All of it on a normal eased back toward the mesh's own, so a lens does
+    // not ripple with its normal map:
+    //
+    //   mad r4.xyz, v3.xyzx, r0.xxxx, -r0.yzwy
+    //   mad r4.xyz, cb0[15].yyyy, r4.xyzx, r0.yzwy ; normalize
+    //
+    // NOT CARRIED ACROSS: the refraction. The game bends the lookup through a
+    // thickness of mask.b * 0xC4647F37 at an index of 0x7801E004, but only for
+    // row shader types that g_ShaderTypeParameter marks, and that table is
+    // the client's, not a file's. 95 of the 99 glass materials use type 0
+    // throughout, which every other use of the table here takes as unmarked;
+    // with no thickness the two bends cancel and the lookup is straight
+    // behind the pixel, as below.
+    {
+        vec3  Nlens  = normalize(mix(N, Ngeo, liveParams.misc2.y));
+        float facing = clamp(dot(Nlens, V), 0.0, 1.0);
+
+        vec3 lensEdge  = vec3(pow(1.0 - facing, max(rowSheen.z, 0.01)));
+        vec3 lensColor = sheenBase + rowSheen.x * sheenTint * lensEdge;
+
+        vec3 light  = AMBIENT_LIGHT_COLOR + max(dot(Nlens, L), 0.0) * LIGHT_COLOR;
+        vec3 behind = sceneLight(texelFetch(sampler2D(tex_Scene, SceneSampler), ivec2(gl_FragCoord.xy), 0).rgb);
+
+        float mirror = 0.04 + (max(1.0 - roughness, 0.04) - 0.04)
+        * pow(1.0 - min(abs(dot(Nlens, V)), 1.0), 5.0);
+        vec3 surroundings = mirror * studioRadiance(reflect(-V, Nlens), upVS, roughness) * specColorMap;
+
+        fsout_Color = vec4(toneMapGamma(lensColor * mix(behind, light, outAlpha)
+        + surroundings * REFLECTION_SCALE), 1.0);
+        return;
+    }
+    #endif
 
     vec3 diffuseTerm = NdotL * diffuseAlbedo;
     vec3 ambient     = AMBIENT_LIGHT_COLOR * diffuseAlbedo;
@@ -675,6 +866,40 @@ void main(){
     // the body fades with alpha and the highlight rides on top at full
     // strength. At alpha 1 this is exactly the old result.
     vec3 premultiplied = bodySRGB * outAlpha + (fullSRGB - bodySRGB);
+
+    if (sheerOverSkin){
+        // Over skin the highlight belongs to the fabric and thins out with it:
+        // where the weave is not, the game lights skin and nothing else. And
+        // the skin beneath is dimmed by the weave twice over --
+        //
+        //   add  r2.w, -r1.w, l(1.0)                     1 - cover
+        //   mul  r8.xyz, r2.wwww, r7.xyzx                skin * (1 - cover)
+        //   mad  r7.xyz, -r7.xyzx, r2.wwww, r5.xyzx      fabric - that
+        //   mad  r5.xyz, r1.wwww, r7.xyzx, r8.xyzx       cover * (...) + that
+        //
+        // -- which is cover * fabric + (1 - cover)^2 * skin. The blend is
+        // One / InvSrcAlpha, so the alpha written is whatever leaves that
+        // much of the skin showing.
+        float seen = (1.0 - outAlpha) * (1.0 - outAlpha);
+        fsout_Color = vec4(fullSRGB * outAlpha, 1.0 - seen);
+        return;
+    }
+
+    if (through == THROUGH_BLEND){
+        // Here the highlight does not ride on top. The forward pass writes its
+        // lit colour and its alpha and lets the blend scale all of it:
+        //
+        //   add     r0.w, r6.w, l(-0.043137)
+        //   mul_sat r0.w, r0.w, l(21.25)
+        //   mad     r0.xyz, r0.xyzx, r0.wwww, r3.xyzx    lit * that (+ emissive)
+        //   mul     o0.xyzw, r0.xxxx, r6.xyzw            rgb and alpha, less fog
+        //
+        // The extra factor takes the last of the colour out between an alpha of
+        // 23/255 and 11/255, so a nearly clear texel does not leave a film.
+        float film = clamp((outAlpha - 0.043137) * 21.25, 0.0, 1.0);
+        fsout_Color = vec4(fullSRGB * film * outAlpha, outAlpha);
+        return;
+    }
 
     fsout_Color = vec4(premultiplied, outAlpha);
 }

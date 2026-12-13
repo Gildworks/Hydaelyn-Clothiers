@@ -118,6 +118,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
     let mutable activeDyeChannel = 1
     let mutable dyeGroups : StainGroup list = []
     let mutable wardrobeColumns = 2
+    let mutable wardrobeRows : (GearItemViewModel list * int * GearItemViewModel list list) option = None
     let mutable similarOf : GearItemViewModel option = None
     let mutable similarItems : GearItemViewModel list = []
         
@@ -432,7 +433,35 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
             this.RaisePropertyChanged(nameof this.SimilarRows)
             
     member this.WardrobeRows : GearItemViewModel list list =
-        this.WardrobeItems |> List.chunkBySize wardrobeColumns
+        let items = this.WardrobeItems
+        match wardrobeRows with
+        | Some (source, columns, rows) when obj.ReferenceEquals(source, items) && columns = wardrobeColumns -> rows
+        | _ ->
+            let rows = items |> List.chunkBySize wardrobeColumns
+            wardrobeRows <- Some (items, wardrobeColumns, rows)
+            rows
+            
+    member this.StepWardrobe (columnsAcross: int) (rowsDown: int) : int option =
+        match this.ActiveSlotModel with
+        | Some slot when slot.IsEnabled ->
+            let items = this.WardrobeItems
+            let count = List.length items
+            if count = 0 then None
+            else
+                let current = items |> List.tryFindIndex (fun card -> card.IsEquipped)
+                let target =
+                    match current with
+                    | None -> 0
+                    | Some index ->
+                        let lastRow = (count - 1) / wardrobeColumns
+                        let stepped = index + columnsAcross + rowsDown * wardrobeColumns
+                        if stepped >= count && rowsDown > 0 && index / wardrobeColumns < lastRow then count - 1
+                        else stepped
+                if target < 0 || target >= count || Some target = current then None
+                else
+                    (this.EquipFromWardrobeCommand).Execute(items.[target])
+                    Some (target / wardrobeColumns)
+        | _ -> None
         
     member this.WardrobeTitle =
         match this.ActiveSlotModel with

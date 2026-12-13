@@ -1,6 +1,7 @@
 ﻿module CameraService
 
 open System
+open System.Diagnostics
 open System.Numerics
 
 type CameraController(?initialDistance: float32, ?initialYaw: float32, ?initialPitch: float32, ?initialYPercentageFromBottom: float32) as this =
@@ -27,11 +28,18 @@ type CameraController(?initialDistance: float32, ?initialYaw: float32, ?initialP
     //===============================================================
     // Auto Orbit
     //===============================================================
-    let mutable autoOrbitSpeed = 0.0f
-    let mutable lastUpdateTime = DateTime.Now
-    
+    let autoOrbitClock = Stopwatch()
+    let mutable autoOrbitSpeed = 0.0
+    let mutable autoOrbitTurned = 0.0
     let mutable framedDistance = Option.defaultValue 20.0f initialDistance
-
+    
+    
+    //===============================================================
+    // Zoom Speed
+    //===============================================================
+    let mutable wheelSensitivity = 1.0f
+    let mutable dollySensitivity = 1.0f
+    
 
     //===============================================================
     // Main Logic
@@ -57,28 +65,30 @@ type CameraController(?initialDistance: float32, ?initialYaw: float32, ?initialP
     //============================
     // Start Auto Orbit
     //============================
-    member _.StartAutoOrbit (speed: float32) =
+    member _.StartAutoOrbit (speed: float) =
         autoOrbitSpeed <- speed
-        lastUpdateTime <- DateTime.Now
+        autoOrbitTurned <- 0.0
+        autoOrbitClock.Restart()
 
 
     //============================
     // Stop Auto Orbit
     //============================
     member _.StopAutoOrbit() =
-        autoOrbitSpeed <- 0.0f
+        autoOrbitSpeed <- 0.0
+        autoOrbitClock.Stop()
 
 
     //============================
     // Advance
     //============================
     member _.Advance() =
-        if autoOrbitSpeed <> 0.0f then
-            let currentTime = DateTime.Now
-            let deltaTime = float32 (currentTime - lastUpdateTime).TotalSeconds
-            lastUpdateTime <- currentTime
-
-            orbitAngles <- Vector2(orbitAngles.X + autoOrbitSpeed * deltaTime, orbitAngles.Y)
+        if autoOrbitSpeed > 0.0 then
+            let due = autoOrbitClock.Elapsed.TotalSeconds / autoOrbitSpeed * 2.0 * Math.PI
+            let step = float32 (due - autoOrbitTurned)
+            autoOrbitTurned <- due
+            let yaw = MathF.IEEERemainder(orbitAngles.X + step, 2.0f*MathF.PI)
+            orbitAngles <- Vector2(yaw, orbitAngles.Y)
             this.RecalculateCameraState()
             
     
@@ -180,9 +190,17 @@ type CameraController(?initialDistance: float32, ?initialYaw: float32, ?initialP
     member _.StartDolly(mouse: Vector2) = isDollying <- true; lastMouse <- mouse
 
     member _.Stop() = isOrbiting <- false; isPanning <- false; isDollying <- false
+    
+    member _.WheelSensitivity
+        with get() = wheelSensitivity
+        and set (v: float32) = wheelSensitivity <- v
+        
+    member _.DollySensitivity
+        with get() = dollySensitivity
+        and set (v: float32) = dollySensitivity <- v
 
     member _.Zoom(delta: float32) =
-        distance <- max 0.1f (distance - delta)
+        distance <- max 0.1f (distance - delta*wheelSensitivity)
         this.RecalculateCameraState()
 
     member _.MouseMove(current: Vector2) =
@@ -201,7 +219,7 @@ type CameraController(?initialDistance: float32, ?initialYaw: float32, ?initialP
             target <- target - (delta.X*panSpeed*actualCameraRight) + (delta.Y*panSpeed*actualCameraUp)
             this.RecalculateCameraState()
         elif isDollying then
-            let dollySpeed = 0.05f
+            let dollySpeed = 0.05f*dollySensitivity
             distance <- max 0.1f (distance + delta.Y*dollySpeed*distance)
             this.RecalculateCameraState()
 

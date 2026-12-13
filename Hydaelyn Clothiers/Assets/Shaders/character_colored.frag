@@ -94,6 +94,13 @@ layout(set = 3, binding = 0) uniform CharacterPalette {
 // charactertattoo.shpk both read it.
 } palette;
 
+// What the eyelid shadow pass left for this frame (occlusion.frag): x and y
+// the two factors, and the depth they were drawn at. Cleared to one and to the
+// far plane, so a pixel no shadow touched reads as no change.
+layout(set = 4, binding = 0) uniform texture2D tex_Occlusion;
+layout(set = 4, binding = 1) uniform texture2D tex_OcclusionDepth;
+layout(set = 4, binding = 2) uniform sampler OcclusionSampler;
+
 layout(location = 0) out vec4 fsout_Color;
 
 layout(set = 0, binding = 0) uniform TransformsBuffer {
@@ -646,6 +653,21 @@ void main(){
 
     float NdotL = max(dot(N, L), 0.0);
     float NdotH = max(dot(N, H), 0.0);
+
+    // The eyelid's shadow. The game multiplies it into the G-buffer wherever
+    // the shadow mesh passes the depth test, which is wherever it lies in
+    // front of the surface already there -- so the same test, asked from the
+    // surface's side. Its albedo factor is in the G-buffer's square-root
+    // space; the highlight has a factor of its own, which every face sets to
+    // one, and that is the point of doing it here and not as a darkening over
+    // the finished picture: the eye goes dark under the lid and keeps its
+    // catchlight.
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    if (texelFetch(sampler2D(tex_OcclusionDepth, OcclusionSampler), pixel, 0).r <= gl_FragCoord.z){
+        vec2 shade = texelFetch(sampler2D(tex_Occlusion, OcclusionSampler), pixel, 0).xy;
+        diffuse  *= shade.x * shade.x;
+        specular *= shade.y;
+    }
 
     vec3 baseColor = diffuse;
     float roughCombined = clamp(roughness, 0.0, 1.0);

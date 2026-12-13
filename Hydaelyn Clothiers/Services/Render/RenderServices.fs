@@ -38,6 +38,13 @@ type PreparedLiveGearMaterial =
         NormalScale         : float32
         TileLodBias         : float32
         OcclusionFloor      : float32
+        Through             : int
+        GrazePower          : float32
+        GrazeStrength       : float32
+        VertexAlphaBlend    : float32
+        GlassNormalBlend    : float32
+        LegacyCompat        : bool
+        SpecularMapGloss    : float32
     }
 
 
@@ -211,6 +218,13 @@ module MaterialPreparation =
             NormalScale = data.NormalScale
             TileLodBias = data.TileLodBias
             OcclusionFloor = data.OcclusionFloor
+            Through = data.Through
+            GrazePower = data.GrazePower
+            GrazeStrength = data.GrazeStrength
+            VertexAlphaBlend = data.VertexAlphaBlend
+            GlassNormalBlend = data.GlassNormalBlend
+            LegacyCompat = data.LegacyCompat
+            SpecularMapGloss = data.SpecularMapGloss
         }
 
 

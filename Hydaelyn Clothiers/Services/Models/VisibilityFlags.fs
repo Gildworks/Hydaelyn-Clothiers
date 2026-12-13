@@ -281,7 +281,7 @@ module VisibilityFlags =
             if headEnabled && on EquipmentParameterFlag.HeadHideNeck && not (on EquipmentParameterFlag.BodyHideGorget) then
                 hide "atr_nek"
                 shape "shp_nek"
-            if headEnabled && not sleeveCoversGlove then
+            if handEnabled && not sleeveCoversGlove then
                 match reachCode hand with
                 | 1 -> shape "shp_hij"
                 | 2 ->

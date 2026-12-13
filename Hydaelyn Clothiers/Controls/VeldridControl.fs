@@ -88,6 +88,8 @@ type VeldridControl() as this =
     let slotBounds = Dictionary<GearItemSlot, struct (Vector3 * Vector3)>()
     let mutable initialFramePending = true
     
+    let mutable lastFacing = String.Empty
+    
     //Gonna try allowing for retries on a failed character build. This might take some tuning, but we'll see.
     [<Literal>]
     let maxRetries = 5
@@ -244,6 +246,11 @@ type VeldridControl() as this =
                 
         //Turntable functionality
         camera.Advance()
+        if CameraState.turntable then
+            let facing = CameraState.facingLabel ()
+            if facing <> lastFacing then
+                lastFacing <- facing
+                CameraState.notifyChanged ()
 
         if paletteDirty then
             paletteDirty <- false
@@ -614,6 +621,7 @@ type VeldridControl() as this =
             let posPoint = e.GetPosition(this)
             let pos = Vector2(float32 posPoint.X, float32 posPoint.Y)
             camera.MouseMove(pos)
+            CameraState.notifyChanged ()
 
 
     override this.OnPointerWheelChanged(e: Input.PointerWheelEventArgs): unit =

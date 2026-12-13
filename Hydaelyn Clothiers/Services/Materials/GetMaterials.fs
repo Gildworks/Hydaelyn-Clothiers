@@ -29,8 +29,15 @@ type LiveMaterialData =
         AlphaMultiplier     : float32
         AllowTranslucency   : bool
         NormalScale         : float32
-        TileLodBias         : float32
+        TileLodBias        : float32
         OcclusionFloor      : float32
+        Through             : int
+        GrazePower          : float32
+        GrazeStrength       : float32
+        VertexAlphaBlend    : float32
+        GlassNormalBlend    : float32
+        LegacyCompat        : bool
+        SpecularMapGloss    : float32
     }
 
 
@@ -89,6 +96,7 @@ module MaterialParams =
         | ShaderHelpers.EShaderPack.Skin -> cPackSkin
         | ShaderHelpers.EShaderPack.Hair -> cPackHair
         | ShaderHelpers.EShaderPack.CharacterTattoo -> cPackTattoo
+        | ShaderHelpers.EShaderPack.CharacterOcclusion -> cPackOcclusion
         | _ -> cPackGear
 
     
@@ -237,7 +245,8 @@ module RawMaterials =
         | ShaderHelpers.EShaderPack.Skin
         | ShaderHelpers.EShaderPack.Iris
         | ShaderHelpers.EShaderPack.CharacterTattoo
-        | ShaderHelpers.EShaderPack.Hair -> true
+        | ShaderHelpers.EShaderPack.Hair
+        | ShaderHelpers.EShaderPack.CharacterOcclusion -> true
         | _ -> false
 
 
@@ -307,6 +316,20 @@ module RawMaterials =
                     TileLodBias = floatConst mtrl cTileLodBiasConstantId 0.0f
                     OcclusionFloor = floatConst mtrl cOcclusionFloorConstantId 0.0f
                     AllowTranslucency = int (mtrl.MaterialFlags &&& EMaterialFlags1.EnableTranslucency) <> 0
+                    Through =
+                        match mtrl.ShaderPack with
+                        | ShaderHelpers.EShaderPack.CharacterStockings -> cThroughSkin
+                        | ShaderHelpers.EShaderPack.CharacterTransparency -> cThroughBlend
+                        | ShaderHelpers.EShaderPack.CharacterGlass -> cThroughGlass
+                        | _ -> cThroughNone
+                    GrazePower = floatConst mtrl cGrazePowerConstantId 2.0f
+                    GrazeStrength = floatConst mtrl cGrazeStrengthConstantId 0.0f
+                    VertexAlphaBlend = floatConst mtrl cVertexAlphaConstantId 0.0f
+                    GlassNormalBlend = floatConst mtrl cGlassNormalBlendConstantId 0.0f
+                    LegacyCompat =
+                        mtrl.ShaderPack = ShaderHelpers.EShaderPack.CharacterLegacy
+                        && keyValue mtrl cSkinCompatKeyId = Some cSkinCompatKeyValue
+                    SpecularMapGloss = floatConst mtrl cSpecularMapGlossConstantId 0.0f
                 }
         }
 

@@ -239,7 +239,72 @@ module GetGeometry =
                 indexList.Add(res)
 
         (materialPath, vertexList, indexList)
-
+        
+    // The skin shown under sheer fabrics
+    let private onSkinCoordinates (verts: ResizeArray<HCVertex>) (indices: ResizeArray<int16>) : HCVertex[] =
+        let count = verts.Count
+        let alongU = Array.create count Vector3.Zero
+        let alongV = Array.create count Vector3.Zero
+        
+        for t = 0 to indices.Count / 3 - 1 do
+            let i0 = int (uint16 indices[3*t])
+            let i1 = int (uint16 indices[3 * t + 1])
+            let i2 = int (uint16 indices[3 * t + 2])
+            if i0 < count && i1 < count && i2 < count then
+                let edge1 = verts[i1].Position - verts[i0].Position
+                let edge2 = verts[i2].Position - verts[i0].Position
+                let uv1 = verts[i1].UV3 - verts[i0].UV3
+                let uv2 = verts[i2].UV3 - verts[i0].UV3
+                let det = uv1.X * uv2.Y - uv1.Y * uv2.X
+                if abs det > 1e-12f then
+                    let u = (edge1 * uv2.Y - edge2 * uv1.Y) / det
+                    let v = (edge2 * uv1.X - edge1 * uv2.X) / det
+                    for i in [ i0; i1; i2 ] do
+                        alongU[i] <- alongU[i] + u
+                        alongV[i] <- alongV[i] + v
+        Array.init count (fun i ->
+            let vert = verts[i]
+            let across (direction: Vector3) (fallback: Vector3) =
+                let flat = direction - vert.Normal * Vector3.Dot(vert.Normal, direction)
+                if flat.LengthSquared() > 1e-12f then Vector3.Normalize flat else fallback
+            let tangent = across alongU[i] vert.Tangent
+            let bitangent =
+                if vert.FlowDirection.LengthSquared() > 0.25f then Vector3.Normalize vert.FlowDirection
+                else across (-alongV[i]) vert.Bitangent
+            HCVertex(
+                vert.Position, vert.Normal, vert.Color, vert.Color2,
+                vert.UV3, vert.UV2, vert.UV3,
+                tangent, bitangent, vert.FlowDirection, vert.Handedness,
+                vert.BoneIndices, vert.BoneWeights
+            )
+        )
+        
+        
+    // The actual skin under, using the body's material so scales and stuff show.
+    let private skinUnder
+        (model:TTModel) (race: XivRace) (tribe: XivSubRace) (furPattern: int) (item: IItemModel)
+        (verts: ResizeArray<HCVertex>) (indices: ResizeArray<int16>) : (MeshData * SlotMaterialData * XivMtrl) option =
+        try
+            let skinRace = XivRaceTree.GetSkinRace race
+            let name = $"/mt_c{(skinRace.GetRaceCode())}b0001_a.mtrl"
+            let skin = ResolveMaterial.resolveMtrl model race tribe furPattern name item |> Async.RunSynchronously
+            if skin.ShaderPack <> ShaderHelpers.EShaderPack.Skin then
+                Log.Warning("The skin beneath {Item} resolved to a {Pack} material at {Path}; drawing the fabric alone", item.Name, skin.ShaderPack, skin.MTRLPath)
+                None
+            else
+                RawMaterials.loadCharacterMaterial skin
+                |> Async.RunSynchronously
+                |> Option.map (fun data ->
+                    { MaterialPath = skin.MTRLPath
+                      Vertices = onSkinCoordinates verts indices
+                      Indices = indices.ToArray() },
+                    ColoredData data,
+                    skin)
+        with ex ->
+            Log.Warning("Could not load the skin beneath {Item}; drawing the fabric alone: {Message}", item.Name, ex.Message)
+            None
+        
+    
     // Okay, now bone transforms, maybe?
     let private calculateBoneTransforms (skel: SkeletonData list) : Matrix4x4[] * Matrix4x4[] =
         let boneCount = skel.Length
@@ -366,7 +431,8 @@ module GetGeometry =
         (visibility: VisibilityFlags.ActiveFlags)
         (race: XivRace) (tribe: XivSubRace)
         (boneLookup: IDictionary<string, int>)
-        (boneWorlds: Matrix4x4[]) : (MeshData * SlotMaterialData * XivMtrl) list =
+        (boneWorlds: Matrix4x4[])
+        (skeletonIsCurrent: bool) : SlotGeometry =
 
         let customizations = CharacterState.character.GetCharacterCustomizations
         let variantMask =
@@ -398,37 +464,39 @@ module GetGeometry =
         
         let drawable () =
             [ for mesh in model.MeshGroups do
-                let matPath, verts, inds = getRawVertices mesh boneLookup boneWorlds scales customizations
+                let (matPath, verts, inds) = getRawVertices mesh boneLookup boneWorlds scales customizations
                 let mtrl = ResolveMaterial.resolveMtrl model race tribe customizations.Face.FurPattern matPath item |> Async.RunSynchronously
-                if mtrl.ShaderPack <> ShaderHelpers.EShaderPack.CharacterOcclusion then
-                    let materialData =
-                        if RawMaterials.isEligible mtrl then
-                            RawMaterials.loadRawMaterial mtrl dye1 dye2
-                            |> Async.RunSynchronously
-                            |> Option.map LiveData
-                        elif RawMaterials.isColorEligible mtrl then
-                            let decal =
-                                if slot = GearItemSlot.Face && mtrl.ShaderPack = ShaderHelpers.EShaderPack.Skin
-                                then RawMaterials.loadFacePaint customizations.Face.FacePaint |> Async.RunSynchronously
-                                else None
-                            RawMaterials.loadCharacterMaterial mtrl
-                            |> Async.RunSynchronously
-                            |> Option.map (fun data -> ColoredData { data with Decal = decal })
-                        else
-                            None
+                let materialData =
+                    if RawMaterials.isEligible mtrl then
+                        RawMaterials.loadRawMaterial mtrl dye1 dye2
+                        |> Async.RunSynchronously
+                        |> Option.map LiveData
+                    elif RawMaterials.isColorEligible mtrl then
+                        let decal =
+                            if slot = GearItemSlot.Face && mtrl.ShaderPack = ShaderHelpers.EShaderPack.Skin
+                            then RawMaterials.loadFacePaint customizations.Face.FacePaint |> Async.RunSynchronously
+                            else None
+                        RawMaterials.loadCharacterMaterial mtrl
+                        |> Async.RunSynchronously
+                        |> Option.map (fun data -> ColoredData { data with Decal = decal })
+                    else
+                        None
 
-                    match materialData with
-                    | Some material ->
-                        let meshData = {
-                            MaterialPath = matPath
-                            Vertices = verts.ToArray()
-                            Indices = inds.ToArray()
-                        }
-                        yield (meshData, material, mtrl)
-                    | None ->
-                        Log.Warning(
-                            "[Render] Skipping mesh: no live path for {Pack} material {Path}",
-                            mtrl.ShaderPack, matPath)
+                match materialData with
+                | Some material ->
+                    if mtrl.ShaderPack = ShaderHelpers.EShaderPack.CharacterStockings then
+                        match skinUnder model race tribe customizations.Face.FurPattern item verts inds with
+                        | Some skin -> yield skin
+                        | None -> ()
+
+                    let meshData = {
+                        MaterialPath = matPath
+                        Vertices = verts.ToArray()
+                        Indices = inds.ToArray()
+                    }
+                    yield (meshData, material, mtrl)
+                | None ->
+                    Log.Warning("[Render] Skipping mesh: no live path for {Pack} material {Path}", mtrl.ShaderPack, matPath)
             ]
             
         if not missing.IsEmpty && not skeletonIsCurrent then

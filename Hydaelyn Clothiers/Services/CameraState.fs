@@ -1,5 +1,6 @@
 module CameraState
 
+open System.Globalization
 open CameraService
 
 open System
@@ -67,12 +68,44 @@ let lightDirection (view: Matrix4x4) =
     else Vector3.Normalize(Vector3.TransformNormal(worldLightDirection, view))
     
 
-//Turntable section!    
+// Zoom Sensitivities
+[<Literal>]
+let private wheelZoomKey = "camera.wheelZoom"
+[<Literal>]
+let private dragZoomKey = "camera.dragZoom"
+let zoomSensitivityMin = 0.25f
+let zoomSensitivityMax = 3.0f
+
+let private readSensitivity (key: string) : float32 =
+    match UiPreferences.get key with
+    | Some text ->
+        match Single.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture) with
+        | true, value when value >= zoomSensitivityMin && value <= zoomSensitivityMax -> value
+        | _ -> 1.0f
+    | None -> 1.0f
+    
+let wheelZoomSensitivity () = camera.WheelSensitivity
+let dragZoomSensitivity () = camera.DollySensitivity
+
+let setZoomSensitivity (wheel: float32) (drag: float32) =
+    let clamp (v: float32) = Math.Clamp(v, zoomSensitivityMin, zoomSensitivityMax)
+    let stored (v: float32) = if abs (v - 1.0f) < 0.001f then None else Some (v.ToString("0.###", CultureInfo.InvariantCulture))
+    camera.WheelSensitivity <- clamp wheel
+    camera.DollySensitivity <- clamp drag
+    UiPreferences.set wheelZoomKey (stored camera.WheelSensitivity)
+    UiPreferences.set dragZoomKey (stored camera.DollySensitivity)
+    
+camera.WheelSensitivity <- readSensitivity wheelZoomKey
+camera.DollySensitivity <- readSensitivity dragZoomKey
+    
+
+//Turntable section!
+let turntableSpeed = 10.5
 let mutable turntable = false
 
 let setTurnTable (on: bool) =
     turntable <- on
-    if on then camera.StartAutoOrbit 0.6f else camera.StopAutoOrbit ()
+    if on then camera.StartAutoOrbit turntableSpeed else camera.StopAutoOrbit ()
     changed.Trigger()
     
     

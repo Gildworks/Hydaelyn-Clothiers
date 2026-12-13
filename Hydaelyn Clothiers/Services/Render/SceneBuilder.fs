@@ -12,6 +12,7 @@ open System
 open System.Collections.Generic
 open System.Threading
 
+open xivModdingFramework.General.Enums
 open xivModdingFramework.Items.Interfaces
 open xivModdingFramework.Materials.DataContainers
 
@@ -87,42 +88,45 @@ module SceneBuilder =
     let private buildSlot
         (ct: CancellationToken)
         (skeleton: SkeletonState)
+        (skeletonIsCurrent: bool)
         (flags: VisibilityFlags.ActiveFlags)
         (hidden: Set<GearItemSlot>)
         (colors: xivModdingFramework.Models.ModelTextures.CustomModelColors)
-        (race) (tribe)
-        (slot: GearItemSlot) : Async<GearItemSlot * SlotBuildOutcome> =
+        (race: XivRace) (tribe: XivSubRace)
+        (slot: GearItemSlot) : Async<SlotAttempt> =
         async {
             ct.ThrowIfCancellationRequested()
             if Set.contains slot hidden then
-                return slot, SlotHidden
+                return Finished (slot, SlotHidden)
             else
                 match slotItem slot with
-                | None -> return slot, SlotEmpty
+                | None -> return Finished (slot, SlotEmpty)
                 | Some (item, dye1, dye2) ->
                     try
-                        let meshes =
-                            GetGeometry.buildSlotGeometry slot item dye1 dye2 colors flags race tribe skeleton.BoneLookup skeleton.BoneWorlds
-                        let prepared =
-                            meshes
-                            |> List.map (fun (meshData, matData, baseMtrl) ->
-                                ct.ThrowIfCancellationRequested()
-                                let material =
-                                    match matData with
-                                    | LiveData live -> PreparedLive (MaterialPreparation.prepareLiveGear live)
-                                    | ColoredData colored -> PreparedColored (MaterialPreparation.prepareLiveCharacter colored)
-                                meshData, material, baseMtrl)
-                        return slot, SlotGeometry prepared
+                        match GetGeometry.buildSlotGeometry slot item dye1 dye2 colors flags race tribe skeleton.BoneLookup skeleton.BoneWorlds skeletonIsCurrent with
+                        | SkeletonLacks bones -> return SkeletonStale (slot, bones)
+                        | Geometry [] -> return Finished (slot, SlotHidden)
+                        | Geometry meshes ->
+                            let prepared =
+                                meshes
+                                |> List.map (fun (meshData, matData, baseMtrl) ->
+                                    ct.ThrowIfCancellationRequested()
+                                    let material =
+                                        match matData with
+                                        | LiveData live -> PreparedLive (MaterialPreparation.prepareLiveGear live)
+                                        | ColoredData colored -> PreparedColored (MaterialPreparation.prepareLiveCharacter colored)
+                                    meshData, material, baseMtrl)
+                            return Finished (slot, SlotGeometry prepared)
                     with
-                    | :? OperationCanceledException as canceled -> return raise canceled
+                    | :? OperationCanceledException as cancelled -> return raise cancelled
                     | ex ->
-                        Log.Error(ex, "Could not build {Slot} for {Item}; Aborting just that slot.", box slot, box item.Name)
-                        return slot, SlotEmpty
+                        Log.Error(ex, "Could not build {Slot} for {Item}; leaving that slot empty rather than failing the whole character", box slot, box item.Name)
+                        return Finished (slot, SlotEmpty)
         }
 
     let private buildMaterialUpdate
         (ct: CancellationToken)
-        (colors: xivModdingFramework.Models.ModelTextures.CustomModelColors)
+        (_: xivModdingFramework.Models.ModelTextures.CustomModelColors)
         (snapshot: SlotCompositionSnapshot) : Async<SlotMaterialUpdate> =
         async {
             ct.ThrowIfCancellationRequested()
@@ -130,7 +134,7 @@ module SceneBuilder =
             let! liveColorSets =
                 snapshot.LivePaths
                 |> List.map (fun path -> async {
-                    let! floats = RawMaterials.dyedColorsetFloats snapshot.BaseMaterials.[path] snapshot.Dye1 snapshot.Dye2
+                    let! floats = RawMaterials.dyedColorsetFloats snapshot.BaseMaterials[path] snapshot.Dye1 snapshot.Dye2
                     return path, floats
                 })
                 |> Async.Sequential
@@ -141,7 +145,7 @@ module SceneBuilder =
             }
         }
 
-    let rec build
+    let build
         (request: BuildRequest)
         (materialSnapshots: SlotCompositionSnapshot list)
         (existingSkeleton: SkeletonState option)
@@ -154,11 +158,12 @@ module SceneBuilder =
                 CharacterColors.toCustomModelColors CharacterState.character.GetCharacterCustomizations.Colors
             let race = CharacterState.character.GetCharacterFullRace
             let tribe = CharacterState.character.GetCharacterTribe
+
             let gearItems =
                 renderableGearSlots
                 |> List.choose (fun slot ->
                     CharacterState.character.GetGearSlot(slot)
-                    |> Option.map (fun gear -> gear.Item.Item :> IItemModel))
+                    |> Option.map (fun gear -> slot, gear.Item.Item :> IItemModel))
             let! flags = VisibilityFlags.aggregateFlags gearItems
 
             let geometrySlots =
@@ -176,24 +181,26 @@ module SceneBuilder =
             ct.ThrowIfCancellationRequested()
 
             let hidden = VisibilityFlags.hiddenSlots flags
-            
+
             let buildSlots (against: SkeletonState) (isCurrent: bool) (slots: Set<GearItemSlot>) =
                 slots
                 |> Set.toList
                 |> List.map (buildSlot ct against isCurrent flags hidden colors race tribe)
-                |> fun computations -> Async.Parallel(computations, maxDegreeofParallelism = 4)
-                
+                |> fun computations -> Async.Parallel(computations, maxDegreeOfParallelism = 4)
+
             let! attempts = buildSlots skeleton rebuiltSkeleton.IsSome geometrySlots
+
             let lacking =
                 attempts
                 |> Array.choose (function SkeletonStale (slot, bones) -> Some (slot, bones) | Finished _ -> None)
-            let! skeleton, rebuiltSkeleton, attempts =
+
+            let! _, rebuiltSkeleton, attempts =
                 async {
                     if Array.isEmpty lacking then
                         return skeleton, rebuiltSkeleton, attempts
                     else
                         for slot, bones in lacking do
-                            Log.Information("Rebuilding the skeleton to find missing bones")
+                            Log.Information("{Slot} is weighted to bones the skeleton does not have ({Bones}); rebuilding the skeleton",box slot, box (String.concat ", " bones))
                         ct.ThrowIfCancellationRequested()
                         let fresh = GetGeometry.buildSkeletonState ()
                         let! all = buildSlots fresh true (Set.ofList renderableSlots)
@@ -204,10 +211,10 @@ module SceneBuilder =
                 attempts
                 |> Array.map (function
                     | Finished (slot, outcome) -> slot, outcome
-                    | SkeletonStale (slot, _) -> slot, SlotEmpty
-                )
-            let geometrySlots = if Array.isEmpty lacking then geometrySlots else Set.ofList renderableSlots
-            
+                    | SkeletonStale (slot, _) -> slot, SlotEmpty)
+
+            let geometrySlots =
+                if Array.isEmpty lacking then geometrySlots else Set.ofList renderableSlots
             let! materialUpdates =
                 materialSnapshots
                 |> List.filter (fun snapshot -> not (geometrySlots.Contains snapshot.Slot))
@@ -218,8 +225,7 @@ module SceneBuilder =
                 |> Array.exists (fun (_, outcome) ->
                     match outcome with
                     | SlotGeometry meshes -> not meshes.IsEmpty
-                    | _ -> false
-                )
+                    | _ -> false)
 
             let! tiles =
                 if needsTiles then
