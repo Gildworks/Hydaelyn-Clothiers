@@ -111,17 +111,26 @@ module ModelLoader =
         }
 
 
-    let rec tryResolveModelRace (slot: string) (races: XivRace list) (originalRace: XivRace) (eqdp: Dictionary<XivRace, EquipmentDeformationParameter>) : Async<XivRace> =
-        async {
-            match races with
-            | [] ->
-                return originalRace
-            | race::rest ->
-                match eqdp.TryGetValue(race) with
-                | true, param when param.HasModel ->
-                    return race
-                | _ ->
-                    return! tryResolveModelRace slot rest originalRace eqdp
+    let private raceByTable (item: IItemModel) (candidates: XivRace list) : Task<XivRace option> =
+        task {
+            try
+                if item.ModelInfo.PrimaryID <= 0 then
+                    return None
+                else
+                    let! table = Eqp().GetEquipmentDeformationParameters(item) |> Async.AwaitTask
+                    if isNull table then
+                        return None
+                    else
+                        return
+                            candidates
+                            |> List.tryFind (fun race ->
+                                match table.TryGetValue race with
+                                | true, entry -> entry.HasModel
+                                | _ -> false
+                            )
+            with ex ->
+                Log.Debug("No racial model table entry for {Item}: {Message}", item.Name, ex.Message)
+                return None
         }
 
 
