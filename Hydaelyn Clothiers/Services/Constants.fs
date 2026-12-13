@@ -32,9 +32,14 @@ let cVieraEarBoneName : string = "j_zera"
 
 let cFaceEarBoneName : string = "j_mimi"
 
+let cRootBoneName : string = "n_root"
+
 let cTailRootBoneName : string = "n_sippo_a"
 let cVieraEarRootLeft : string = "j_zera_a_l"
 let cVieraEarRootRight : string = "j_zera_a_r"
+
+[<Literal>]
+let cBonePaletteSize : int = 256
 
 
 // Property Changed Names

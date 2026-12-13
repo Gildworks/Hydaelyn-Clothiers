@@ -1,5 +1,6 @@
 namespace Hydaelyn_Clothiers.Services.Render
 
+open GearItemService
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.EquipSlot
 open Hydaelyn_Clothiers.Services.Materials
@@ -77,6 +78,10 @@ module SceneBuilder =
                 gear.Item.Item :> IItemModel,
                 (gear.DyeSlot1 |> Option.defaultValue -1),
                 (gear.DyeSlot2 |> Option.defaultValue -1))
+            
+    type private SlotAttempt =
+        | Finished of GearItemSlot * SlotBuildOutcome
+        | SkeletonStale of GearItemSlot * string list
 
 
     let private buildSlot
@@ -136,7 +141,7 @@ module SceneBuilder =
             }
         }
 
-    let build
+    let rec build
         (request: BuildRequest)
         (materialSnapshots: SlotCompositionSnapshot list)
         (existingSkeleton: SkeletonState option)
@@ -171,12 +176,38 @@ module SceneBuilder =
             ct.ThrowIfCancellationRequested()
 
             let hidden = VisibilityFlags.hiddenSlots flags
-
-            let! outcomes =
-                geometrySlots
+            
+            let buildSlots (against: SkeletonState) (isCurrent: bool) (slots: Set<GearItemSlot>) =
+                slots
                 |> Set.toList
-                |> List.map (buildSlot ct skeleton flags hidden colors race tribe)
-                |> fun computations -> Async.Parallel(computations, maxDegreeOfParallelism = 4)
+                |> List.map (buildSlot ct against isCurrent flags hidden colors race tribe)
+                |> fun computations -> Async.Parallel(computations, maxDegreeofParallelism = 4)
+                
+            let! attempts = buildSlots skeleton rebuiltSkeleton.IsSome geometrySlots
+            let lacking =
+                attempts
+                |> Array.choose (function SkeletonStale (slot, bones) -> Some (slot, bones) | Finished _ -> None)
+            let! skeleton, rebuiltSkeleton, attempts =
+                async {
+                    if Array.isEmpty lacking then
+                        return skeleton, rebuiltSkeleton, attempts
+                    else
+                        for slot, bones in lacking do
+                            Log.Information("Rebuilding the skeleton to find missing bones")
+                        ct.ThrowIfCancellationRequested()
+                        let fresh = GetGeometry.buildSkeletonState ()
+                        let! all = buildSlots fresh true (Set.ofList renderableSlots)
+                        return fresh, Some fresh, all
+                }
+
+            let outcomes =
+                attempts
+                |> Array.map (function
+                    | Finished (slot, outcome) -> slot, outcome
+                    | SkeletonStale (slot, _) -> slot, SlotEmpty
+                )
+            let geometrySlots = if Array.isEmpty lacking then geometrySlots else Set.ofList renderableSlots
+            
             let! materialUpdates =
                 materialSnapshots
                 |> List.filter (fun snapshot -> not (geometrySlots.Contains snapshot.Slot))

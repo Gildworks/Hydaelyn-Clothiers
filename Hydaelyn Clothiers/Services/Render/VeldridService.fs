@@ -170,7 +170,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         |> Option.defaultValue [| Matrix4x4.Identity |]
 
     let mutable bBuff =
-        let buf = factory.CreateBuffer(BufferDescription(uint32 (256*sizeof<Matrix4x4>), BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
+        let buf = factory.CreateBuffer(BufferDescription(uint32 (Constants.cBonePaletteSize*sizeof<Matrix4x4>), BufferUsage.UniformBuffer ||| BufferUsage.Dynamic))
         device.UpdateBuffer(buf, 0u, boneTransforms)
         buf
 

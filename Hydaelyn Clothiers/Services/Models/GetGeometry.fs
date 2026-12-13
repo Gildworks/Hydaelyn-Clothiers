@@ -32,6 +32,11 @@ type MeshData =
 type SlotMaterialData =
     | LiveData of LiveMaterialData
     | ColoredData of LiveCharacterData
+    
+    
+type SlotGeometry =
+    | Geometry of (MeshData * SlotMaterialData * XivMtrl) list
+    | SkeletonLacks of string list
 
 
 module GetGeometry =
@@ -117,6 +122,29 @@ module GetGeometry =
                         bestWeight <- w
                         bestName <- name
         if bestName = "" || total <= 0.0f then None else Some (bestName, min total 1.0f)
+        
+    let private paletteIndex (skeleton: IDictionary<string, int>) (boneName: string) : int option =
+        match skeleton.TryGetValue boneName with
+        | true, index when index < cBonePaletteSize -> Some index
+        | _ -> None
+        
+        
+    // Check to make sure all the bones are present since Squenix decided it'd be a good idea to hide some
+    //bones in the gear instead of having them all in the skeleton like NORMAL PEOPLE >:{
+    let bonesMissingFrom (skeleton: IDictionary<string, int>) (model: TTModel) : string list =
+        let missing = HashSet<string>()
+        for mesh in model.MeshGroups do
+            let weighted = Array.zeroCreate<bool> mesh.Bones.Count
+            for part in mesh.Parts do
+                for vert in part.Vertices do
+                    for i = 0 to 3 do
+                        let local = int vert.BoneIds[i]
+                        if vert.Weights[i] > 0uy && local < weighted.Length then
+                            weighted[local] <- true
+            for local = 0 to weighted.Length - 1 do
+                if weighted[local] && (paletteIndex skeleton mesh.Bones[local]).IsNone then
+                    missing.Add mesh.Bones[local] |> ignore
+        List.ofSeq missing
 
     let private getRawVertices 
         (mesh: TTMeshGroup) 
@@ -148,6 +176,8 @@ module GetGeometry =
                 cVieraEarBoneName, earRoot, uniform scales.Ear
                 cFaceEarBoneName, sameBone, uniform scales.Ear
             ]
+            
+        let fallbackBone = paletteIndex skeleton cRootBoneName |> Option.defaultValue 0
 
         for part in mesh.Parts do
             let vOffset = vertexList.Count
@@ -218,6 +248,9 @@ module GetGeometry =
         else
             let worldMatrices = Array.create boneCount Matrix4x4.Identity
             let finalTransforms = Array.create boneCount Matrix4x4.Identity
+            
+            let indexOfNumber = Dictionary<int, int>()
+            skel |> List.iteri (fun i bone -> indexOfNumber[bone.BoneNumber] <- i)
 
             // Build world matrices WITHOUT custom scaling first
             for i = 0 to boneCount - 1 do
@@ -242,16 +275,18 @@ module GetGeometry =
             for i = 0 to boneCount - 1 do
                 let bone = skel[i]
 
-                let invBindMatrix = Matrix4x4(
-                    bone.InversePoseMatrix[0], bone.InversePoseMatrix[1], bone.InversePoseMatrix[2], bone.InversePoseMatrix[3],
-                    bone.InversePoseMatrix[4], bone.InversePoseMatrix[5], bone.InversePoseMatrix[6], bone.InversePoseMatrix[7],
-                    bone.InversePoseMatrix[8], bone.InversePoseMatrix[9], bone.InversePoseMatrix[10], bone.InversePoseMatrix[11],
-                    bone.InversePoseMatrix[12], bone.InversePoseMatrix[13], bone.InversePoseMatrix[14], bone.InversePoseMatrix[15]
-                )
+                let invBindMatrix =
+                    match Matrix4x4.Invert worldMatrices[i] with
+                    | true, inverse -> inverse
+                    | _ ->
+                        Matrix4x4(
+                            bone.InversePoseMatrix[0], bone.InversePoseMatrix[1], bone.InversePoseMatrix[2], bone.InversePoseMatrix[3],
+                            bone.InversePoseMatrix[4], bone.InversePoseMatrix[5], bone.InversePoseMatrix[6], bone.InversePoseMatrix[7],
+                            bone.InversePoseMatrix[8], bone.InversePoseMatrix[9], bone.InversePoseMatrix[10], bone.InversePoseMatrix[11],
+                            bone.InversePoseMatrix[12], bone.InversePoseMatrix[13], bone.InversePoseMatrix[14], bone.InversePoseMatrix[15]
+                        )
 
-                let skinningMatrix = worldMatrices[i] * invBindMatrix
-
-                finalTransforms[i] <- Matrix4x4.Transpose(skinningMatrix)
+                finalTransforms[i] <- invBindMatrix*worldMatrices[i]
 
             finalTransforms, worldMatrices
 
@@ -343,52 +378,62 @@ module GetGeometry =
             with ex ->
                 Log.Warning("No IMC entry for {Item}; Drawing all mesh parts: {Message}", item.Name, ex.Message)
                 0xFFFFus
-                
-        let hasTail =
-            match CharacterState.character.GetCharacterRace with
-            | XivBaseRace.AuRa | XivBaseRace.Miqote -> true
-            | _ -> false
 
         let model =
             ModelLoader.loadTTModel item race slot
             |> Async.AwaitTask |> Async.RunSynchronously
             |> fun m -> fixModel m race
             |> VisibilityFlags.applyVariantMask variantMask
-            |> VisibilityFlags.applyMeshFlags visibility hasTail slot
-            |> fun m -> if slot = GearItemSlot.Face then FaceParts.apply customizations.Face m else m
+            |> VisibilityFlags.applyMeshFlags visibility CharacterState.character.GetCharacterRace slot
+            |> fun m ->
+                match slot with
+                | GearItemSlot.Face -> FaceParts.apply customizations.Face m
+                | GearItemSlot.Hair when CharacterState.character.GetCharacterRace = XivBaseRace.Hrothgar ->
+                    FaceParts.applyToHair customizations.Face m
+                | _ -> m
+            
+        let missing = bonesMissingFrom boneLookup model
 
         let scales = currentScales ()
+        
+        let drawable () =
+            [ for mesh in model.MeshGroups do
+                let matPath, verts, inds = getRawVertices mesh boneLookup boneWorlds scales customizations
+                let mtrl = ResolveMaterial.resolveMtrl model race tribe customizations.Face.FurPattern matPath item |> Async.RunSynchronously
+                if mtrl.ShaderPack <> ShaderHelpers.EShaderPack.CharacterOcclusion then
+                    let materialData =
+                        if RawMaterials.isEligible mtrl then
+                            RawMaterials.loadRawMaterial mtrl dye1 dye2
+                            |> Async.RunSynchronously
+                            |> Option.map LiveData
+                        elif RawMaterials.isColorEligible mtrl then
+                            let decal =
+                                if slot = GearItemSlot.Face && mtrl.ShaderPack = ShaderHelpers.EShaderPack.Skin
+                                then RawMaterials.loadFacePaint customizations.Face.FacePaint |> Async.RunSynchronously
+                                else None
+                            RawMaterials.loadCharacterMaterial mtrl
+                            |> Async.RunSynchronously
+                            |> Option.map (fun data -> ColoredData { data with Decal = decal })
+                        else
+                            None
 
-        [ for mesh in model.MeshGroups do
-            let matPath, verts, inds = getRawVertices mesh boneLookup boneWorlds scales customizations
-            let mtrl = ResolveMaterial.resolveMtrl model race tribe customizations.Face.FurPattern matPath item |> Async.RunSynchronously
-            if mtrl.ShaderPack <> ShaderHelpers.EShaderPack.CharacterOcclusion then
-                let materialData =
-                    if RawMaterials.isEligible mtrl then
-                        RawMaterials.loadRawMaterial mtrl dye1 dye2
-                        |> Async.RunSynchronously
-                        |> Option.map LiveData
-                    elif RawMaterials.isColorEligible mtrl then
-                        let decal =
-                            if slot = GearItemSlot.Face && mtrl.ShaderPack = ShaderHelpers.EShaderPack.Skin
-                            then RawMaterials.loadFacePaint customizations.Face.FacePaint |> Async.RunSynchronously
-                            else None
-                        RawMaterials.loadCharacterMaterial mtrl
-                        |> Async.RunSynchronously
-                        |> Option.map (fun data -> ColoredData { data with Decal = decal })
-                    else
-                        None
-
-                match materialData with
-                | Some material ->
-                    let meshData = {
-                        MaterialPath = matPath
-                        Vertices = verts.ToArray()
-                        Indices = inds.ToArray()
-                    }
-                    yield (meshData, material, mtrl)
-                | None ->
-                    Log.Warning(
-                        "[Render] Skipping mesh: no live path for {Pack} material {Path}",
-                        mtrl.ShaderPack, matPath)
-        ]
+                    match materialData with
+                    | Some material ->
+                        let meshData = {
+                            MaterialPath = matPath
+                            Vertices = verts.ToArray()
+                            Indices = inds.ToArray()
+                        }
+                        yield (meshData, material, mtrl)
+                    | None ->
+                        Log.Warning(
+                            "[Render] Skipping mesh: no live path for {Pack} material {Path}",
+                            mtrl.ShaderPack, matPath)
+            ]
+            
+        if not missing.IsEmpty && not skeletonIsCurrent then
+            SkeletonLacks missing
+        else
+            if not missing.IsEmpty then
+                Log.Warning("Skeleton is being stupid. {Slot}: {Item} is asking for bones nothing has. Expect graphical issues.", slot, item.Name)
+            Geometry (drawable ())
