@@ -408,6 +408,8 @@ module GetGeometry =
                     None
             )
         let skel = getSkeleton slotModels race
+        if skel.Length > cBonePaletteSize then
+            Log.Error("The skeleton is bigger than it's supposed to be for some reason. Following the root for now, but this is probably a data error.")
         let transforms, worlds = calculateBoneTransforms skel
         {   
             Skeleton = skel

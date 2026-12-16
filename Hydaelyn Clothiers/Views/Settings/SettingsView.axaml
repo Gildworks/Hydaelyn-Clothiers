@@ -127,6 +127,7 @@
 					<TextBlock Classes="hc-title" Text="Connections" />
 					<TextBlock Classes="hc-hint" Text="Development build access." />
 				</StackPanel>
+				<TextBlock Classes="hc-heading" Text="Patreon" />
 				<ContentControl Content="{Binding Patreon}" />
 			</StackPanel>
 		</ScrollViewer>
