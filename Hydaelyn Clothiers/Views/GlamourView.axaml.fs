@@ -38,6 +38,25 @@ type GlamourView () as this =
                 wardrobe.PropertyChanged.Add(fun e ->
                     if e.Property = Visual.BoundsProperty then report ()    
                 )
+                match this.DataContext with
+                | :? GlamourViewModel as vm ->
+                    let positions = Dictionary<string, Vector>()
+                    let shown = ref vm.ActiveSlotLabel
+                    (vm :> INotifyPropertyChanged).PropertyChanged.Add(fun e ->
+                        if e.PropertyName = nameof vm.ActiveSlotLabel && vm.ActiveSlotLabel <> shown.Value then
+                            match wardrobe.FindDescendantOfType<ScrollViewer>() with
+                            | null -> ()
+                            | scroller ->
+                                positions[shown.Value] <- scroller.Offset
+                                let target =
+                                    match positions.TryGetValue vm.ActiveSlotLabel with
+                                    | true, offset -> offset
+                                    | _ -> Vector.Zero
+                                Dispatcher.UIThread.Post((fun () -> scroller.Offset <- target), DispatcherPriority.Background)
+                                
+                            shown.Value <- vm.ActiveSlotLabel
+                    )
+                | _ -> ()
                 wardrobe.AddHandler(
                     InputElement.KeyDownEvent,
                     (fun _ (e: KeyEventArgs) ->

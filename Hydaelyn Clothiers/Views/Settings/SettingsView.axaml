@@ -48,6 +48,44 @@
 			</StackPanel>
 		</ScrollViewer>
 		
+		<!-- Camera Settings -->
+		<ScrollViewer Grid.Row="0" Grid.Column="2" IsVisible="{Binding IsCameraSection}">
+			<StackPanel Spacing="26" Margin="22">
+				<StackPanel Classes="hc-setting">
+					<TextBlock Classes="hc-title" Text="Camera" />
+					<TextBlock Classes="hc-hint" Text="Settings to change how the camera responds" />
+				</StackPanel>
+				
+				<StackPanel Classes="hc-setting">
+					<TextBlock Classes="hc-heading" Text="Scroll wheel zoom" />
+					<StackPanel Orientation="Horizontal" Spacing="12">
+						<Slider Width="280"
+						        Minimum="{Binding ZoomSensitivityMin}" Maximum="{Binding ZoomSensitivityMax}"
+						        TickFrequency="0.05" IsSnapToTickEnabled="True"
+						        Value="{Binding WheelZoom, Mode=TwoWay}" />
+						<TextBlock Classes="hc-mono" VerticalAlignment="Center"
+						           Text="{Binding WheelZoomText}" />
+					</StackPanel>
+					<TextBlock Classes="hc-hint"
+					           Text="How far each notch of the wheel moves the camera." />
+				</StackPanel>
+
+				<StackPanel Classes="hc-setting">
+					<TextBlock Classes="hc-heading" Text="Drag zoom" />
+					<StackPanel Orientation="Horizontal" Spacing="12">
+						<Slider Width="280"
+						        Minimum="{Binding ZoomSensitivityMin}" Maximum="{Binding ZoomSensitivityMax}"
+						        TickFrequency="0.05" IsSnapToTickEnabled="True"
+						        Value="{Binding DragZoom, Mode=TwoWay}" />
+						<TextBlock Classes="hc-mono" VerticalAlignment="Center"
+						           Text="{Binding DragZoomText}" />
+					</StackPanel>
+					<TextBlock Classes="hc-hint"
+					           Text="How fast the camera moves while you drag with a mouse button set to Zoom." />
+				</StackPanel>
+			</StackPanel>
+		</ScrollViewer>
+		
 		<!-- Character Defaults -->
 		<ScrollViewer Grid.Row="0" Grid.Column="2" IsVisible="{Binding IsDefaultsSection}">
 			<StackPanel Spacing="26" Margin="22">
@@ -83,10 +121,10 @@
 		</Grid>
 		
 		<!-- Patreon -->
-		<ScrollViewer Grid.Row="0" Grid.Column="2" IsVisible="{Binding IsPatreonSection}">
+		<ScrollViewer Grid.Row="0" Grid.Column="2" IsVisible="{Binding IsConnectionsSection}">
 			<StackPanel Spacing="26" Margin="22">
 				<StackPanel Classes="hc-setting">
-					<TextBlock Classes="hc-title" Text="Patreon" />
+					<TextBlock Classes="hc-title" Text="Connections" />
 					<TextBlock Classes="hc-hint" Text="Development build access." />
 				</StackPanel>
 				<ContentControl Content="{Binding Patreon}" />

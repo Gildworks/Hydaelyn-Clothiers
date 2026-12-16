@@ -39,6 +39,9 @@ type SettingsViewModel(icons: IIconService) as this =
         match ThemeService.preference () with
         | Some t -> t
         | None -> "System"
+        
+    let mutable wheelZoom = float (CameraState.wheelZoomSensitivity ())
+    let mutable dragZoom = float (CameraState.dragZoomSensitivity ())
     
     let mutable cacheBusy = false
     let mutable cacheMessage = String.Empty
@@ -85,7 +88,7 @@ type SettingsViewModel(icons: IIconService) as this =
     //Left Side Rail
     member _.Sections =
         [
-            "Game"; "Appearance"; "Character Defaults"; "Crafter Profile"; "Patreon"
+            "Game"; "Appearance"; "Camera";  "Character Defaults"; "Crafter Profile"; "Connections"
         ]
         
     member this.SelectedSection
@@ -95,10 +98,10 @@ type SettingsViewModel(icons: IIconService) as this =
                 section <- v
                 for name in
                     [
-                        nameof this.SelectedSection
+                        nameof this.SelectedSection; nameof this.IsCameraSection
                         nameof this.IsGameSection; nameof this.IsAppearanceSection
                         nameof this.IsDefaultsSection; nameof this.IsCrafterSection
-                        nameof this.IsPatreonSection
+                        nameof this.IsConnectionsSection
                     ] do
                     this.RaisePropertyChanged(name)
                     
@@ -106,7 +109,8 @@ type SettingsViewModel(icons: IIconService) as this =
     member _.IsAppearanceSection = section = "Appearance"
     member _.IsDefaultsSection = section = "Character Defaults"
     member _.IsCrafterSection  = section = "Crafter Profile"
-    member _.IsPatreonSection = section = "Patreon"
+    member _.IsConnectionsSection = section = "Connections"
+    member _.IsCameraSection = section = "Camera"
     
     //App Appearance
     member _.ThemeOptions = themeChoices
@@ -117,6 +121,27 @@ type SettingsViewModel(icons: IIconService) as this =
             if not (isNull v) && v <> theme then
                 theme <- v
                 this.RaisePropertyChanged(nameof this.SelectedTheme)
+                
+                
+    // Camera
+    member _.ZoomSensitivityMin = float CameraState.zoomSensitivityMin
+    member _.ZoomSensitivityMax = float CameraState.zoomSensitivityMax
+    member this.WheelZoom
+        with get() = wheelZoom
+        and set (v: float) =
+            if abs (v - wheelZoom) > 0.0001 then
+                wheelZoom <- v
+                this.RaisePropertyChanged(nameof this.WheelZoom)
+                this.RaisePropertyChanged(nameof this.WheelZoomText)
+    member this.DragZoom
+        with get() = dragZoom
+        and set (v: float) =
+            if abs (v - dragZoom) > 0.0001 then
+                dragZoom <- v
+                this.RaisePropertyChanged(nameof this.DragZoom)
+                this.RaisePropertyChanged(nameof this.DragZoomText)
+    member _.WheelZoomText = $"%.2f{wheelZoom}x"
+    member _.DragZoomText = $"%.2f{dragZoom}x"
                 
     
     //Default Character
@@ -246,6 +271,7 @@ type SettingsViewModel(icons: IIconService) as this =
                 | Error message -> Log.Error("Settings could not be saved: {Message}", message)
                 | Ok () ->
                     ThemeService.setPreference (if theme = "System" then None else Some theme)
+                    CameraState.setZoomSensitivity (float32 wheelZoom) (float32 dragZoom)
                     closeRequested.Trigger()
                     if needsRestart then
                         async {
@@ -268,7 +294,7 @@ type SettingsViewModel(icons: IIconService) as this =
                 let! confirmed =
                     AppWindows.confirm
                         "Reset to Defaults"
-                        "This resets the theme and default character to defaults. Game folder, language, crafter profile, and Patreon ID are kept."
+                        "This resets the theme, zoom sensitivity, and default character to defaults. Game folder, language, crafter profile, and Patreon ID are kept."
                         "Reset"
                         "Cancel"
                 if confirmed then
@@ -281,6 +307,9 @@ type SettingsViewModel(icons: IIconService) as this =
                     raiseSavedCharacter ()
                     theme <- "System"
                     this.RaisePropertyChanged(nameof this.SelectedTheme)
+                    CameraState.setZoomSensitivity 1.0f 1.0f
+                    this.WheelZoom <- 1.0
+                    this.DragZoom <- 1.0
             } |> Async.StartImmediate
         )
         

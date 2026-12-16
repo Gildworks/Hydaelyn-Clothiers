@@ -495,9 +495,9 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
 
 
     let livePipelines = Dictionary<int, Pipeline>()
+    let coloredPipelines = Dictionary<int, Pipeline>()
     let mutable glassPipeline       : Pipeline = Unchecked.defaultof<Pipeline>
     let mutable occlusionPipeline   : Pipeline = Unchecked.defaultof<Pipeline>
-    let coloredPipelines = Dictionary<int, Pipeline>()
     let mutable hairCorePipeline    : Pipeline = Unchecked.defaultof<Pipeline>
     let mutable hairOitPipeline     : Pipeline = Unchecked.defaultof<Pipeline>
     let mutable compositePipeline   : Pipeline = Unchecked.defaultof<Pipeline>
@@ -508,6 +508,8 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         livePipelines.Clear()
         for kvp in coloredPipelines do kvp.Value.Dispose()
         coloredPipelines.Clear()
+        if glassPipeline <> Unchecked.defaultof<Pipeline> then glassPipeline.Dispose()
+        if occlusionPipeline <> Unchecked.defaultof<Pipeline> then occlusionPipeline.Dispose()
         if hairCorePipeline <> Unchecked.defaultof<Pipeline> then hairCorePipeline.Dispose()
         if hairOitPipeline <> Unchecked.defaultof<Pipeline> then hairOitPipeline.Dispose()
         if compositePipeline <> Unchecked.defaultof<Pipeline> then compositePipeline.Dispose()
@@ -997,7 +999,10 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         if colors.Length = 36 then device.UpdateBuffer(paletteBuffer, 0u, colors)
 
     member _.UpdateBones (bones: Matrix4x4[]) =
-        device.UpdateBuffer(bBuff, 0u, bones)
+        if bones.Length > Constants.cBonePaletteSize then
+            device.UpdateBuffer(bBuff, 0u, Array.sub bones 0 Constants.cBonePaletteSize)
+        else
+            device.UpdateBuffer(bBuff, 0u, bones)
 
 
     member _.Resize(w: int, h: int) =

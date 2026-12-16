@@ -298,15 +298,10 @@ type VeldridControl() as this =
         match backBitmap with
         | None -> ()
         | Some bmp ->
-            let pixels = r.RenderAndReadback()
-
-            // Write pixels into the back bitmap.
-            use locked = bmp.Lock()
-            let rowPitch = locked.RowBytes
-            let pixelWidth = w * 4
-            for row in 0 .. h - 1 do
-                let dst = nativeint locked.Address + nativeint (row * rowPitch)
-                System.Runtime.InteropServices.Marshal.Copy(pixels, row * pixelWidth, dst, pixelWidth)
+            r.RenderFrame()
+            do
+                use locked = bmp.Lock()
+                r.CopyFrameTo(locked.Address, locked.RowBytes)
 
             // Swap front and back.
             let tmp = frontBitmap
@@ -565,6 +560,7 @@ type VeldridControl() as this =
             | Constants.cCharacterChangedFaceLook -> paletteDirty <- true
             | Constants.cCharacterChangedFaceDetail ->
                 dirtyGeometrySlots <- Set.add GearItemSlot.Face dirtyGeometrySlots
+                dirtyGeometrySlots <- Set.add GearItemSlot.Hair dirtyGeometrySlots
                 paletteDirty <- true
             | Constants.cCharacterChangedFurPattern ->
                 dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots

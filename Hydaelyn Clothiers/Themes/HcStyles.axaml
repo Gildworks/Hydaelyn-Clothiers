@@ -515,6 +515,7 @@
         <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="ListBox.hc-plain-list ListBoxItem">
+        <Setter Property="Focusable" Value="False" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Margin" Value="0" />
         <Setter Property="MinHeight" Value="0" />

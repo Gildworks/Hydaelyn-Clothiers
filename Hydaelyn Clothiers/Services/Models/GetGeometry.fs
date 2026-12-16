@@ -151,7 +151,7 @@ module GetGeometry =
         (skeleton: IDictionary<string, int>)
         (boneWorlds: Matrix4x4[])
         (scales: BodyScaling.Scales)
-        (customizations: CharacterService.CharacterCustomizations) =
+        (_: CharacterService.CharacterCustomizations) =
         
         let materialPath = mesh.Material
         let vertexList = ResizeArray<HCVertex>()
@@ -188,10 +188,11 @@ module GetGeometry =
                 for i = 0 to 3 do
                     let localBoneIndex = int vert.BoneIds[i]
                     if localBoneIndex < mesh.Bones.Count then
-                        let boneName = mesh.Bones[localBoneIndex]
-                        if skeleton.ContainsKey(boneName) then
-                            boneIndices[i] <- float32 skeleton[boneName]
-                            boneWeights[i] <- (float32 vert.Weights[i])/255.0f
+                        let index =
+                            paletteIndex skeleton mesh.Bones[localBoneIndex]
+                            |> Option.defaultValue fallbackBone
+                        boneIndices[i] <- float32 index
+                        boneWeights[i] <- (float32 vert.Weights[i])/255.0f
 
                 let handednessFloat = if vert.Handedness then 1.0f else 0.0f
                 let mutable shaped = false
@@ -320,7 +321,10 @@ module GetGeometry =
             // Build world matrices WITHOUT custom scaling first
             for i = 0 to boneCount - 1 do
                 let bone = skel[i]
-                let parentIndex = bone.BoneParent
+                let parentIndex =
+                    match indexOfNumber.TryGetValue bone.BoneParent with
+                    | true, index when index < i -> index
+                    | _ -> -1
         
                 let localMatrix = 
                     Matrix4x4(

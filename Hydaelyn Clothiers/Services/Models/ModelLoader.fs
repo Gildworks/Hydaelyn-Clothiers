@@ -143,11 +143,21 @@ module ModelLoader =
             | GearItemSlot.Face | GearItemSlot.Tail ->
                 return! loadCharacterItem item race slot
             | _ ->
-                try
-                    return! loadGearItem item race slot |> Async.AwaitTask
-                with _ ->
-                    Log.Debug("No model for selected race, walking race tree...")
-                    return! walkRaceTree item raceTree race slot
+                let byFile () =
+                    task {
+                        try
+                            return! loadGearItem item race slot |> Async.AwaitTask
+                        with _ ->
+                            Log.Debug("No model for the selected race, walking the tree..")
+                            return! walkRaceTree item raceTree race slot
+                    }
+                let! tableRace = raceByTable item (race :: raceTree |> List.distinct)
+                match tableRace with
+                | Some chosen ->
+                    try
+                        return! loadGearItem item chosen slot |> Async.AwaitTask
+                    with _ -> return! byFile ()
+                | None -> return! byFile ()
         }
 
 module BodyScaling =

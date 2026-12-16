@@ -180,7 +180,7 @@
 					<DataTemplate DataType="vm:GearItemViewModel">
 						<Button Classes="hc-card" Margin="4" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
 						        Command="{Binding $parent[UserControl].((vm:GlamourViewModel)DataContext).EquipFromWardrobeCommand}"
-						        CommandParameter="{Binding}">
+						        CommandParameter="{Binding}" Focusable="False">
 							<StackPanel>
 								<Panel Height="104" Background="{DynamicResource HcPanelAlt}">
 									<Image Source="{Binding Icon^}" Stretch="Uniform" Margin="10" />
@@ -207,7 +207,7 @@
 										<TextBlock Grid.Column="0" Classes="hc-mono" Text="{Binding SourceText}" VerticalAlignment="Center"
 										           Foreground="{DynamicResource HcText3}" TextTrimming="CharacterEllipsis" />
 										<Button Grid.Column="1" Classes="hc-inline-clear" VerticalAlignment="Center"
-										        IsVisible="{Binding HasVariants}" ToolTip.Tip="More">
+										        IsVisible="{Binding HasVariants}" ToolTip.Tip="More" Focusable="False">
 											<mi:MaterialIcon Kind="DotsHorizontal" Width="14" Height="14" />
 											<Button.Flyout>
 												<MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -239,7 +239,7 @@
 				
 				<!-- Aesthetician Toggle (Coming Soon) -->
 				<render:CommandToggle Classes="hc-rail" ToolTip.Tip="Quick Change Options"
-				                      IsChecked="{Binding IsQuickChangeOpen}" Command="{Binding QuickChangeToggleCommand, Mode=OneWay}">
+				                      IsChecked="{Binding IsQuickChangeOpen, Mode=OneWay}" Command="{Binding QuickChangeToggleCommand}">
 					<mi:MaterialIcon Kind="Human" Width="18" Height="18" />
 				</render:CommandToggle>
 				
@@ -426,7 +426,7 @@
 								</Grid>
 									
 									<!-- The actual dye selector section -->
-								<ItemsControl ItemsSource="{Binding DyeGroups}" IsVisible="{Binding HasActiveSlot}" IsEnabled="{Binding CanApplyDye}">
+								<ItemsControl x:Name="DyePalette" ItemsSource="{Binding DyeGroups}" IsVisible="{Binding HasActiveSlot}" IsEnabled="{Binding CanApplyDye}">
 									<ItemsControl.ItemTemplate>
 										<DataTemplate DataType="stain:StainGroup">
 											<Expander Classes="hc-dye-group" Margin="0, 0, 0, 3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
@@ -521,7 +521,7 @@
 				
 					<ListBox x:Name="WardrobeList" Classes="hc-list hc-plain-list" Grid.Row="1" Margin="8"
 					         IsVisible="{Binding HasActiveSlot}" IsEnabled="{Binding IsActiveSlotEnabled}"
-					         ItemsSource="{Binding WardrobeRows}" ItemTemplate="{StaticResource WardrobeRow}" />
+					         ItemsSource="{Binding WardrobeRows}" ItemTemplate="{StaticResource WardrobeRow}" Focusable="True" />
 					
 					<!-- Show Similar Panel. Shows on top of/replaces the normal panel -->
 					<Border Grid.Row="1" IsVisible="{Binding IsSimilarOpen}" Background="{DynamicResource HcPanel}"
@@ -580,7 +580,7 @@
 							</Grid>
 							
 							<ScrollViewer Grid.Row="1" Classes="hc-list" VerticalScrollBarVisibility="Auto">
-								<ItemsControl ItemsSource="{Binding DyeGroups}" IsEnabled="{Binding CanApplyDye}">
+								<ItemsControl x:Name="DyePaletteCompact" ItemsSource="{Binding DyeGroups}" IsEnabled="{Binding CanApplyDye}">
 									<ItemsControl.ItemTemplate>
 										<DataTemplate DataType="stain:StainGroup">
 											<Expander Classes="hc-dye-group" Margin="0, 0, 0, 3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">

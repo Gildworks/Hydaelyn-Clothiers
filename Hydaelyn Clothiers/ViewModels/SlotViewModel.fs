@@ -193,7 +193,7 @@ type SlotViewModel(host: ISlotHost,
     member private this.Wear (next: CharacterService.DyedGear option) =
         character.SetGearSlot slot next
         this.RaisePropertyChanged(gearChanged)
-        invalidate ()
+        markWorn ()
         this.RefreshRow()
         host.SlotChanged()
         
@@ -269,7 +269,7 @@ type SlotViewModel(host: ISlotHost,
                 nameof this.Dye1; nameof this.Dye2
                 nameof this.Dye1Name; nameof this.Dye2Name
                 nameof this.Dye1Brush; nameof this.Dye2Brush
-                nameof this.Items; nameof this.SelectedItem
+                nameof this.SelectedItem
             ]
             do
                 this.RaisePropertyChanged(name)
@@ -277,6 +277,7 @@ type SlotViewModel(host: ISlotHost,
     member this.RefreshActive() = this.RaisePropertyChanged(nameof this.IsActive)
     member this.Reload() =
         invalidate ()
+        this.RaisePropertyChanged(nameof this.Items)
         this.RefreshRow()
         
     member _.ClearSearchCommand : ICommand =

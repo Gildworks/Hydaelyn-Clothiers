@@ -1,30 +1,63 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers.Core"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              x:Class="Hydaelyn_Clothiers.Views.DefaultsView"
              x:DataType="vm:DefaultsViewModel">
-    <StackPanel Spacing="16">
-        <TextBlock Classes="hc-hint" TextWrapping="Wrap"
-                   Text="New characters start as this race, clan and gender." />
-        <TextBlock Classes="hc-hint" TextWrapping="Wrap" IsVisible="{Binding IsLocked}"
-                   Text="A whole character is saved as the default, so these follow it. Clear it to choose them here." />
-        <Grid ColumnDefinitions="*, *, *" ColumnSpacing="12" MaxWidth="720" HorizontalAlignment="Left"
-              IsEnabled="{Binding IsEditable}">
-            <StackPanel Grid.Column="0" Classes="hc-field" Spacing="6">
-                <TextBlock Classes="hc-slot-label" FontWeight="SemiBold" Text="Race" />
-                <ComboBox ItemsSource="{Binding RaceOptions}" HorizontalAlignment="Stretch"
-                          SelectedItem="{Binding SelectedRace, Mode=TwoWay}" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Classes="hc-field" Spacing="6">
-                <TextBlock Classes="hc-slot-label" FontWeight="SemiBold" Text="Clan" />
-                <ComboBox ItemsSource="{Binding TribeOptions}" HorizontalAlignment="Stretch"
-                          SelectedItem="{Binding SelectedTribe, Mode=TwoWay}" />
-            </StackPanel>
-            <StackPanel Grid.Column="2" Classes="hc-field" Spacing="6">
-                <TextBlock Classes="hc-slot-label" FontWeight="SemiBold" Text="Gender" />
-                <ComboBox ItemsSource="{Binding GenderOptions}" HorizontalAlignment="Stretch"
-                          SelectedItem="{Binding SelectedGender, Mode=TwoWay}" />
-            </StackPanel>
-        </Grid>
-    </StackPanel>
+    <StackPanel Spacing="18">
+		<TextBlock Classes="hc-hint"
+				   Text="New characters start as this race, clan and gender." />
+		<TextBlock Classes="hc-hint" IsVisible="{Binding IsLocked}"
+				   Text="A whole character is saved as the default, so these follow it. Clear it to choose them here." />
+
+		<Grid ColumnDefinitions="*, 18, *, 18, Auto" MaxWidth="820" HorizontalAlignment="Left" IsEnabled="{Binding IsEditable}">
+			
+			<StackPanel Grid.Column="0" Spacing="6">
+				<TextBlock Classes="hc-section" Text="RACE" />
+				<ListBox Classes="hc-pill-list" ItemsSource="{Binding RaceOptions}" SelectedItem="{Binding SelectedRace, Mode=TwoWay}">
+					<ListBox.ItemsPanel>
+						<ItemsPanelTemplate>
+							<UniformGrid Columns="2" />
+						</ItemsPanelTemplate>
+					</ListBox.ItemsPanel>
+				</ListBox>
+			</StackPanel>
+
+			<StackPanel Grid.Column="2" Spacing="6">
+				<TextBlock Classes="hc-section" Text="CLAN" />
+				<ListBox Classes="hc-pill-list" ItemsSource="{Binding TribeOptions}" SelectedItem="{Binding SelectedTribe, Mode=TwoWay}">
+					<ListBox.ItemsPanel>
+						<ItemsPanelTemplate>
+							<UniformGrid Columns="1" />
+						</ItemsPanelTemplate>
+					</ListBox.ItemsPanel>
+				</ListBox>
+			</StackPanel>
+
+			<StackPanel Grid.Column="4" Spacing="6" MinWidth="220">
+				<TextBlock Classes="hc-section" Text="GENDER" />
+				<Border Classes="hc-seg-group" HorizontalAlignment="Stretch">
+					<Grid ColumnDefinitions="*, *">
+						<render:CommandToggle Classes="hc-seg" HorizontalAlignment="Stretch" 
+						                      HorizontalContentAlignment="Center" IsChecked="{Binding IsMasculine, Mode=OneWay}"
+						                      Command="{Binding SetGenderCommand}" CommandParameter="Male">
+							<StackPanel Orientation="Horizontal" Spacing="6">
+								<mi:MaterialIcon Kind="GenderMale" Width="14" Height="14" />
+								<TextBlock Text="Masculine" />
+							</StackPanel>
+						</render:CommandToggle>
+						<render:CommandToggle Grid.Column="1" Classes="hc-seg" HorizontalAlignment="Stretch"
+									  HorizontalContentAlignment="Center" IsChecked="{Binding IsFeminine, Mode=OneWay}"
+									  Command="{Binding SetGenderCommand}" CommandParameter="Female">
+							<StackPanel Orientation="Horizontal" Spacing="6">
+								<mi:MaterialIcon Kind="GenderFemale" Width="14" Height="14" />
+								<TextBlock Text="Feminine" />
+							</StackPanel>
+						</render:CommandToggle>
+					</Grid>
+				</Border>
+			</StackPanel>
+		</Grid>
+	</StackPanel>
 </UserControl>
