@@ -1,5 +1,6 @@
 namespace Hydaelyn_Clothiers.Services.Render
 
+open System.Linq
 open ResourceLoader
 
 open Hydaelyn_Clothiers.Services.Materials
@@ -58,11 +59,12 @@ type PreparedLiveCharacterMaterial =
         SecondaryColor      : float32[]
         AlphaMultiplier     : float32
         AllowTranslucency   : bool
-        MetalnessConstant   : float32
+        ShaderId            : float32
         BonusRole           : int
         BonusBlends         : bool
         SecondBonusRole     : int
         IsHrothgar          : bool
+        IsBodySkin          : bool
         AlphaFromUv2        : bool
         LinearizeDiffuseInShader : bool
         AlphaThreshold      : float32
@@ -83,6 +85,13 @@ type PreparedLiveCharacterMaterial =
         TileStrength        : float32
         TileLodBias         : float32
         Decal               : PreparedTexture option
+        SheenRate           : float32
+        SheenTint           : float32
+        SheenAperture       : float32
+        SpecularColor       : float32[]
+        SphereMapIndex      : float32
+        IrisThickness       : float32
+        IrisGlow            : float32[]
     }
 
 
@@ -97,6 +106,21 @@ module ShaderCompiler =
     let private loadSourceText (path: string) : string =
         //Adding a trim because of the way some editors save text files
         Encoding.UTF8.GetString(LoadResourceBytes path).TrimStart('\uFEFF')
+        
+    let rec private withIncludes (path: string) : string =
+        let folder =
+            match path.LastIndexOf '/' with
+            | -1 -> ""
+            | slash -> path.Substring(0, slash + 1)
+        (loadSourceText path).Split('\n')
+        |> Array.map (fun line ->
+            let trimmed = line.Trim()
+            if trimmed.StartsWith "#include" then
+                withIncludes (folder + trimmed.Substring(8).Trim().Trim('"'))
+            else
+                line
+        )
+        |> String.concat "\n"
 
     //Cache the compiled shader code, not sure if that speeds things up, but maybe?
     let private spirvCache = ConcurrentDictionary<string * ShaderStages * (string * string) list, byte[]>()
@@ -112,7 +136,7 @@ module ShaderCompiler =
 
                 let result =
                     SpirvCompilation.CompileGlslToSpirv(
-                        loadSourceText path,
+                        withIncludes path,
                         System.IO.Path.GetFileName(path),
                         stage,
                         GlslCompileOptions(false, macros)
@@ -238,11 +262,12 @@ module MaterialPreparation =
             SecondaryColor = data.SecondaryColor
             AlphaMultiplier = data.AlphaMultiplier
             AllowTranslucency = data.AllowTranslucency
-            MetalnessConstant = data.MetalnessConstant
+            ShaderId = data.ShaderId
             BonusRole = data.BonusRole
             BonusBlends = data.BonusBlends
             SecondBonusRole = data.SecondBonusRole
             IsHrothgar = data.IsHrothgar
+            IsBodySkin = data.IsBodySkin
             AlphaFromUv2 = data.AlphaFromUv2
             LinearizeDiffuseInShader = data.LinearizeDiffuseInShader
             AlphaThreshold = data.AlphaThreshold
@@ -263,4 +288,11 @@ module MaterialPreparation =
             TileStrength = data.TileStrength
             TileLodBias = data.TileLodBias
             Decal = data.Decal |> Option.map (fun raw -> prepareFromRaw raw false Filtered)
+            SheenRate = data.SheenRate
+            SheenTint = data.SheenTint
+            SheenAperture = data.SheenAperture
+            SpecularColor = data.SpecularColor
+            SphereMapIndex = data.SphereMapIndex
+            IrisThickness = data.IrisThickness
+            IrisGlow = data.IrisGlow
         }

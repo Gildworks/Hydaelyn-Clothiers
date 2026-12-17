@@ -1,5 +1,6 @@
 namespace Hydaelyn_Clothiers.Services.Render
 
+open Avalonia.Data
 open GearItemService
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.EquipSlot
@@ -54,6 +55,7 @@ type BuildResult =
         GeometryOutcomes    : (GearItemSlot * SlotBuildOutcome) list
         MaterialUpdates     : SlotMaterialUpdate list
         Tiles               : TileSet option
+        Lighting            : LightingTables option
     }
 
 
@@ -235,6 +237,15 @@ module SceneBuilder =
                     }
                 else
                     async.Return None
+                    
+            let! lighting =
+                if needsTiles then
+                    async {
+                        let! tables = LightingTables.getTables ()
+                        return Some tables
+                    }
+                else
+                    async.Return None
 
             return {
                 Flags = flags
@@ -242,5 +253,6 @@ module SceneBuilder =
                 GeometryOutcomes = List.ofArray outcomes
                 MaterialUpdates = List.ofArray materialUpdates
                 Tiles = tiles
+                Lighting = lighting
             }
         }

@@ -203,7 +203,7 @@ let cDiffuseColorConstantId = 0x2C2A34DDu
 let cScleraColorConstantId  = 0x11C90091u
 
 [<Literal>]
-let cMetalnessConstantId    = 0x59BDA0B1u
+let cShaderIdConstantId     = 0x59BDA0B1u
 
 [<Literal>]
 let cNormalScaleConstantId  = 0xB5545FBBu
@@ -271,7 +271,29 @@ let cLipRoughnessConstantId   = 0x3632401Au
 [<Literal>]
 let cIrisSpecularConstantId   = 0xCB0338DCu
 
+[<Literal>]
+let cSheenRateConstantId      = 0x800EE35Fu
 
+[<Literal>]
+let cSheenTintConstantId      = 0x1F264897u
+
+[<Literal>]
+let cSheenApertureConstantId  = 0xF490F76Eu
+
+[<Literal>]
+let cSphereMapIndexConstantId = 0x074953E9u
+
+[<Literal>]
+let cIrisThicknessConstantId  = 0x66C93D3Eu
+
+[<Literal>]
+let cIrisGlowMixConstantId    = 0x8EA14846u
+
+[<Literal>]
+let cIrisGlowScaleConstantId  = 0x7918D232u
+
+[<Literal>]
+let cIrisRingGlowConstantId   = 0x7DABA471u
 
 [<Literal>]
 let cSkinCompatKeyId        = 0xB616DC5Au
@@ -355,4 +377,19 @@ let cTileNormPath = "chara/common/texture/tile_norm_array.tex"
 let cTileOrbPath = "chara/common/texture/tile_orb_array.tex"
 
 [<Literal>]
+let cSphereMapPath = "chara/common/texture/sphere_d_array.tex"
+
+[<Literal>]
 let cCmpPath = "chara/xls/charamake/human.cmp"
+
+[<Literal>]
+let cShaderParamPath = "common/graphics/chara_shader_param.spm"
+
+[<Literal>]
+let cSssKernelPath = "common/graphics/texture/-sss_kernel_ssst.tex"
+
+[<Literal>]
+let cShaderTypeCount = 32
+
+[<Literal>]
+let cShaderTypeFloats = 16

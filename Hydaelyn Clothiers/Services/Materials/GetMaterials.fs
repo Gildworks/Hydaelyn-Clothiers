@@ -4,7 +4,10 @@ open Constants
 
 open Serilog
 
+open System
+
 open xivModdingFramework.Materials.DataContainers
+open xivModdingFramework.SqPack.FileTypes
 open xivModdingFramework.Textures.Enums
 open xivModdingFramework.Textures.FileTypes
 
@@ -52,11 +55,12 @@ type LiveCharacterData =
         SecondaryColor      : float32[]
         AlphaMultiplier     : float32
         AllowTranslucency   : bool
-        MetalnessConstant   : float32
+        ShaderId            : float32
         BonusRole           : int
         BonusBlends         : bool
         SecondBonusRole     : int
         IsHrothgar          : bool
+        IsBodySkin          : bool
         AlphaFromUv2        : bool
         LinearizeDiffuseInShader    : bool
         AlphaThreshold      : float32
@@ -77,6 +81,13 @@ type LiveCharacterData =
         TileStrength        : float32
         TileLodBias         : float32
         Decal               : RawTexture option
+        SheenRate           : float32
+        SheenTint           : float32
+        SheenAperture       : float32
+        SpecularColor       : float32[]
+        SphereMapIndex      : float32
+        IrisThickness       : float32
+        IrisGlow            : float32[]
     }
 
 //This is a fun one because it's mostly small repeating textures like chainmail or linen weave, stuff like that.
@@ -84,6 +95,7 @@ type TileSet =
     {
         NormalLayers        : RawTexture[]
         OrbLayers           : RawTexture[]
+        SphereLayers        : RawTexture[]
     }
 
 
@@ -101,7 +113,7 @@ module MaterialParams =
 
     
     // The shder pack IDs being sent to the general shader. Hair is excluded because we do some Order Independant Transparency stuff that requires it to have its own shader.
-    let coloredPackIds = [ cPackIris; cPackSkin; cPackTattoo ]
+    let coloredPackIds = [ cPackIris; cPackSkin ]
 
     // Does this material's color come from a color choice in the UI? False if it comes from a colorset.
     let isColoredPack (pack: ShaderHelpers.EShaderPack) : bool =
@@ -151,7 +163,7 @@ module RawMaterials =
             mtrl.ShaderConstants
             |> Seq.tryFind (fun c -> c.ConstantId = cAlphaThresholdId)
         match constant with
-        | Some c when c.Values.Count > 0 && c.Values.[0] <> 0.0f -> 1.0f / c.Values.[0]
+        | Some c when c.Values.Count > 0 && c.Values[0] <> 0.0f -> 1.0f / c.Values[0]
         | _ -> 1.0f
 
 
@@ -161,7 +173,7 @@ module RawMaterials =
             |> Seq.tryFind (fun c -> c.ConstantId = cEmissiveColorConstantId)
         match constant with
         | Some c when c.Values.Count >= 3 ->
-            [| c.Values.[0]*c.Values.[0]; c.Values.[1]*c.Values.[1]; c.Values.[2]*c.Values.[2] |]
+            [| c.Values[0]*c.Values[0]; c.Values[1]*c.Values[1]; c.Values[2]*c.Values[2] |]
         | _ -> [| 1.0f; 1.0f; 1.0f |]
 
 
@@ -192,19 +204,19 @@ module RawMaterials =
     let private constColor (mtrl: XivMtrl) (constantId: uint32) (fallback: float32) : float32[] =
         match mtrl.ShaderConstants |> Seq.tryFind (fun c -> c.ConstantId = constantId) with
         | Some c when c.Values.Count >= 3 ->
-            [| c.Values.[0] * c.Values.[0]; c.Values.[1] * c.Values.[1]; c.Values.[2] * c.Values.[2] |]
+            [| c.Values[0] * c.Values[0]; c.Values[1] * c.Values[1]; c.Values[2] * c.Values[2] |]
         | _ -> [| fallback * fallback; fallback * fallback; fallback * fallback |]
 
 
     let private floatConst (mtrl: XivMtrl) (constantId: uint32) (fallback: float32) : float32 =
         match mtrl.ShaderConstants |> Seq.tryFind (fun c -> c.ConstantId = constantId) with
-        | Some c when c.Values.Count >= 1 -> c.Values.[0]
+        | Some c when c.Values.Count >= 1 -> c.Values[0]
         | _ -> fallback
         
         
     let private floatConst2 (mtrl: XivMtrl) (constantId: uint32) (fallback: float32 * float32) : float32[] =
         match mtrl.ShaderConstants |> Seq.tryFind (fun c -> c.ConstantId = constantId) with
-        | Some c when c.Values.Count >= 2 -> [| c.Values.[0]; c.Values.[1] |]
+        | Some c when c.Values.Count >= 2 -> [| c.Values[0]; c.Values[1] |]
         | _ -> [| fst fallback; snd fallback |]
 
 
@@ -262,7 +274,7 @@ module RawMaterials =
             let textures =
                 mtrl.Textures
                 |> Seq.filter (fun t ->
-                    not (System.String.IsNullOrWhiteSpace t.Dx11Path)
+                    not (String.IsNullOrWhiteSpace t.Dx11Path)
                     && not (cDummyTexturePattern.IsMatch t.Dx11Path)
                 )
                 |> Seq.filter (fun t ->
@@ -335,6 +347,12 @@ module RawMaterials =
 
     let private hairAlphaFromUv2 (mtrl: XivMtrl) : bool =
         keyValue mtrl cHairPartKeyId <> Some cHairPartFace
+        
+    
+    let takesFacePaint (mtrl: XivMtrl) : bool =
+        mtrl.ShaderPack = ShaderHelpers.EShaderPack.Skin
+        || (mtrl.ShaderPack = ShaderHelpers.EShaderPack.Hair
+            && keyValue mtrl cHairPartKeyId = Some cHairPartFace)
 
     //Same as above, but for materials whose color comes from a palette selection rather than colorset data
     let loadCharacterMaterial (mtrl: XivMtrl) : Async<LiveCharacterData option> =
@@ -348,7 +366,7 @@ module RawMaterials =
             let textures =
                 mtrl.Textures
                 |> Seq.filter (fun t ->
-                    not (System.String.IsNullOrWhiteSpace t.Dx11Path)
+                    not (String.IsNullOrWhiteSpace t.Dx11Path)
                     && not (cDummyTexturePattern.IsMatch t.Dx11Path)
                 )
                 |> Seq.filter (fun t ->
@@ -400,11 +418,14 @@ module RawMaterials =
                     SecondaryColor = constColor mtrl cScleraColorConstantId 1.0f
                     AlphaMultiplier = alphaMultiplier mtrl
                     AllowTranslucency = int (mtrl.MaterialFlags &&& EMaterialFlags1.EnableTranslucency) <> 0
-                    MetalnessConstant = 1.0f - floatConst mtrl cMetalnessConstantId 1.0f
+                    ShaderId = floatConst mtrl cShaderIdConstantId 0.0f
                     BonusRole = bonusRole
                     BonusBlends = bonusBlends
                     SecondBonusRole = secondRole
                     IsHrothgar = (keyValue mtrl cSkinPartKeyId = Some cSkinPartHrothgar)
+                    IsBodySkin =
+                        mtrl.ShaderPack = ShaderHelpers.EShaderPack.Skin
+                        && keyValue mtrl cSkinPartKeyId = Some cSkinPartBody
                     AlphaFromUv2 = hairAlphaFromUv2 mtrl
                     LinearizeDiffuseInShader =
                         (mtrl.ShaderPack = ShaderHelpers.EShaderPack.Skin
@@ -417,7 +438,7 @@ module RawMaterials =
                     IrisSpecular =
                         match mtrl.ShaderConstants |> Seq.tryFind (fun c -> c.ConstantId = cIrisSpecularConstantId) with
                         | Some c when c.Values.Count >= 3 ->
-                            0.298910f * c.Values.[0] + 0.586610f * c.Values.[1] + 0.114480f * c.Values.[2]
+                            0.298910f * c.Values[0] + 0.586610f * c.Values[1] + 0.114480f * c.Values[2]
                         | _ -> 0.2f
                     IrisSize = floatConst mtrl cIrisSizeConstantId 0.2f
                     IrisRingRadii = floatConst2 mtrl cIrisRingRadiiConstantId (0.0f, 0.0f)
@@ -431,6 +452,19 @@ module RawMaterials =
                     TileStrength = floatConst mtrl cTileStrengthConstantId 0.0f
                     TileLodBias = floatConst mtrl cSkinTileLodBiasConstId 0.0f
                     Decal = None
+                    SheenRate = floatConst mtrl cSheenRateConstantId 0.0f
+                    SheenTint = floatConst mtrl cSheenTintConstantId 0.0f
+                    SheenAperture = floatConst mtrl cSheenApertureConstantId 1.0f
+                    SpecularColor =
+                        match mtrl.ShaderConstants |> Seq.tryFind (fun c -> c.ConstantId = cIrisSpecularConstantId) with
+                        | Some c when c.Values.Count >= 3 -> [| c.Values[0]; c.Values[1]; c.Values[2] |]
+                        | _ -> [| 1.0f; 1.0f; 1.0f |]
+                    SphereMapIndex = floatConst mtrl cSphereMapIndexConstantId 0.0f
+                    IrisThickness = floatConst mtrl cIrisThicknessConstantId 0.5f
+                    IrisGlow =
+                        [| floatConst mtrl cIrisGlowMixConstantId 0.0f
+                           floatConst mtrl cIrisGlowScaleConstantId 1.0f
+                           floatConst mtrl cIrisRingGlowConstantId 0.25f |]
                 }                        
         }
         
@@ -478,7 +512,8 @@ module TileTextures =
             | None ->
                 let! normals = loadArray cTileNormPath
                 let! orbs = loadArray cTileOrbPath
-                let tiles = { NormalLayers = normals; OrbLayers = orbs }
+                let! spheres = loadArray cSphereMapPath
+                let tiles = { NormalLayers = normals; OrbLayers = orbs; SphereLayers = spheres }
                 lock cacheLock (fun () ->
                     if cache.IsNone then cache <- Some tiles
                 )
@@ -486,4 +521,149 @@ module TileTextures =
                     match cache with
                     | Some cached -> cached
                     | None -> tiles
+        }
+        
+        
+//Let's get crazy with the lighting now! Copying lighting passes directly from the game.
+type LightingTables =
+    {
+        ShaderTypes         : float32[]
+        KernelWidth         : int
+        KernelHeight        : int
+        KernelPixels        : byte[]
+    }
+    
+module LightingTables =
+    let private crcTable : uint32[] =
+        Array.init 256 (fun i ->
+            let mutable c = uint32 i
+            for _ in 1 .. 8 do
+                c <- if c &&& 1u = 1u then (c >>> 1) ^^^ 0xEDB88320u else c >>> 1
+            c
+        )
+        
+    let private nameHash (name: string) : uint32 =
+        let mutable c = 0u
+        for b in System.Text.Encoding.ASCII.GetBytes name do
+            c <- crcTable[int ((c ^^^ uint32 b) &&& 0xFFu)] ^^^ (c >>> 8)
+        c
+        
+    let private fieldSlots : (string * int) list =
+        [
+            "LightingType", 0
+            "SubSurfaceProfileID", 1
+            "SubSurfaceWidth", 2
+            "BackScatterPower", 3
+            "SheenRate", 4
+            "SheenTintRate", 5
+            "SheenAperture", 6
+            "UseSubSurfaceRate", 7
+            "HairScatterColorShift", 8
+            "HairSpecularPrimaryShift", 9
+            "HairSpecularBackScatterShift", 10
+            "HairSpecularSecondaryShift", 11
+            "FurLength", 12
+            "HairBackScatterRoughnessOffsetRate", 13
+            "HairSecondaryRoughnessOffsetRate", 14
+            "SubSurfacePower", 15
+        ]
+        
+    let private slotOfHash = fieldSlots |> List.map (fun (name, slot) -> nameHash name, slot) |> dict
+    
+    let private lightingTypes =
+        [ "DEFAULT", 0.0f; "HAIR", 1.0f; "LEGACY", 2.0f; "HALF", 3.0f ]
+        |> List.map (fun (name, value) -> nameHash name, value)
+        |> dict
+        
+    let private inDegrees = set [ 9; 10; 11 ]
+    
+    let private unlitByTable : float32[] = Array.zeroCreate (cShaderTypeCount * cShaderTypeFloats)
+    
+    let private parseShaderTypes (data: byte[]) : float32[] =
+        let fieldCount = int data[4]
+        let typeCount = int data[5]
+        let wordsAt (offset: int) = int (BitConverter.ToUInt16(data, offset)) * 4
+        let keysAt = wordsAt 6
+        let recordsAt = wordsAt 10
+        let fields =
+            Array.init fieldCount (fun i ->
+                BitConverter.ToUInt32(data, keysAt + 8 * i),
+                BitConverter.ToUInt32(data, keysAt + 8 * i + 4)
+            )
+        let table = Array.zeroCreate<float32> (cShaderTypeCount * cShaderTypeFloats)
+        for t in 0 .. (min typeCount cShaderTypeCount) - 1 do
+            fields
+            |> Array.iteri (fun i (hash, kind) ->
+                match slotOfHash.TryGetValue hash with
+                | true, slot ->
+                    let at = recordsAt + (t * fieldCount + i) * 4
+                    let value =
+                        match kind with
+                        | 0u -> BitConverter.ToSingle(data, at)
+                        | 1u -> float32 (BitConverter.ToUInt32(data, at))
+                        | _ ->
+                            match lightingTypes.TryGetValue (BitConverter.ToUInt32(data, at)) with
+                            | true, lightingType -> lightingType
+                            | _ -> 0.0f
+                    table[t * cShaderTypeFloats + slot] <-
+                        if inDegrees.Contains slot then value * float32 Math.PI / 180.0f else value
+                | _ -> ()
+            )
+        table
+        
+        
+    [<Literal>]
+    let private texFormatRgbaHalf = 0x2460u
+    
+    let private parseKernel (data: byte[]) : (int * int * byte[]) option =
+        let format = BitConverter.ToUInt32(data, 4)
+        let width = int (BitConverter.ToUInt16(data, 8))
+        let height = int (BitConverter.ToUInt16(data, 10))
+        let pixelsAt = int (BitConverter.ToUInt32(data, 28))
+        let size = width * height * 8
+        if format = texFormatRgbaHalf && pixelsAt + size <= data.Length then
+            Some (width, height, Array.sub data pixelsAt size)
+        else
+            None
+            
+            
+    let mutable private cache : LightingTables option = None
+    
+    let private load () : Async<LightingTables> =
+        async {
+            let! shaderTypes =
+                async {
+                    try
+                        let! data = Dat.ReadFile(cShaderParamPath, true) |> Async.AwaitTask
+                        return parseShaderTypes data
+                    with ex ->
+                        Log.Error("Couldn't read the lighting table, going with the old method.")
+                        return unlitByTable
+                }
+            let! kernel =
+                async {
+                    try
+                        let! data = Dat.ReadFile(cSssKernelPath, true) |> Async.AwaitTask
+                        match parseKernel data with
+                        | Some kernel -> return kernel
+                        | None ->
+                            Log.Error("Subsurface kernel is borked, rendering skin without it.")
+                            return (1, 1, Array.zeroCreate 8)
+                    with ex ->
+                        Log.Error("Couldn't read the subsurface kernel, rendering skin without it.")
+                        return (1, 1, Array.zeroCreate 8)
+                }
+            let width, height, pixels = kernel
+            return {ShaderTypes = shaderTypes; KernelWidth = width; KernelHeight = height; KernelPixels = pixels}
+        }
+        
+        
+    let getTables () : Async<LightingTables> =
+        async {
+            match cache with
+            | Some tables -> return tables
+            | None ->
+                let! tables = load ()
+                cache <- Some tables
+                return tables
         }
