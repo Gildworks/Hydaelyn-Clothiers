@@ -18,7 +18,8 @@
 //   mov  o1.x, r0.y                       specular *= mix(1, colour.b, a)
 //   mov  o1.yzw, l(1, 1, 1) ; mov o2.w, l(1)
 //
-// and its vertex shader squares the colour on the way in (mul o1.xyz, v1, v1).
+// and its vertex shader squares the colour on the way in (mul o1.xyz, v1, v1),
+// as every character vertex shader does, and as character.vert does here.
 //
 // A forward renderer has no G-buffer to multiply into, so this pass writes the
 // two factors to a target of their own, with the depth they were drawn at, and
@@ -38,7 +39,7 @@ void main(){
     float a = texture(sampler2D(tex_Normal, SharedSampler), fs_UV_VS).a * fs_Color_VS.a;
     if (a < 0.001) discard;
 
-    vec2 tint = fs_Color_VS.gb * fs_Color_VS.gb;
+    vec2 tint = fs_Color_VS.gb;
 
     // x multiplies the G-buffer's albedo, which the game keeps as a square
     // root: the surface shader squares this before using it. y multiplies the

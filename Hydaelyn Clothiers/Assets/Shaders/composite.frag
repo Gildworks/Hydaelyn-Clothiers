@@ -16,8 +16,10 @@ void main(){
     float revealage = texelFetch(sampler2D(tex_Revealage, PointSampler), coord, 0).r;
     if (revealage >= 1.0) discard;  // no transparent coverage on this pixel
 
+    // The accumulated colour is held the way the scene it is laid over is
+    // (encoding.glsl), and like it has no upper bound to be kept under
     vec4 accum = texelFetch(sampler2D(tex_Accum, PointSampler), coord, 0);
-    vec3 average = clamp(accum.rgb / max(accum.a, 1e-5), 0.0, 1.0);
+    vec3 average = max(accum.rgb / max(accum.a, 1e-5), vec3(0.0));
 
     fsout_Color = vec4(average, 1.0 - revealage);
 }

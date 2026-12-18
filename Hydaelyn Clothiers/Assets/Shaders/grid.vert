@@ -4,13 +4,7 @@
 // plane so the grid appears to continue to the horizon. No vertex buffer --
 // the quad comes from the vertex index alone.
 
-layout(set = 0, binding = 0) uniform GridBuffer {
-    mat4 u_ViewProjection;
-    vec4 u_LineColor;
-// x = spacing between lines, y = distance the fade starts,
-// z = distance the grid is gone by, w = half-extent of the plane
-    vec4 u_Params;
-};
+#include "stage.glsl"
 
 layout(location = 0) out vec3 fs_WorldPos;
 

@@ -9,21 +9,18 @@
 // this stage does not consume them -- the pipeline's vertex layout is built
 // from that same order.
 //
-// The OUTPUTS are only what some fragment shader actually reads. Vertex color,
-// color2, UV3, flow direction and handedness were interpolated for every
-// fragment of every mesh and then read by nothing, so they are not passed on.
-// Flow direction and handedness are the two worth remembering: an anisotropic
-// hair specular would want them back, and adding a varying is a two-line change.
+// The OUTPUTS are only what some fragment shader actually reads: color2, UV3
+// and handedness are interpolated for nothing, so they are not passed on.
+//
+// What is passed on is what the game's own vertex shaders pass (skin.shpk vs0,
+// hair.shpk vs14 and character.shpk vs19 agree): the two UV sets, a view-space
+// normal, tangent and binormal, the view-space position, the vertex colour
+// with its rgb SQUARED, and the model's tangent attribute as a flow direction.
+// The game builds its tangent as handedness * cross(binormal, normal); the
+// tangent this stage is handed is that same product, made when the model was
+// loaded, so it is already square to the normal.
 
-layout(set = 0, binding = 0) uniform TransformsBuffer {
-    mat4 u_WorldViewProjection;
-    mat4 u_WorldView;
-// Direction FROM the surface TO the light, already in view space. The
-// renderer decides what that means: held constant so the light rides with
-// the camera, or a world direction rotated into view space every frame so
-// it stays put while the camera orbits.
-    vec4 u_LightDirVS;
-};
+#include "transforms.glsl"
 
 layout(set = 2, binding = 0) uniform BoneTransforms {
     mat4 u_Bones[256];
@@ -49,8 +46,11 @@ layout(location = 2) out vec2 fs_UV2_VS;
 layout(location = 3) out vec3 fs_Normal_VS;
 layout(location = 4) out vec3 fs_Tangent_VS;
 layout(location = 5) out vec3 fs_BiTangent_VS;
-// Restored for hair: the game's shader multiplies albedo by it directly
+// rgb squared, alpha as authored
 layout(location = 6) out vec4 fs_Color_VS;
+// The direction a strand of hair runs in, view space and not normalised: zero
+// on a mesh that has none
+layout(location = 7) out vec3 fs_Flow_VS;
 
 void main() {
     // Linear blend skinning against the bone palette. Meshes with no skinning
@@ -79,5 +79,17 @@ void main() {
 
     fs_UV_VS  = in_UV;
     fs_UV2_VS = in_UV2;
-    fs_Color_VS = in_Color;
+
+    // The game squares vertex colour on the way in, and every pixel shader of
+    // its reads the squared value:
+    //
+    //   mul o1.xyz, v1.xyzx, v1.xyzx
+    //   mov o1.w, v1.w
+    //
+    // It is where a mesh keeps its painted shading -- the creases of a coat,
+    // the shadow under a fringe -- and unsquared that shading was half as deep
+    // as it is meant to be.
+    fs_Color_VS = vec4(in_Color.rgb * in_Color.rgb, in_Color.a);
+
+    fs_Flow_VS = viewModelMatrix3x3 * (skinMatrix * vec4(in_FlowDirection, 0.0)).xyz;
 }

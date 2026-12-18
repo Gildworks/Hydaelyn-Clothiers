@@ -4,13 +4,8 @@
 // geometry, so a line is always about a pixel wide however close the camera
 // gets and there is nothing to alias into moire in the distance.
 
-layout(set = 0, binding = 0) uniform GridBuffer {
-    mat4 u_ViewProjection;
-    vec4 u_LineColor;
-// x = spacing between lines, y = distance the fade starts,
-// z = distance the grid is gone by, w = half-extent of the plane
-    vec4 u_Params;
-};
+#include "stage.glsl"
+#include "tonemap.glsl"
 
 // How wide a line is, in the pixels this pass renders at. The scene is
 // supersampled and scaled down afterwards, so the renderer passes its
@@ -46,5 +41,15 @@ void main(){
     coverage *= 1.0 - smoothstep(u_Params.y, u_Params.z, distance);
     if (coverage <= 0.002) discard;
 
-    fsout_Color = vec4(u_LineColor.rgb, coverage * u_LineColor.a);
+    // The line is a colour laid over the backdrop, and both are colours as
+    // shown. The scene is not held that way -- it has a tone map still to go
+    // through -- and a mix made in the scene is not the same mix on screen.
+    // So the mix is made as shown, turned into what the scene holds, and
+    // written as whatever the blend (One / InvSrcAlpha) needs to arrive at it
+    // over the backdrop, which is what lies under a line everywhere but in
+    // front of the character's feet.
+    float alpha = coverage * u_LineColor.a;
+    vec3 seen  = toScene(sceneLightOf(mix(u_Backdrop.rgb, u_LineColor.rgb, alpha)));
+    vec3 under = toScene(sceneLightOf(u_Backdrop.rgb));
+    fsout_Color = vec4(seen - (1.0 - alpha) * under, alpha);
 }

@@ -10,7 +10,11 @@
 //               Renders into the weighted-blended OIT targets with depth testing
 //               but no depth writes, discarding what the core pass already drew.
 //
-// The shading itself is identical to the HAIR branch of the standard shader.
+// The pack draws more than the hair on a head: eyebrows, eyelashes and tails are
+// hair.shpk materials too. What tells them apart to the light is g_ShaderID --
+// 3 on head hair, which the game's lighting table lights with its strand model,
+// and 2 on the rest, which it lights like any other surface.
+//
 // Weighted Blended OIT reference: McGuire & Bavoil, JCGT 2013.
 
 layout(location = 0) in vec3 fs_Position_VS;
@@ -20,38 +24,16 @@ layout(location = 3) in vec3 fs_Normal_VS;
 layout(location = 4) in vec3 fs_Tangent_VS;
 layout(location = 5) in vec3 fs_BiTangent_VS;
 layout(location = 6) in vec4 fs_Color_VS;
+layout(location = 7) in vec3 fs_Flow_VS;
 
-// charTexLayout, shared with character_colored.frag. Every binding in it must
-// be declared here with the same type even where hair never reads it, or the
-// pipeline fails validation against the layout rather than at compile time.
-//
 // Hair has no diffuse texture in the game data at all -- only a normal and a
-// mask -- and hair.shpk samples no tile arrays, so bindings 0, 3 and 4 are
-// present for the layout and unread.
-layout(set = 1, binding = 0) uniform texture2D tex_Diffuse;
-layout(set = 1, binding = 1) uniform texture2D tex_Normal;   // b: highlight influence, a: alpha
-layout(set = 1, binding = 2) uniform texture2D tex_Mask;     // r: spec, g: roughness, b: sss, a: light
-layout(set = 1, binding = 3) uniform texture2DArray tex_TileNorm;
-layout(set = 1, binding = 4) uniform texture2DArray tex_TileOrb;
-layout(set = 1, binding = 5) uniform sampler SharedSampler;
-
-layout(set = 1, binding = 6) uniform CharParams {
-    vec4 diffuseMul;
-    vec4 emissiveMul;
-    vec4 secondary;
-    vec4 misc;      // x: alpha multiplier, y: allow translucency, z: has diffuse, w: metalness
-    vec4 roles;     // x: bonus colour role
-    vec4 flags;     // x: sample alpha from UV2 (PART_HAIR) rather than UV1
-// Constants hair.shpk reads directly, by their real ids:
-// x g_AlphaThreshold 0x29AC0223, y g_NormalScale 0xB5545FBB,
-// z vertex alpha blend 0xAD94E254, w LOD bias 0x39551220
-    vec4 hairParams;
-} charParams;
-
-layout(set = 3, binding = 0) uniform CharacterPalette {
-    vec4 colors[9]; // 0 skin, 1 hair, 2 highlight, 3 eye(left), 4 lip,
-// 5 m_OptionColor0, 6 eye(right)
-} palette;
+// mask -- and hair.shpk samples no tile arrays, so those bindings of the shared
+// layout are present and unread.
+//   tex_Normal   b: highlight influence, a: alpha
+//   tex_Mask     r: specular, g: roughness, b: thickness, a: light
+#include "scene.glsl"
+#include "lighting.glsl"
+#include "charparams.glsl"
 
 #ifdef OIT_PASS
 layout(location = 0) out vec4 fsout_Accum;
@@ -59,18 +41,6 @@ layout(location = 1) out float fsout_Revealage;
 #else
 layout(location = 0) out vec4 fsout_Color;
 #endif
-
-layout(set = 0, binding = 0) uniform TransformsBuffer {
-    mat4 u_WorldViewProjection;
-    mat4 u_WorldView;
-// Direction FROM the surface TO the light, already in view space. The
-// renderer decides what that means: held constant so the light rides with
-// the camera, or a world direction rotated into view space every frame so
-// it stays put while the camera orbits.
-    vec4 u_LightDirVS;
-};
-const vec3 LIGHT_COLOR         = vec3(1.0, 0.947, 0.888);
-const vec3 AMBIENT_LIGHT_COLOR = vec3(0.154, 0.203, 0.33);
 
 // How far back a back-facing hair fragment is pushed to break depth ties with
 // a coincident front face. Depth is [0,1] with 0 nearest, so this is a very
@@ -138,11 +108,11 @@ void main(){
     if (outAlpha < charParams.hairParams.x) discard;
 
     // Parts of these hair meshes carry the same card twice with opposite
-    // winding. Back-face culling used to pick one of each pair; drawing
-    // double-sided sends both to the depth test at identical depth, and which
-    // one wins comes down to rasterisation order and float noise -- it settles
-    // when nothing moves and flickers the moment the camera or an animation
-    // does.
+    // winding. A material that hides its back faces has one of each pair
+    // culled; one that does not sends both to the depth test at identical
+    // depth, and which one wins comes down to rasterisation order and float
+    // noise -- it settles when nothing moves and flickers the moment the
+    // camera or an animation does.
     //
     // Nudging back faces fractionally further away breaks the tie the same way
     // every frame, so the front face wins wherever a pair exists and the back
@@ -177,27 +147,51 @@ void main(){
     vec3 bonusColor = (bonusRole <= 0) ? hairColor
     : palette.colors[clamp(bonusRole - 1, 0, 5)].rgb;
 
-    vec3 baseColor = mix(hairColor, bonusColor, bonusInfluence)
+    vec3 albedo = mix(hairColor, bonusColor, bonusInfluence)
     * lightInfluence
-    * fs_Color_VS.rgb
-    * charParams.diffuseMul.rgb;
+    * fs_Color_VS.rgb;
 
-    // The specular mask is SQUARED. The same instruction that squares mask.a
-    // into the light influence squares mask.r alongside it, and only the second
-    // half of that pair had been carried across:
+    // --- Face paint, on the face's own strands ---
+    //
+    // The face variant -- brows and lashes, which read their alpha from UV1
+    // -- reads the face paint where skin does and carries the strands under
+    // it to the paint's colour. Where the paint is heavy they stop being lit
+    // by their own row of the lighting table and take row 0, and the paint
+    // thins them to light from behind as well:
+    //
+    //   mad r2.x, cb5[2].w, v2.z, cb5[3].w ; mov r2.y, v2.w
+    //   sample_indexable r1.y, r2.xyxx, t2.yxzw, s1      the paint's red
+    //   mul r1.z, r1.y, cb4[0].w                         * g_DecalColor.a
+    //   mad r1.y, -cb4[0].w, r1.y, l(1.0) ; mul o1.z, r1.y, <mask.b>
+    //   ge r1.y, r1.z, l(0.75) ; movc o0.w, r1.y, l(0.125490), <g_ShaderID + 32>
+    //   mad r1.xyz, r1.zzzz, <paint colour - albedo>, <albedo>
+    //
+    // (cb5 is g_CustomizeParameter here and cb4 g_DecalColor.) As on skin,
+    // UV that falls off the paint texture reads none of it.
+    float paint = 0.0;
+    if (charParams.flags.x < 0.5){
+        vec2 paintUV = vec2(palette.colors[8].x * fs_UV2_VS.x + palette.colors[8].y, fs_UV2_VS.y);
+        if (all(greaterThanEqual(paintUV, vec2(0.0))) && all(lessThanEqual(paintUV, vec2(1.0)))){
+            paint = clamp(texture(sampler2D(tex_Decal, SharedSampler), paintUV).r * palette.colors[7].a, 0.0, 1.0);
+        }
+    }
+    albedo = mix(albedo, palette.colors[7].rgb, paint) * charParams.diffuseMul.rgb;
+
+    // --- The rest of what hair.shpk writes to the G-buffer ---
+    //
+    // The specular channel is the mask's red SQUARED; roughness and thickness
+    // are its green and blue as they stand:
     //
     //   mul r1.xy, r1.xwxx, r1.xwxx          mask.r^2 and mask.a^2
-    //   dp3 o1.x, r1.xxxx, l(0.298910, ...)  the specular G-buffer channel
-    vec3  specColorMap  = vec3(maskSample.r * maskSample.r);
-    float roughCombined = clamp(maskSample.g, 0.0, 1.0);
-    vec3  emissive      = charParams.emissiveMul.rgb;
+    //   dp3 o1.x, r1.xxxx, l(0.298910, ...)
+    //   mov o1.yz, r1.yyzy
+    float specularMask = maskSample.r * maskSample.r;
 
-    // --- Shading (unchanged; only its inputs moved to the live path) ---
-    vec3 N = normalize(fs_Normal_VS);
+    // The three basis vectors are normalised and used as they come
+    vec3 Ngeo = normalize(fs_Normal_VS);
     vec3 T = normalize(fs_Tangent_VS);
     vec3 B = normalize(fs_BiTangent_VS);
-    T = normalize(T - N * dot(N, T));
-    mat3 TBN = mat3(T, B, N);
+
     // Normal, transliterated. Note the game does NOT rescale xy to [-1,1]: it
     // subtracts 0.5 and leaves the half-length vector, so the implied z uses
     // 0.25 rather than 1.0. g_NormalScale then scales xy only, AFTER z is
@@ -213,47 +207,72 @@ void main(){
     vec2 rawNXY = normalSample.xy - 0.5;
     float nz = sqrt(max(0.25 - dot(rawNXY, rawNXY), 0.000001));
     vec3 n_ts = normalize(vec3(rawNXY * charParams.hairParams.y, nz));
-    N = normalize(TBN * n_ts);
+    vec3 N = normalize(mat3(T, B, Ngeo) * n_ts);
 
+    // The fifth target is which way the strand runs: the model's flow
+    // direction laid flat on the surface, and the normal itself where the mesh
+    // has no flow to give.
+    //
+    //   two cross products of the normal with v7, normalised
+    //   dp3 r0.y, v7, v7 ; ge r0.y, l(0.0), r0.y ; movc <normal>, <that>
+    vec3 strand = N;
+    if (dot(fs_Flow_VS, fs_Flow_VS) > 0.0){
+        vec3 along = fs_Flow_VS - N * dot(N, fs_Flow_VS);
+        if (dot(along, along) > 1e-10) strand = normalize(along);
+    }
+
+    // --- The light pass ---
+    //
+    // A card seen from behind is lit by the normal it was given, like one seen
+    // from the front: no pixel shader in hair.shpk reads which way a face is
+    // turned.
     vec3 V = normalize(-fs_Position_VS);
     vec3 L = normalize(u_LightDirVS.xyz);
-    vec3 H = normalize(L + V);
-    // Two-sided lighting. Hair draws with culling off, so a card can be seen
-    // from either side, and its normal only describes one of them.
+
+    ShaderType type = shaderType((paint >= 0.75) ? 0 : int(charParams.misc.w + 0.5));
+
+    LitSurface surface;
+    surface.N         = N;
+    surface.V         = V;
+    surface.albedo    = albedo;
+    surface.specular  = specularMask;
+    surface.roughness = clamp(maskSample.g, 0.0, 1.0);
+    surface.channelZ  = maskSample.b * (1.0 - paint);
+    surface.strand    = strand;
+
+    LightBuffers light = directionalLight(type, surface, L);
+    vec3 lightDiffuse  = light.diffuse * LIGHT_COLOR;
+    vec3 lightSpecular = light.specular * LIGHT_SPECULAR;
+
+    // --- The composite, as hair.shpk's second pass makes it ---
     //
-    // Flipping the normal on back faces is the obvious fix and the wrong one:
-    // gl_FrontFacing is constant per primitive, so on a curved shell -- where
-    // neighbouring triangles face opposite ways -- it makes shading jump at
-    // every triangle edge and the hair breaks into hard-edged patches. Taking
-    // the magnitude instead lights both sides identically and stays continuous
-    // straight across the facing boundary.
-    float NdotL = abs(dot(N,L));
-    float NdotH = abs(dot(N,H));
+    // The diffuse colour is the albedo with the material's sheen, lit by the
+    // diffuse light and six tenths of the ambient:
+    //
+    //   mad r4.xyz, <ambient>, l(0.6, 0.6, 0.6, 0), <diffuse light>
+    //
+    // and everything specular -- the light's and the surroundings' -- is scaled
+    // by the specular mask and by how light the hair itself is, so a pale head
+    // shines more than a dark one:
+    //
+    //   mad r0.y, lum(albedo), l(2.0), l(1.0)
+    //   mul r0.x, r0.y, <mask.r squared>
+    float metalness = metalnessOf(type, surface.channelZ);
+    vec3  F0 = mix(vec3(0.04), albedo, metalness);
+    vec3  around = surroundings(F0, surface.roughness, N, V, lightDiffuse);
 
-    float roughHair     = max(roughCombined, 0.60);
-    float shininessHair = mix(64.0, 128.0, clamp(1.0 - roughHair, 0.0, 1.0));
-    float specBP        = pow(NdotH, shininessHair);
-    vec3  specularTerm  = specBP * specColorMap * 0.02;
+    vec3  irradiance = AMBIENT_LIGHT * AMBIENT_GEAR + lightDiffuse;
+    vec3  colour = (albedo + sheenOf(albedo, charParams.sheen.xyz, N, V)) * (1.0 - metalness);
+    float shine  = specularMask * (1.0 + 2.0 * luminance(albedo));
 
-    vec3 diffuseTerm = NdotL * baseColor;
-    vec3 ambient     = AMBIENT_LIGHT_COLOR * baseColor;
-
-    vec3 lightingLinear = ambient + (diffuseTerm * LIGHT_COLOR) + (specularTerm * LIGHT_COLOR) + emissive;
-
-    // Tone map + gamma (identical to the standard shader). The accumulation
-    // deliberately happens on the encoded color: every pass in this renderer
-    // blends in gamma space on a UNorm target, and mixing spaces would make
-    // the composited fringes visibly darker than the core they extend.
-    float maxWhite = 2.5;
-    vec3 conv = lightingLinear * (1.0 + (lightingLinear / vec3(maxWhite * maxWhite)));
-    vec3 toneMapped = conv / (1.0 + lightingLinear);
-    bvec3 cutoff = lessThan(toneMapped, vec3(0.0031308));
-    vec3 higher = vec3(1.055) * pow(toneMapped, vec3(1.0/2.4)) - vec3(0.055);
-    vec3 lower  = toneMapped * vec3(12.92);
-    vec3 finalSRGB = mix(higher, lower, cutoff);
+    // The scene holds the square root of light, as the game's does, and is
+    // tone mapped once, when it is resolved (encoding.glsl, resolve.frag). The
+    // fringes are accumulated in that encoding too, which is the one the
+    // game's own blended pass mixes them in.
+    vec3 lit = toScene(irradiance * colour + (lightSpecular + around) * shine);
 
     #ifdef HAIR_CORE
-    fsout_Color = vec4(finalSRGB, 1.0);
+    fsout_Color = vec4(lit, 1.0);
     #endif
     #ifdef OIT_PASS
     // Depth-based weight (McGuire & Bavoil eq. 10 variant). Nearer fragments
@@ -263,7 +282,7 @@ void main(){
             pow(1.0 - gl_FragCoord.z * 0.9, 3.0),
             1e-2, 3e3);
 
-    fsout_Accum = vec4(finalSRGB * outAlpha, outAlpha) * w;
+    fsout_Accum = vec4(lit * outAlpha, outAlpha) * w;
     fsout_Revealage = outAlpha;
     #endif
 }

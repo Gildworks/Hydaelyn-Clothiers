@@ -1,17 +1,16 @@
 #version 450
 
-// Live shading for the character-colour material families: skin, iris and
-// tattoo. These have no colorset. What the CPU bake did for them was composite
-// the player's chosen colours into the diffuse map, texel by texel, and that is
-// all this shader does instead -- with the colours arriving as uniforms.
+// The character-colour material families that are surfaces: skin and iris.
+// These have no colorset; their colours are the player's, arriving as one
+// shared palette buffer, so changing skin, hair or eye colour is a write to
+// that buffer and nothing rebuilds. (Hair is hair.frag. Markings -- tattoos,
+// scars, war paint -- are not a surface at all: marking.frag draws them and
+// this shader mixes them into the skin's colour.)
 //
-// The consequence worth the work: changing skin, hair or eye colour is a write
-// to one shared uniform buffer. Nothing rebuilds, nothing re-uploads.
-//
-// The maths below is a transcription of the corresponding branches of the
-// framework's ModelTexture.GetShaderMapper, followed by the same lighting the
-// baked path applies. It is deliberately faithful rather than improved: any
-// difference from the baked output is a porting bug, not a choice.
+// Each family is the game's own shader pack carried across. The first half of
+// main() works out what the pack's G-buffer pass writes; the light pass turns
+// that into light (lighting.glsl, shared with every other surface); and the end
+// of main() composes it the way the pack's second pass does.
 //
 // Which family runs is fixed at pipeline creation, as in character_live.frag.
 
@@ -19,7 +18,6 @@ layout(constant_id = 0) const int SHADER_PACK = 2;
 
 const int PACK_IRIS   = 1;
 const int PACK_SKIN   = 2;
-const int PACK_TATTOO = 4;
 
 layout(location = 0) in vec3 fs_Position_VS;
 layout(location = 1) in vec2 fs_UV_VS;
@@ -31,110 +29,49 @@ layout(location = 5) in vec3 fs_BiTangent_VS;
 // Iris selects between the left and right eye colour with COLOR.xy
 layout(location = 6) in vec4 fs_Color_VS;
 
-// Raw game textures. Skin and iris carry a diffuse; tattoo does not.
-layout(set = 1, binding = 0) uniform texture2D tex_Diffuse;
-layout(set = 1, binding = 1) uniform texture2D tex_Normal;
-layout(set = 1, binding = 2) uniform texture2D tex_Mask;
-// The shared 64-layer tile arrays, which skin samples exactly as gear does
-layout(set = 1, binding = 3) uniform texture2DArray tex_TileNorm;
-layout(set = 1, binding = 4) uniform texture2DArray tex_TileOrb;
-layout(set = 1, binding = 5) uniform sampler SharedSampler;
+#include "scene.glsl"
+#include "lighting.glsl"
+#include "charparams.glsl"
 
-layout(set = 1, binding = 6) uniform CharParams {
-    vec4 diffuseMul;    // material's diffuse colour constant, linearised
-    vec4 emissiveMul;   // material's emissive colour constant, linearised
-    vec4 secondary;     // iris: the sclera colour constant, linearised
-// x: alpha multiplier, y: allow translucency, z: has diffuse, w: metalness const
-    vec4 misc;
-// x: bonus colour role, y: bonus blends (1) or replaces (0),
-// z: second bonus role, w: is hrothgar
-    vec4 roles;
-// x: hair reads its alpha from UV2 rather than UV1 (unused by these packs)
-// y: skin's lip roughness multiplier, 0x3632401A (cb0[3].w)
-    vec4 flags;
-// Shared with hair.frag, which declares the same buffer up to here:
-// x g_AlphaThreshold 0x29AC0223, y g_NormalScale 0xB5545FBB,
-// z vertex alpha blend 0xAD94E254, w LOD bias 0x39551220
-    vec4 hairParams;
-// iris.shpk constants, by their real ids. See the iris block in main().
-// x iris size 0x37DEA328 (cb0[12].w), yz limbal ring inner/outer radius
-// 0xE18398AE (cb0[7].zw), w option-colour influence 0x29253809 (cb0[13].w)
-    vec4 irisA;
-// xy ring edge softness 0x5B608CFE (cb0[8].xy),
-// zw sclera skin-tint range 0x1A60F60E (cb0[8].zw)
-    vec4 irisB;
-// xyz limbal ring colour override 0x58DE06E2 (cb0[5].xyz), squared;
-// all-zero means "unset", which is what selects the option colour instead.
-// w left/right ring strength blend 0x285F72D2 (cb0[13].y)
-    vec4 irisRing;
-// skin.shpk's tile detail: xy scale 0x2E60B071 (cb0[7].xy),
-// zw unused
-    vec4 tileA;
-// x layer index 0x4255F2F4 (cb0[10].z), y strength 0x12C6AC9F (cb0[10].w),
-// z LOD bias 0x6421DD30 (cb0[19].x)
-    vec4 tileB;
-} charParams;
-
-// The player's palette, shared by every character material and rewritten in
-// place when a colour changes. Roles index into it; a role of 0 means the
-// material does not use a bonus colour at all.
-// skin.shpk's g_SamplerDecal: the face paint, bound on the face's skin and
-// blank black on every other material
-layout(set = 1, binding = 7) uniform texture2D tex_Decal;
-
-layout(set = 3, binding = 0) uniform CharacterPalette {
-    vec4 colors[9];     // 0 skin, 1 hair, 2 highlight, 3 eye(left), 4 lip,
-// 5 m_OptionColor0, 6 eye(right),
-// 7 face paint colour (g_DecalColor, strength in a),
-// 8 face paint U scale and offset in xy
-//
-// Slot 5 is one value the game presents under different
-// names per race -- a limbal ring on Au Ra, an ear clasp
-// on Elezen, facial markings otherwise. iris.shpk and
-// charactertattoo.shpk both read it.
-} palette;
-
+// The shader is compiled twice. As it stands it draws the surface. With
+// SSS_LIGHT it runs first, into a target of its own, and writes only the
+// diffuse light on the surface: that is what the game blurs to make skin soft
+// (sssblur.frag), and the surface reads the blurred light back when it is
+// drawn.
+#ifdef SSS_LIGHT
+// rgb: diffuse light; a: the shader type id plus one
+layout(location = 0) out vec4 fsout_Light;
+// r: how far from the eye, in metres
+layout(location = 1) out vec4 fsout_Depth;
+#else
 // What the eyelid shadow pass left for this frame (occlusion.frag): x and y
 // the two factors, and the depth they were drawn at. Cleared to one and to the
 // far plane, so a pixel no shadow touched reads as no change.
 layout(set = 4, binding = 0) uniform texture2D tex_Occlusion;
 layout(set = 4, binding = 1) uniform texture2D tex_OcclusionDepth;
 layout(set = 4, binding = 2) uniform sampler OcclusionSampler;
+// And what the marking pass left (marking.frag): a marking's albedo and how
+// much of the skin's it replaces, and how far from the eye it was drawn.
+// Cleared to nothing.
+layout(set = 4, binding = 3) uniform texture2D tex_Marking;
+layout(set = 4, binding = 4) uniform texture2D tex_MarkingDepth;
+
+// The scattered light, as the first compilation of this shader wrote it and
+// the blur left it
+layout(set = 5, binding = 0) uniform texture2D tex_SssLight;
+layout(set = 5, binding = 1) uniform texture2D tex_SssDepth;
+layout(set = 5, binding = 2) uniform sampler SssSampler;
 
 layout(location = 0) out vec4 fsout_Color;
+#endif
 
-layout(set = 0, binding = 0) uniform TransformsBuffer {
-    mat4 u_WorldViewProjection;
-    mat4 u_WorldView;
-// Direction FROM the surface TO the light, already in view space. The
-// renderer decides what that means: held constant so the light rides with
-// the camera, or a world direction rotated into view space every frame so
-// it stays put while the camera orbits.
-    vec4 u_LightDirVS;
-};
-const vec3 LIGHT_COLOR         = vec3(1.0, 0.947, 0.888);
-const vec3 AMBIENT_LIGHT_COLOR = vec3(0.154, 0.203, 0.33);
 
-// ModelTexture's shared tuning constants. These are the framework's inventions
-// rather than the game's, so each one is a candidate for removal as its pack is
-// transliterated -- EYE_SPECULAR went that way when iris turned out to read a
-// real material constant. METAL_MULTIPLIER and SKIN_SPEC_MUL were already
-// declared and never used.
-const float METAL_FLOOR      = 0.1;
-const vec3  BODY_FUR_MUL     = vec3(0.4);
+// The eye's catchlight is a sphere map scaled by a value the client sets per
+// character with its camera light (g_InstanceParameter.m_CameraLight.m_Rim.w).
+// Like the light's own colours it is the scene's to choose, not the
+// material's, and is set here by eye.
+const float EYE_CATCHLIGHT   = 0.5;
 
-vec3 fresnelSchlick(float cosTheta, vec3 F0){ return F0 + (1.0 - F0) * pow(1.0 - cosTheta, 5.0); }
-
-vec3 toneMapGamma(vec3 lightingLinear){
-    float maxWhite = 2.5;
-    vec3 conv = lightingLinear * (1.0 + (lightingLinear / vec3(maxWhite * maxWhite)));
-    vec3 toneMapped = conv / (1.0 + lightingLinear);
-
-    bvec3 cutoff = lessThan(toneMapped, vec3(0.0031308));
-    vec3 higher = vec3(1.055) * pow(toneMapped, vec3(1.0 / 2.4)) - vec3(0.055);
-    vec3 lower  = toneMapped * vec3(12.92);
-    return mix(higher, lower, cutoff);
-}
 
 // Soft light, which is how skin composes roughness against the tile orb --
 // the same construction character.shpk uses.
@@ -269,17 +206,20 @@ void main(){
         diffuseSample = texture(sampler2D(tex_Diffuse, SharedSampler), diffuseUV, lodBias);
     }
 
-    vec3  diffuse   = diffuseSample.rgb;
-    float alpha     = diffuseSample.a;
-    vec3  specular  = vec3(1.0);
-    vec3  emissive  = vec3(0.0);
-    float roughness = 0.0;
-    float metalness = 0.0;
-    float occlusion = 1.0;
+    // What the pack's G-buffer pass writes, gathered as it is worked out
+    vec3  diffuse      = diffuseSample.rgb;     // o2: albedo
+    float alpha        = diffuseSample.a;
+    float specularMask = 0.0;                   // o1.x
+    float roughness    = 0.0;                   // o1.y
+    float thirdChannel = 0.0;                   // o1.z
+    int   typeId       = 0;                     // o0.w, less 32
+    // The eye's own glow, which its second pass adds
+    vec3  glow         = vec3(0.0);
 
     // ===== SKIN =====
     if (SHADER_PACK == PACK_SKIN){
-        metalness = charParams.misc.w;
+        //   ftoi r0.x, cb0[2].w ; iadd r0.x, l(32), r0.x      g_ShaderID
+        typeId = int(charParams.misc.w + 0.5);
 
         // Transliterated from skin.shpk. cb5 is g_CustomizeParameter, so
         // cb5[0].xyz is the skin colour and cb5[1].xyz the lip colour:
@@ -297,8 +237,18 @@ void main(){
         // is sRGB and the game linearises it before anything else touches it.
         diffuse = diffuse * diffuse;
 
+        // skin.shpk is three shaders, picked by the material's shader key
+        // 0x380CAED0, and what is written here is the face's (0xF5673524, or
+        // no key). A Hrothgar's skin (0x57FF3B64) differs from it in three
+        // places and every race's body and the Au Ra tail (0x2BDB45F1) in
+        // three others, each marked below. Which pixel shader each key
+        // reaches was read from the package's node table: face 72, body 78,
+        // Hrothgar 82, in their first render context.
+        bool furred = charParams.roles.w > 0.5;
+        bool body   = charParams.flags.z > 0.5;
+
         float skinInfluence = normalSample.b;
-        diffuse *= mix(vec3(1.0), palette.colors[0].rgb, skinInfluence);
+        if (!furred) diffuse *= mix(vec3(1.0), palette.colors[0].rgb, skinInfluence);
 
         float bonusInfluence = normalSample.a;
 
@@ -309,7 +259,16 @@ void main(){
         //   add r0.z, cb0[3].w, l(-1.000000)
         //   mad r0.z, r3.w, r0.z, l(1.000000)       mix(1, cb0[3].w, that)
         //   mul r0.z, r0.z, r3.y                    * mask.g
-        float lipTerm = bonusInfluence * roleColor(charParams.roles.x).a;
+        //
+        // Only the face has lips. Fur's roughness and the body's are the
+        // mask's green as it stands (`sqrt r0.w, r3.y` in the body shader,
+        // where the face has the three lines above), and neither touches the
+        // lip colour. The normal map's alpha is one all over a body, so taking
+        // the face's line there made every body a lip: smoothed to seven
+        // tenths of its roughness, and much shinier than the face above it.
+        float lipTerm = (charParams.roles.y > 0.5)
+        ? bonusInfluence * roleColor(charParams.roles.x).a
+        : 0.0;
 
         // Specular is the mask's red modulated by VERTEX COLOUR BLUE, which was
         // going nowhere:
@@ -332,8 +291,14 @@ void main(){
         //   sample_b r3.xy, r2.xyzx, t6, s2, r0.w
         //   sample_b r2.xyzw, r2.xyzx, t5, s2, r0.w
         //   add      r2.xyzw, r2.xyzw, l(-1, -0.5, -1, -1)
+        //
+        // Fur and the body tile against the FIRST set:
+        //
+        //   mul      r4.xy, v2.xyxx, cb0[7].xyxx     (Hrothgar)
+        //   mul      r1.xy, v2.xyxx, cb0[7].xyxx     (body)
         vec2  tileScale = charParams.tileA.xy;
-        vec2  tileUV    = fs_UV2_VS * tileScale;
+        vec2  tileSet   = (furred || body) ? fs_UV_VS : fs_UV2_VS;
+        vec2  tileUV    = tileSet * tileScale;
         float tileLayer = clamp(trunc(charParams.tileB.x), 0.0, 63.0);
 
         // The LOD comes from the tiling scale, not the fragment footprint. As
@@ -343,8 +308,8 @@ void main(){
         float tileBias = max(log2(min(tileScale.x, tileScale.y) * 0.0078125), 0.0)
         + charParams.tileB.z;
         float tGrow = exp2(tileBias);
-        vec2  tdx = dFdx(fs_UV2_VS) * tileScale * tGrow;
-        vec2  tdy = dFdy(fs_UV2_VS) * tileScale * tGrow;
+        vec2  tdx = dFdx(tileSet) * tileScale * tGrow;
+        vec2  tdy = dFdy(tileSet) * tileScale * tGrow;
 
         vec2 tileN = textureGrad(sampler2DArray(tex_TileNorm, SharedSampler),
                 vec3(tileUV, tileLayer), tdx, tdy).xy - 0.5;
@@ -356,8 +321,19 @@ void main(){
         //
         //   mul r1.w, r5.z, cb0[10].w
         //   mul r1.w, r1.w, v1.w
+        //
+        // On fur the vertex alpha counts only where the mask's blue is short
+        // of one -- where there is fur to have a grain:
+        //
+        //   ge r0.w, <mask.b>, l(1.0) ; movc r0.w, r0.w, l(0), v1.w
+        //
+        // On the body the normal map's alpha scales it as well:
+        //
+        //   mul r2.z, <normal.a>, v1.w ; mul r2.w, <normal.b>, cb0[10].w
+        float tileReach = (furred && maskSample.b >= 1.0) ? 0.0 : fs_Color_VS.a;
+        if (body) tileReach *= normalSample.a;
         float tileStrength =
-        clamp(skinInfluence * charParams.tileB.y * fs_Color_VS.a, 0.0, 1.0);
+        clamp(skinInfluence * charParams.tileB.y * tileReach, 0.0, 1.0);
 
         tileOrb = mix(vec4(1.0, 0.5, 1.0, 1.0), tileOrb, tileStrength);
 
@@ -371,7 +347,16 @@ void main(){
         // and fur blends, which is where the game puts it.
         skinTileAlbedo = tileOrb.b;
 
-        specular = vec3(maskSample.r * fs_Color_VS.b * tileOrb.a);
+        specularMask = maskSample.r * fs_Color_VS.b * tileOrb.a;
+
+        // The third channel is the mask's blue: how thick the skin is to light
+        // coming from behind. A furred type thins it further by the tile.
+        //
+        //   add  r0.y, -r3.z, l(1.0) ; mad r0.y, -r0.y, r2.x, l(1.0)
+        //   movc o1.z, <FurLength above zero>, r0.y, r3.z
+        thirdChannel = (shaderType(typeId).furLength > 0.0)
+        ? 1.0 - (1.0 - maskSample.b) * tileOrb.r
+        : maskSample.b;
         roughness = softLight(
                 clamp(maskSample.g * mix(1.0, charParams.flags.y, lipTerm), 0.0, 1.0),
                 tileOrb.g);
@@ -383,14 +368,28 @@ void main(){
                 // colour's own alpha, which is cb5[1].w.
                 diffuse = mix(diffuse, bonus.rgb, lipTerm);
             } else {
-                // Replace mode: hrothgar fur, optionally two-toned
-                vec3 furColor = bonus.rgb;
+                // Hrothgar fur. The coat's colour runs from the hair colour
+                // to the highlight colour by the mask's alpha, and it is a
+                // TINT on the diffuse texture, as the skin colour is -- taken
+                // up by the normal map's alpha and then given way to the skin
+                // colour by its blue:
+                //
+                //   add r0.xyz, -cb5[2].xyzx, cb5[3].xyzx
+                //   mad r0.xyz, <mask.a>, r0.xyzx, cb5[2].xyzx     hair -> highlight
+                //   mad r0.xyz, <normal.a>, r0 - 1, l(1, 1, 1, 0)  1 -> that
+                //   mad r0.xyz, <normal.b>, cb5[0] - r0, r0        -> skin
+                //   mul r0.xyz, r0.xyzx, <diffuse squared>
+                //
+                // What stood here replaced the texture with four tenths of
+                // the coat colour wherever the alpha outran the blue, which
+                // was the framework's guess at this and kept none of the
+                // texture's markings.
+                vec3 coat = bonus.rgb;
                 if (charParams.roles.z > 0.5){
-                    furColor = mix(furColor, roleColor(charParams.roles.z).rgb, maskSample.a);
+                    coat = mix(coat, roleColor(charParams.roles.z).rgb, maskSample.a);
                 }
-                furColor *= BODY_FUR_MUL;
-                float delta = clamp(bonusInfluence - skinInfluence, 0.0, 1.0);
-                diffuse = mix(diffuse, furColor, delta);
+                vec3 tint = mix(vec3(1.0), coat, bonusInfluence);
+                diffuse *= mix(tint, palette.colors[0].rgb, skinInfluence);
             }
         }
 
@@ -426,8 +425,9 @@ void main(){
         if (charParams.misc.y < 0.5) alpha = (alpha < 1.0) ? 0.0 : 1.0;
         // Hrothgar skin is always opaque; its fur mask would otherwise cut holes
         if (charParams.roles.w > 0.5) alpha = 1.0;
-
-        emissive = charParams.emissiveMul.rgb;
+        // Cut out, not drawn at nothing: a fragment left in would still hide
+        // whatever is behind it
+        if (alpha <= 0.0) discard;
     }
     // ===== IRIS =====
     // Transliterated from iris.shpk pixel shader 6 -- the G-buffer shader this
@@ -540,55 +540,35 @@ void main(){
         //
         //   dp3 o1.x, cb0[1].xyzx, l(0.298910, 0.586610, 0.114480, 0.000000)
         //   mov o1.y, r2.y                                   mask.g
-        roughness = maskSample.g;
-        specular  = vec3(charParams.secondary.a);
-        alpha     = 1.0;
+        roughness    = maskSample.g;
+        specularMask = charParams.secondary.a;
+        alpha        = 1.0;
+
+        // The third channel is a material constant, and the type a fixed 47:
+        //
+        //   mov o0.w, l(0.184314)
+        //   mov o1.z, cb0[13].z
+        thirdChannel = charParams.sheen.w;
+        typeId       = 15;
+
+        // --- The glow, from iris.shpk's second pass ---
+        //
+        // The material's emissive colour where the mask's red says, carried
+        // toward the option colour by a constant, and then toward the limbal
+        // ring's colour wherever the ring is:
+        //
+        //   mul r2.xyz, cb0[3].xyzx, cb0[3].xyzx ; mul r2.xyz, <mask.r>, r2.xyzx
+        //   mul r3.xyz, <mask.r>, <option colour>
+        //   mad r3.xyz, r3.xyzx, cb0[14].yyyy, -r2.xyzx
+        //   mad r2.xyz, cb0[14].xxxx, r3.xyzx, r2.xyzx
+        //   mad r1.xyz, <ring colour>, cb0[13].xxxx, -r2.xyzx
+        //   mad r0.yzw, <ring>, r1.xxyz, r2.xxyz
+        //
+        // So a limbal ring is not only painted on the iris: it is a light.
+        glow = charParams.emissiveMul.rgb * maskSample.r;
+        glow = mix(glow, maskSample.r * optionColor * charParams.irisGlow.y, charParams.irisGlow.x);
+        glow = mix(glow, ringColor * charParams.irisGlow.z, ringMix);
     }
-    // ===== TATTOO =====
-    // Transliterated from charactertattoo.shpk pixel shader 1, which is what
-    // mt_c0101f0001_etc_b resolves to through its one shader key. The pack is
-    // 22 instructions and appears in NO pass but the two G-buffer ones, and
-    // writes only SV_Target2 -- it is a decal into albedo, nothing else.
-    else {
-        //   mad r0.z, v1.w, r0.y, l(-0.001000)
-        //   lt  r0.z, r0.z, l(0.000000)
-        //   discard_nz r0.z
-        //
-        // The mesh covers the whole face and its normal map is transparent
-        // almost everywhere -- alpha averages 0.08 -- so this discard is what
-        // confines it to the markings themselves.
-        alpha = normalSample.a * fs_Color_VS.a;
-        if (alpha < 0.001) discard;
-
-        // The base is the VERTEX COLOUR, mixed toward the character's tattoo
-        // colour by the normal's blue:
-        //
-        //   add r1.xyz, -v1.xyzx, cb3[6].xyzx
-        //   mad r1.xyz, r0.xxxx, r1.xyzx, v1.xyzx
-        //
-        // The framework's mapper used a fixed dark brown "mole colour" as the
-        // base instead, which is its own invention -- the game has no such
-        // constant. On this face the vertex colour is white, so the markings
-        // read as tattoo colour over a white highlight rather than over brown.
-        //
-        // cb3[6] is m_OptionColor0, the same slot iris.shpk reads for the
-        // limbal ring: in the game those are ONE colour, not two.
-        diffuse = mix(fs_Color_VS.rgb, palette.colors[5].rgb, normalSample.b);
-
-        // g_DiffuseColor, already squared when the constant was read. The role
-        // switch that used to choose between the tattoo and highlight colours
-        // came from the framework; this shader reads one slot unconditionally.
-        diffuse *= charParams.diffuseMul.rgb;
-
-        // Not carried across yet: the facepaint decal. The shader samples a
-        // second texture at UV2 with m_MainColor.w and m_MeshColor.w scaling
-        // and offsetting the U -- an atlas selector -- and blends toward
-        // g_DecalColor by decal.r * g_DecalColor.w * (0.7 + 0.3 * its own
-        // luminance). This material binds no decal texture, so the term is
-        // zero here, and the same sampler is what skin and gear need for their
-        // decal paths.
-    }
-
     // --- TBN & normal ---
     vec3 N;
     if (SHADER_PACK == PACK_IRIS){
@@ -609,8 +589,7 @@ void main(){
         vec3  n_ts   = normalize(vec3(rawNXY * charParams.hairParams.y, nz));
         N = normalize(mat3(Tg, Bg, Ng) * n_ts);
     } else {
-        vec3 T = normalize(Tg - Ng * dot(Ng, Tg));
-        mat3 TBN = mat3(T, Bg, Ng);
+        mat3 TBN = mat3(Tg, Bg, Ng);
 
         // Skin scales the normal's XY, and not by g_NormalScale the way hair
         // and iris do -- by the SKIN COLOUR'S ALPHA, faded in by vertex colour
@@ -649,10 +628,6 @@ void main(){
     }
 
     vec3 L = normalize(u_LightDirVS.xyz);
-    vec3 H = normalize(L + V);
-
-    float NdotL = max(dot(N, L), 0.0);
-    float NdotH = max(dot(N, H), 0.0);
 
     // The eyelid's shadow. The game multiplies it into the G-buffer wherever
     // the shadow mesh passes the depth test, which is wherever it lies in
@@ -663,64 +638,148 @@ void main(){
     // the finished picture: the eye goes dark under the lid and keeps its
     // catchlight.
     ivec2 pixel = ivec2(gl_FragCoord.xy);
+
+    // How far from the eye this is, in metres. The model is drawn larger than
+    // life, and the world-view matrix carries the scale.
+    float metres = -fs_Position_VS.z / length(u_WorldView[0].xyz);
+
+    #ifndef SSS_LIGHT
+    // A marking over this surface -- a tattoo, a scar, war paint -- replaces
+    // that much of its albedo and touches nothing else. The game blends it
+    // into the G-buffer's albedo target, which holds square roots, so the mix
+    // is made between the roots:
+    //
+    //   sqrt o2.xyz, <the marking's colour> ; mov o2.w, <its alpha>
+    //
+    // The marking's own mesh floats a millimetre off the face, and on some
+    // faces sinks a little under it, so it belongs to this fragment if it was
+    // drawn within a centimetre or so of it, either side.
+    vec4 marking = texelFetch(sampler2D(tex_Marking, OcclusionSampler), pixel, 0);
+    if (marking.a > 0.0
+        && abs(texelFetch(sampler2D(tex_MarkingDepth, OcclusionSampler), pixel, 0).r - metres) < 0.015){
+        vec3 root = mix(sqrt(max(diffuse, vec3(0.0))), marking.rgb, marking.a);
+        diffuse = root * root;
+    }
+
     if (texelFetch(sampler2D(tex_OcclusionDepth, OcclusionSampler), pixel, 0).r <= gl_FragCoord.z){
         vec2 shade = texelFetch(sampler2D(tex_Occlusion, OcclusionSampler), pixel, 0).xy;
         diffuse  *= shade.x * shade.x;
-        specular *= shade.y;
+        specularMask *= shade.y;
+    }
+    #endif
+
+    // --- The light pass ---
+    ShaderType type = shaderType(typeId);
+
+    LitSurface surface;
+    surface.N         = N;
+    surface.V         = V;
+    surface.albedo    = diffuse;
+    surface.specular  = specularMask;
+    surface.roughness = clamp(roughness, 0.0, 1.0);
+    surface.channelZ  = thirdChannel;
+    surface.strand    = Ng;
+
+    LightBuffers light = directionalLight(type, surface, L);
+    vec3 lightDiffuse  = light.diffuse * LIGHT_COLOR;
+    vec3 lightSpecular = light.specular * LIGHT_SPECULAR;
+
+    // --- The light that scatters under the surface ---
+    #ifdef SSS_LIGHT
+    if (!scattersUnderSurface(type)) discard;
+    fsout_Light = vec4(lightDiffuse, float(typeId) + 1.0);
+    fsout_Depth = vec4(metres, 0.0, 0.0, 1.0);
+    #else
+    // Where the type scatters, the diffuse light is not this fragment's own
+    // but what the blur made of it and its neighbours'. The first pass drew
+    // the nearest scattering surface at each pixel, so the answer is there
+    // for this fragment only if it IS that surface -- the same type, at the
+    // same distance.
+    if (scattersUnderSurface(type)){
+        vec4  scattered = texelFetch(sampler2D(tex_SssLight, SssSampler), pixel, 0);
+        float drawnAt   = texelFetch(sampler2D(tex_SssDepth, SssSampler), pixel, 0).r;
+        if (int(scattered.a + 0.5) - 1 == typeId && abs(drawnAt - metres) < 0.003){
+            lightDiffuse = scattered.rgb;
+        }
     }
 
-    vec3 baseColor = diffuse;
-    float roughCombined = clamp(roughness, 0.0, 1.0);
+    float metalness = metalnessOf(type, thirdChannel);
+    vec3  F0 = mix(vec3(0.04), diffuse, metalness);
+    vec3  around = surroundings(F0, surface.roughness, N, V, lightDiffuse);
 
-    // Body and surface reflection are accumulated apart, because they behave
-    // differently through transparency -- see the composition at the end.
-    vec3 bodyLinear = vec3(0.0);
-    vec3 specLinear = vec3(0.0);
+    // --- The composite, as each pack's second pass makes it ---
+    vec3 lit = vec3(0.0);
+    if (SHADER_PACK == PACK_SKIN){
+        // The ambient is leaned a fifth of the way toward the skin's own
+        // colour and brought back to the brightness it had, so what reaches a
+        // shadow is tinted by the skin around it; skin then takes three
+        // quarters of it, where gear takes six tenths.
+        //
+        //   mad r5.xyz, -<ambient>, 1, <albedo> ; mad r5.xyz, r5, l(0.2), <ambient>
+        //   div r0.z, lum(<ambient>), lum(r5) ; mul r5.xyz, r0.zzzz, r5.xyzx
+        //   movc r0.w, ..., l(0.85), l(0.75)
+        //   mad r3.xyz, r5.xyzx, <that>, <diffuse light>
+        vec3 ambient = mix(AMBIENT_LIGHT, diffuse, 0.2);
+        ambient *= luminance(AMBIENT_LIGHT) / max(luminance(ambient), 0.0001);
+        vec3 irradiance = ambient * AMBIENT_SKIN + lightDiffuse;
 
-    // --- Lighting, matching the baked path's branches for these packs ---
-    if (SHADER_PACK == PACK_IRIS){
-        float roughEye = clamp(mix(roughCombined, 0.15, 0.5), 0.10, 0.22);
-        float shininessEye = mix(160.0, 300.0, clamp(1.0 - roughEye, 0.0, 1.0));
+        // The sheen's strength is the material's constant times vertex blue
+        //
+        //   mul r0.w, v1.z, cb0[11].z
+        vec3 sheen = sheenOf(diffuse,
+                vec3(fs_Color_VS.b * charParams.sheen.x, charParams.sheen.yz), N, V);
+        vec3 colour = (diffuse + sheen) * (1.0 - metalness);
 
-        float specStrength = clamp(max(max(specular.r, specular.g), specular.b), 0.0, 1.0);
-        vec3  F0_eye_base = mix(vec3(0.05), vec3(5.0), specStrength);
-        vec3  F0_eye      = mix(F0_eye_base, specular, specStrength * 0.3);
-        vec3  F_eye       = fresnelSchlick(max(dot(H, V), 0.0), F0_eye);
+        // Everything specular is scaled by the specular mask and by how light
+        // the skin is: a dark skin keeps most of its highlight, a pale one
+        // gets half as much again.
+        //
+        //   mad r1.x, lum(albedo), l(0.8), l(0.7)
+        //   mul r0.x, r0.x, r1.x
+        float shine = specularMask * (0.7 + 0.8 * luminance(diffuse));
 
-        vec3 specularTerm = pow(NdotH, shininessEye) * F_eye * 1.2;
-        vec3 diffuseTerm  = NdotL * baseColor;
-        vec3 ambient      = AMBIENT_LIGHT_COLOR * baseColor * 0.5;
-        bodyLinear = ambient + (diffuseTerm * LIGHT_COLOR) + emissive;
-        specLinear = specularTerm * LIGHT_COLOR;
+        lit = irradiance * colour + (lightSpecular + around) * shine;
     } else {
-        // Skin and tattoo both use the wrapped-diffuse skin model; tattoo rides
-        // on skin geometry and reads wrong under anything harder.
-        float roughSkin = max(roughCombined, 0.55);
-        float shininessSkin = mix(8.0, 128.0, clamp(1.0 - roughSkin, 0.0, 1.0));
-        vec3  specTint = clamp(specular, 0.0, 1.0);
+        // g_DiffuseColor comes in here, in the second pass, and only on the
+        // diffuse side:
+        //
+        //   mul r12.xyz, cb0[0].xyzx, cb0[0].xyzx ; mul r11.xyz, r11.xyzx, r12.xyzx
+        vec3 colour = diffuse * charParams.diffuseMul.rgb * (1.0 - metalness);
+        vec3 irradiance = AMBIENT_LIGHT * AMBIENT_SKIN + lightDiffuse;
 
-        float wrap = 1.0;
-        float diffuseWrap = max((dot(N, L) + wrap) / (1.0 + wrap), 0.0);
-        diffuseWrap = diffuseWrap * diffuseWrap;
+        // The catchlight. Over the highlight the light pass gives it, the eye
+        // reflects a painted one -- a layer of the sphere map, looked up by
+        // the normal -- brighter where the eye is lit and dimmer over the
+        // white of the eye than over the iris:
+        //
+        //   sample_l r3.xyz, <N.xy, cb0[4].w>, t7 ; mul r3.xyz, r3.xyzx, r3.xyzx
+        //   mul r3.xyz, r3.xyzx, cb4[3].wwww
+        //   dp3_sat r2.w, <diffuse light>, luma ; mad r2.w, r2.w, l(1.1), l(0.7)
+        //   mad r0.x, <mask.b>, l(0.6), l(0.4)
+        vec3 catchlight = (charParams.specColor.w >= 0.0)
+        ? sphereMap(N, charParams.specColor.w) : vec3(1.0);
+        catchlight *= EYE_CATCHLIGHT
+        * (0.7 + 1.1 * clamp(luminance(lightDiffuse), 0.0, 1.0))
+        * (0.4 + 0.6 * maskSample.b);
 
-        vec3 specularTerm = pow(NdotH, shininessSkin) * specTint * 0.025;
-        vec3 diffuseTerm  = diffuseWrap * baseColor;
-        vec3 ambient      = AMBIENT_LIGHT_COLOR * baseColor;
-        bodyLinear = ambient + (diffuseTerm * LIGHT_COLOR) + emissive;
-        specLinear = specularTerm * LIGHT_COLOR;
+        // The glow is brighter in a bright place -- up to ten times -- and is
+        // never dimmer than the light already on the eye:
+        //
+        //   add r2.w, lum(<ambient>), l(-0.02) ; mul_sat l(3.571429)
+        //   mad r2.w, r2.w, l(9.0), l(1.0)
+        //   max r0.w, lum(<irradiance>), l(1.0)
+        glow *= 1.0 + 9.0 * clamp((luminance(AMBIENT_LIGHT) - 0.02) * 3.571429, 0.0, 1.0);
+        glow *= max(luminance(irradiance), 1.0);
+
+        // All specular light is scaled by g_SpecularColor, in full colour
+        lit = irradiance * colour
+        + (lightSpecular + around) * charParams.specColor.rgb
+        + catchlight + glow;
     }
 
-    vec3 bodySRGB = toneMapGamma(bodyLinear);
-    vec3 fullSRGB = toneMapGamma(bodyLinear + specLinear);
-
-    // Premultiplied output; the pipeline blends One / InvSrcAlpha.
-    //
-    // A surface reflection is not attenuated by how transparent the material
-    // is, but straight alpha blending scales the whole colour, highlight
-    // included. So the body fades with alpha and the highlight rides on top at
-    // full strength. At alpha 1 this is exactly the old result, which is most
-    // of what these packs are.
-    vec3 premultiplied = bodySRGB * alpha + (fullSRGB - bodySRGB);
-
-    fsout_Color = vec4(premultiplied, alpha);
+    // Premultiplied; the pipeline blends One / InvSrcAlpha. The scene holds
+    // the square root of light and is tone mapped once, when it is resolved
+    // (encoding.glsl, resolve.frag).
+    fsout_Color = vec4(toScene(lit) * alpha, alpha);
+    #endif
 }

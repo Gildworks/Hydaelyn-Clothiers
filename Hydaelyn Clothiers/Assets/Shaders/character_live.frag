@@ -15,13 +15,15 @@
 //
 // Row layout (32 half-floats), confirmed against Penumbra's ColorTableRow:
 //   0-2 diffuse | 4-6 specular | 8-10 emissive | 12-14 sheen | 16 roughness
-//   18 metalness | 19 anisotropy | 24 shader id | 25 tile index (x64)
-//   26 tile alpha | 27 sphere map | 28-31 tile UV transform (UU UV VU VV)
+//   18 metalness | 19 view-dependent blend | 21 sphere map strength
+//   24 shader id | 25 tile index (x64) | 26 tile alpha | 27 sphere map layer
+//   28-31 tile UV transform (UU UV VU VV)
 //
 // The game lights none of this here: character.shpk's opaque pass writes a
 // G-buffer, and directionallighting.shpk plus the material's own composite pass
-// light it afterwards. This shader does all three in one draw, with the app's
-// single light and a stand-in for the zone's reflection probes.
+// light it afterwards. This shader does all three in one draw: it works out
+// what the G-buffer would hold, hands that to the light pass (lighting.glsl),
+// and composes the result as the material's second pass does.
 
 layout(location = 0) in vec3 fs_Position_VS;
 layout(location = 1) in vec2 fs_UV_VS;
@@ -80,90 +82,28 @@ layout(set = 1, binding = 9) uniform ColorSetRows {
 
 layout(location = 0) out vec4 fsout_Color;
 
-layout(set = 0, binding = 0) uniform TransformsBuffer {
-    mat4 u_WorldViewProjection;
-    mat4 u_WorldView;
-// Direction FROM the surface TO the light, already in view space. The
-// renderer decides what that means: held constant so the light rides with
-// the camera, or a world direction rotated into view space every frame so
-// it stays put while the camera orbits.
-    vec4 u_LightDirVS;
-};
-const vec3 LIGHT_COLOR         = vec3(1.0, 0.947, 0.888);
-const vec3 AMBIENT_LIGHT_COLOR = vec3(0.154, 0.203, 0.33);
+#include "scene.glsl"
+#include "lighting.glsl"
 
-// How bright highlights and reflections are against the surface under them is
-// a LIGHTING choice, not a material one, and the game treats it that way: every
-// light carries its own specular colour beside its diffuse one
-// (g_LightParam.m_DiffuseColor / m_SpecularColor, the character camera light's
-// m_CameraLight.m_DiffuseSpecular.xy), and every probe its own
-// g_AmbientParam.reflectionScale. Those change per zone and per cutscene, so
-// there is no one right value to copy; these are set by eye. Everything the
-// material contributes stays the game's own numbers.
-const vec3  LIGHT_SPECULAR   = LIGHT_COLOR * 1.5;
-const float REFLECTION_SCALE = 1.25;
-
-// What reflections reflect. The game samples its zone's reflection probes
-// (g_SamplerReflectionArray, a cube array picked per location); there is no zone
-// here, so this is a plain studio instead: a bright overhead, a paler band round
-// the horizon, a dark floor. The contrast between them is what reads as metal --
-// a mirror in a room of one colour just looks like paint.
-const vec3 STUDIO_ZENITH  = vec3(0.80, 0.82, 0.86);
-const vec3 STUDIO_HORIZON = vec3(0.50, 0.49, 0.47);
-const vec3 STUDIO_FLOOR   = vec3(0.05, 0.045, 0.04);
-
-// The studio's radiance along a view-space direction. Up is the WORLD's up,
-// carried into view space like the normals are, so the room stays put while the
-// camera orbits and the reflections slide across the surface.
-//
-// The game reads a blurrier mip of its probe the rougher the surface is:
-//
-//   add r1.w, -r6.w, l(1.0)
-//   mad r2.w, -r1.w, r1.w, l(1.0)
-//   mul r2.w, r2.w, l(6.0)          lod = 6 * (1 - (1 - roughness)^2)
-//
-// This room has no mips, so the same curve widens its edges instead.
-vec3 studioRadiance(vec3 dirVS, vec3 upVS, float roughness){
-    float t    = dot(dirVS, upVS);
-    float blur = 1.0 - (1.0 - roughness) * (1.0 - roughness);
-    float edge = mix(0.03, 1.0, blur);
-    vec3 sky = mix(STUDIO_HORIZON, STUDIO_ZENITH, clamp(t, 0.0, 1.0));
-    return mix(STUDIO_FLOOR, sky, smoothstep(-edge, edge, t));
-}
-
-vec3 fresnelSchlick(float cosTheta, vec3 F0){ return F0 + (1.0 - F0) * pow(1.0 - cosTheta, 5.0); }
-
-vec3 toneMapGamma(vec3 lightingLinear){
-    float maxWhite = 2.5;
-    vec3 conv = lightingLinear * (1.0 + (lightingLinear / vec3(maxWhite * maxWhite)));
-    vec3 toneMapped = conv / (1.0 + lightingLinear);
-
-    bvec3 cutoff = lessThan(toneMapped, vec3(0.0031308));
-    vec3 higher = vec3(1.055) * pow(toneMapped, vec3(1.0/2.4)) - vec3(0.055);
-    vec3 lower  = toneMapped * vec3(12.92);
-    return mix(higher, lower, cutoff);
-}
-
-#ifdef GLASS
-// toneMapGamma, backwards: what light a pixel already in the picture stands
-// for. The tone curve is t = L (1 + L / w^2) / (1 + L), a quadratic in L.
-vec3 sceneLight(vec3 encoded){
-    bvec3 cutoff = lessThan(encoded, vec3(0.04045));
-    vec3 higher = pow((encoded + vec3(0.055)) / vec3(1.055), vec3(2.4));
-    vec3 lower  = encoded / vec3(12.92);
-    vec3 t = mix(higher, lower, cutoff);
-
-    float w2 = 2.5 * 2.5;
-    vec3 b = vec3(1.0) - t;
-    return (sqrt(b * b + 4.0 * t / w2) - b) * (0.5 * w2);
-}
-#endif
 
 // Pre-Dawntrail colorset tables carry no roughness or metalness slot, so those
 // two values are derived differently. Specialised at pipeline creation rather
 // than branched per fragment: the renderer keeps one live pipeline per variant
 // and routes batches by shader pack.
 layout(constant_id = 0) const int COLORSET_LEGACY = 0;
+
+// A material that fades by its alpha is drawn in two parts. Where it is whole
+// it is a solid like any other, and is drawn as one, depth and all. Where it
+// thins out -- the tip of a feather, the hem of a veil -- it is blended over
+// what is already there and leaves the depth buffer alone, so the soft edge of
+// one card cannot hide the card behind it. Drawn in one part, with depth, that
+// is exactly what happened: every feather was outlined in whatever lay behind
+// the whole collar.
+layout(constant_id = 1) const int BLEND_PART = 0;
+const int PART_WHOLE  = 0;
+const int PART_CORE   = 1;
+const int PART_FRINGE = 2;
+const float WHOLE_ALPHA = 0.999;
 
 
 // Everything one point in the index map resolves to. Tile parameters are NOT
@@ -178,7 +118,7 @@ struct RowValues {
     vec2  legacy;        // characterlegacy only -- x: half 3, specular power; y: half 7, specular strength
     float rough;
     float metal;
-    float aniso;
+    float sphere;        // half 21: how strongly the row's sphere map shows
 };
 
 
@@ -197,18 +137,49 @@ ivec2 rowPairOf(vec2 uv, out float blend){
 }
 
 
+// How far between the pair a point sits once the view is taken into account.
+//
+// Where the first row's half 19 is above zero, the factor mixing the pair is
+// scaled by a Fresnel term built from the BASE normal -- so which of the two
+// rows a surface leans toward changes with the angle it is seen at. It is how
+// a shot silk or a beetle-wing lacquer is authored: two rows, and a number
+// saying how sharply one gives way to the other toward the edge.
+//
+//   lt  r0.z, l(0.0), r0.w              half19 > 0
+//   div r0.w, l(1.0), r0.w
+//   dp3 r1.w, r13.xyzx, r6.xyzx         dot(baseN, V)
+//   add r1.w, -|r1.w|, l(1.0)
+//   log/mul/exp                         pow(1 - |NdotV|, 1 / half19)
+//   add r0.w, -r0.w, l(1.0)
+//   mul r0.w, r0.w, r0.y                blend *= that
+//
+// The scaled factor is what the game then looks the table up with, for every
+// column -- diffuse, specular, roughness, metalness, the lot -- and what it
+// mixes the two rows' tiles by. `edge` is 1 - |NdotV| for the base normal.
+//
+// Gated to the modern pack: the term was read out of character.shpk, and
+// half 19 in a legacy table is whatever the framework's upgrade left there.
+float viewBlend(int firstRow, float blend, float edge){
+    float sharpness = (COLORSET_LEGACY == 1) ? 0.0 : colorset.rows[firstRow * 8 + 4].w;
+    if (sharpness > 0.0) blend *= 1.0 - pow(max(edge, 0.0), 1.0 / sharpness);
+    return blend;
+}
+
+
 // The game samples the table texture at a fractional row with a linear filter,
 // which interpolates between the two row texel centres -- arithmetically the
 // same mix this performs against the buffer.
-RowValues resolveRow(vec2 uv){
+RowValues resolveRow(vec2 uv, float edge){
     float blend;
     ivec2 rows = rowPairOf(uv, blend);
+    blend = viewBlend(rows.x, blend, edge);
 
     vec4 v0 = mix(colorset.rows[rows.x * 8 + 0], colorset.rows[rows.y * 8 + 0], blend);
     vec4 v1 = mix(colorset.rows[rows.x * 8 + 1], colorset.rows[rows.y * 8 + 1], blend);
     vec4 v2 = mix(colorset.rows[rows.x * 8 + 2], colorset.rows[rows.y * 8 + 2], blend);
     vec4 v3 = mix(colorset.rows[rows.x * 8 + 3], colorset.rows[rows.y * 8 + 3], blend);
     vec4 v4 = mix(colorset.rows[rows.x * 8 + 4], colorset.rows[rows.y * 8 + 4], blend);
+    vec4 v5 = mix(colorset.rows[rows.x * 8 + 5], colorset.rows[rows.y * 8 + 5], blend);
 
     RowValues r;
     r.diffuse  = v0.rgb;
@@ -222,7 +193,7 @@ RowValues resolveRow(vec2 uv){
     r.diffuseScale = (COLORSET_LEGACY == 1) ? 1.0 : v2.w;
     r.sheen        = (COLORSET_LEGACY == 1) ? vec3(0.0) : v3.xyz;
     r.legacy       = (COLORSET_LEGACY == 1) ? vec2(v0.w, v1.w) : vec2(0.0);
-    r.aniso    = v4.w;
+    r.sphere       = (COLORSET_LEGACY == 1) ? 0.0 : v5.y;
 
     if (COLORSET_LEGACY == 1){
         // characterlegacy.shpk converts SE's gloss to roughness outright, and
@@ -330,39 +301,10 @@ void main(){
         diffuseTex = texture(sampler2D(tex_Diffuse, SharedSampler), fs_UV_VS).rgb;
     }
 
-    // --- Colorset row lookup, averaged over the fragment footprint ---
-    //
-    // The index map names a material per texel, so it cannot be filtered:
-    // averaging a texel naming row 4 with one naming row 6 yields row 5, a third
-    // material neither neighbour asked for. That is why IndexSampler is point and
-    // why its mip chain is decimated rather than box filtered.
-    //
-    // Filtering still has to happen somewhere, or minified gear degenerates into
-    // per-fragment row roulette and breaks up into row-coloured speckle. The
-    // baked path resolves rows at texel density and filters the resulting
-    // colours; this does the same thing per fragment -- resolve at four points
-    // across the footprint and average the RESULTS, never the indices.
-    vec2 duv = 0.25 * fwidth(fs_UV_VS);
-    RowValues r0 = resolveRow(fs_UV_VS + vec2(-duv.x, -duv.y));
-    RowValues r1 = resolveRow(fs_UV_VS + vec2( duv.x, -duv.y));
-    RowValues r2 = resolveRow(fs_UV_VS + vec2(-duv.x,  duv.y));
-    RowValues r3 = resolveRow(fs_UV_VS + vec2( duv.x,  duv.y));
-
-    vec3  rowDiffuse  = 0.25 * (r0.diffuse  + r1.diffuse  + r2.diffuse  + r3.diffuse);
-    vec3  rowSpecular = 0.25 * (r0.specular + r1.specular + r2.specular + r3.specular);
-    float rowSpecTint = 0.25 * (r0.specTint + r1.specTint + r2.specTint + r3.specTint);
-    float rowDiffuseScale = 0.25 * (r0.diffuseScale + r1.diffuseScale + r2.diffuseScale + r3.diffuseScale);
-    vec3  rowSheen    = 0.25 * (r0.sheen + r1.sheen + r2.sheen + r3.sheen);
-    vec2  rowLegacy   = 0.25 * (r0.legacy + r1.legacy + r2.legacy + r3.legacy);
-    vec3  rowEmissive = 0.25 * (r0.emissive + r1.emissive + r2.emissive + r3.emissive);
-    float rowRough    = 0.25 * (r0.rough + r1.rough + r2.rough + r3.rough);
-    float rowMetal    = 0.25 * (r0.metal + r1.metal + r2.metal + r3.metal);
-
-    // --- Base normal, which the tile blend below depends on ---
+    // --- Base normal, which the row blend and the tile blend depend on ---
     vec3 Ngeo = normalize(fs_Normal_VS);
     vec3 T = normalize(fs_Tangent_VS);
     vec3 B = normalize(fs_BiTangent_VS);
-    T = normalize(T - Ngeo * dot(Ngeo, T));
     mat3 TBN = mat3(T, B, Ngeo);
 
     // g_NormalScale scales xy only, AFTER z is derived from the unscaled pair --
@@ -378,30 +320,64 @@ void main(){
 
     vec3 V = normalize(-fs_Position_VS);
 
-    // --- The row blend is VIEW DEPENDENT ---
+    // What the view-dependent row blend is driven by (viewBlend)
+    float viewEdge = 1.0 - abs(dot(normalize(TBN * baseN), V));
+
+    // --- Colorset row lookup, averaged over the fragment footprint ---
     //
-    // Where the colorset's half 19 is non-zero, the factor mixing the pair is
-    // itself scaled by a Fresnel term built from the BASE normal -- so which of
-    // the two rows a surface leans toward changes with viewing angle:
+    // The index map names a material per texel, so it cannot be filtered:
+    // averaging a texel naming row 4 with one naming row 6 yields row 5, a third
+    // material neither neighbour asked for. That is why IndexSampler is point and
+    // why its mip chain is decimated rather than box filtered.
     //
-    //   lt  r0.z, l(0.0), r0.w              half19 > 0
-    //   div r0.w, l(1.0), r0.w
-    //   dp3 r1.w, r13.xyzx, r6.xyzx         dot(baseN, V)
-    //   add r1.w, -|r1.w|, l(1.0)
-    //   log/mul/exp                         pow(1 - |NdotV|, 1 / half19)
-    //   add r0.w, -r0.w, l(1.0)
-    //   mul r0.w, r0.w, r0.y                blend *= that
-    //
-    // Nothing in this shader resembled it before.
+    // Filtering still has to happen somewhere, or minified gear degenerates into
+    // per-fragment row roulette and breaks up into row-coloured speckle. The
+    // baked path resolves rows at texel density and filters the resulting
+    // colours; this does the same thing per fragment -- resolve at four points
+    // across the footprint and average the RESULTS, never the indices.
+    vec2 duv = 0.25 * fwidth(fs_UV_VS);
+    RowValues r0 = resolveRow(fs_UV_VS + vec2(-duv.x, -duv.y), viewEdge);
+    RowValues r1 = resolveRow(fs_UV_VS + vec2( duv.x, -duv.y), viewEdge);
+    RowValues r2 = resolveRow(fs_UV_VS + vec2(-duv.x,  duv.y), viewEdge);
+    RowValues r3 = resolveRow(fs_UV_VS + vec2( duv.x,  duv.y), viewEdge);
+
+    vec3  rowDiffuse  = 0.25 * (r0.diffuse  + r1.diffuse  + r2.diffuse  + r3.diffuse);
+    vec3  rowSpecular = 0.25 * (r0.specular + r1.specular + r2.specular + r3.specular);
+    float rowSpecTint = 0.25 * (r0.specTint + r1.specTint + r2.specTint + r3.specTint);
+    float rowDiffuseScale = 0.25 * (r0.diffuseScale + r1.diffuseScale + r2.diffuseScale + r3.diffuseScale);
+    vec3  rowSheen    = 0.25 * (r0.sheen + r1.sheen + r2.sheen + r3.sheen);
+    vec2  rowLegacy   = 0.25 * (r0.legacy + r1.legacy + r2.legacy + r3.legacy);
+    vec3  rowEmissive = 0.25 * (r0.emissive + r1.emissive + r2.emissive + r3.emissive);
+    float rowRough    = 0.25 * (r0.rough + r1.rough + r2.rough + r3.rough);
+    float rowMetal    = 0.25 * (r0.metal + r1.metal + r2.metal + r3.metal);
+    float rowSphere   = 0.25 * (r0.sphere + r1.sphere + r2.sphere + r3.sphere);
+
+    // The pair at the fragment itself, for what cannot be averaged: which
+    // tile, which shader type, which sphere map
     float centreBlend;
     ivec2 rows = rowPairOf(fs_UV_VS, centreBlend);
-    // Gated to the modern pack: this term was read out of character.shpk, and
-    // half 19 in a legacy table is whatever the framework's upgrade left there.
-    float aniso = (COLORSET_LEGACY == 1) ? 0.0 : colorset.rows[rows.x * 8 + 4].w;
-    if (aniso > 0.0){
-        float ndv = abs(dot(normalize(TBN * baseN), V));
-        centreBlend *= 1.0 - pow(max(1.0 - ndv, 0.0), 1.0 / aniso);
-    }
+    centreBlend = viewBlend(rows.x, centreBlend, viewEdge);
+
+    // --- The row's shader type ---
+    //
+    // Half 24 is the row's shader id, and 32 plus it is the lighting type id
+    // the material writes into the G-buffer. It cannot be blended, so the game
+    // takes it from whichever row of the pair the point leans toward:
+    //
+    //   lt   r3.w, l(0.5), <blend>
+    //   movc r3.w, r3.w, <row 1's>, <row 0's>
+    //   add  r3.w, r3.w, l(0.1) ; ftou ; iadd l(32)
+    //
+    // The id picks the record the light pass lights the surface by
+    // (scene.glsl) -- most rows are 0, the plain one, but a row can ask to be
+    // lit from behind, or as a surface that scatters under itself, or as fur.
+    // characterlegacy.shpk writes a fixed 44, the legacy type.
+    int typeId = (COLORSET_LEGACY == 1)
+    ? 12
+    : int(colorset.rows[((centreBlend > 0.5) ? rows.y : rows.x) * 8 + 6].x + 0.1);
+    ShaderType type = shaderType(typeId);
+    bool scatters = type.backScatterPower > 0.0 || type.furLength > 0.0
+    || type.useSubSurfaceRate > 0.0;
 
     // --- Tile material, evaluated for BOTH rows ---
     //
@@ -454,12 +430,16 @@ void main(){
     //   mul r1.xyw, r1.xyw, v1.zzzz  specular *= vertexColor.b
     //   mul r1.xyw, r2.wwww, r1.xyw  specular *= orb.a
     //
-    // The game selects between this and a flat 1.0 by a flag read from
-    // g_ShaderTypeParameter, a structured buffer keyed on the row's shader id.
-    // That buffer is not available here, so the common branch is taken.
+    // Where the row's shader type scatters light, the mask's blue is not
+    // occlusion: it is how thick the surface is, it goes to the G-buffer's
+    // third channel in place of the metalness, and the albedo is left alone.
+    //
+    //   lt r9.xyw, l(0), (BackScatterPower, UseSubSurfaceRate, FurLength)
+    //   or r9.x, r9.x, r9.w ; or r9.x, r9.x, r9.y
+    //   movc r6.xyzw, r9.xxxx, (albedo, mask.b), (albedo * occlusion^2, half 18)
     float occTerm = mix(liveParams.misc2.x, 1.0, occlusion);
     vec3 baseColor = diffuseTex * rowDiffuse
-    * (occTerm * occTerm) * tileOrb.b * fs_Color_VS.g;
+    * (scatters ? 1.0 : occTerm * occTerm) * tileOrb.b * fs_Color_VS.g;
     vec3 specColorMap = vec3(specMask * specMask) * rowSpecular
     * tileOrb.a * fs_Color_VS.b;
 
@@ -519,7 +499,16 @@ void main(){
     specColorMap = vec3(specMask * specMask) * rowSpecular * tileOrb.a;
     #endif
     vec3 emissive = rowEmissive * liveParams.emissiveMul.rgb;
-    float metalness = clamp(rowMetal, 0.0, 1.0);
+
+    // The G-buffer's third channel: metalness, or the thickness above. Fur
+    // thins it further by the tile:
+    //
+    //   add r0.w, -r6.w, l(1.0) ; mad r0.w, -r0.w, <orb.r>, l(1.0)
+    //   movc r0.w, <fur>, r0.w, r6.w
+    //   mul o1.z, <1 - decal>, r0.w
+    float thirdChannel = scatters ? occlusion : clamp(rowMetal, 0.0, 1.0);
+    if (type.furLength > 0.0) thirdChannel = 1.0 - (1.0 - thirdChannel) * tileOrb.r;
+    float metalness = (COLORSET_LEGACY == 1) ? 0.0 : metalnessOf(type, thirdChannel);
 
     // Alpha policy: opacity lives in the normal's blue channel
     float outAlpha = clamp(normalSample.b * liveParams.misc.x, 0.0, 1.0);
@@ -584,15 +573,28 @@ void main(){
         outAlpha = cover;
     }
 
+    // What covers nothing of its pixel is not drawn, and does not hide what
+    // is behind it either. A material that is not translucent is cut out at
+    // its threshold, the way the game's opaque pass cuts it (a discard below
+    // g_AlphaThreshold; the multiplier on alpha above is one over that
+    // threshold). A translucent one, and the pack that fades as a whole, are
+    // blended, and only a fragment that would add nothing goes. Sheer fabric
+    // over skin is left alone: the game never discards there.
+    if (through == 0){
+        if (outAlpha < ((liveParams.misc.y < 0.5) ? 1.0 : 0.004)) discard;
+    } else if (through == THROUGH_BLEND){
+        if (outAlpha < 0.004) discard;
+    }
+    if (BLEND_PART == PART_CORE   && outAlpha <  WHOLE_ALPHA) discard;
+    if (BLEND_PART == PART_FRINGE && outAlpha >= WHOLE_ALPHA) discard;
+
     // --- Lighting ---
     // (V is already established above -- the row blend needs it.)
     vec3 L = normalize(u_LightDirVS.xyz);
-    vec3 H = normalize(L + V);
 
     float NdotL = max(dot(N,L),0.0);
     // Both passes take NdotV unsigned
     float NdotV = abs(dot(N,V));
-    float NdotH = max(dot(N,H),0.0);
 
     // The colorset's specular is a MULTIPLIER on the lit specular, in full
     // colour and unclamped -- not a reflectance, and not a scalar either.
@@ -620,33 +622,26 @@ void main(){
     // highlight.
     vec3  F0_base = mix(vec3(0.04), baseColor, metalness);
 
-    // The highlight is directionallighting.shpk's, term for term: GGX over
-    // alpha = roughness^2, Smith-Schlick with UE4's k, Schlick's Fresnel on
-    // V.H, and the pi a light's colour leaves out of its units.
-    //
-    //   mul r2.y, r2.w, r2.w ; max 0.001        a = roughness^2
-    //   a^2 / (pi * (NdotH^2 (a^2 - 1) + 1)^2)
-    //   add r2.y, r2.w, l(1.0) ; * r2.y ; * 0.125    k = (roughness + 1)^2 / 8
-    //   NdotL / (NdotL (1 - k) + k) * |NdotV| / (|NdotV| (1 - k) + k)
-    //   F0 + (1 - F0) * (1 - saturate(V.H))^5
-    //   D F G / (4 NdotL |NdotV|), then * pi * NdotL, capped at 100
-    //
-    // What stood here was a normalised Blinn-Phong over alpha = roughness,
-    // tuned by eye before the light pass had been read. Squaring roughness
-    // makes a mid-rough surface glossier than that did, and the pi makes every
-    // highlight brighter. The shadowing term is what keeps silhouettes from
-    // drawing a white line: it goes to zero with NdotV at the same rate as the
-    // denominator does.
-    float VdotH = clamp(dot(V, H), 0.0, 1.0);
-    float a  = max(roughness * roughness, 0.001);
-    float a2 = a * a;
-    float d  = NdotH * NdotH * (a2 - 1.0) + 1.0;
-    float D  = a2 / (3.14159265 * d * d);
-    float k  = (roughness + 1.0) * (roughness + 1.0) * 0.125;
-    float G  = (NdotL / (NdotL * (1.0 - k) + k)) * (NdotV / (NdotV * (1.0 - k) + k));
-    vec3  F  = fresnelSchlick(VdotH, F0_base);
-    float facing = NdotL * NdotV;
-    vec3  brdf = (facing > 0.0) ? D * F * G / (4.0 * facing) : vec3(0.0);
+    // The light itself is directionallighting.shpk's, branch for branch, and
+    // lives in lighting.glsl where every surface shares it. The legacy pack
+    // has a composite of its own further down and takes only the cosine.
+    LitSurface surface;
+    surface.N         = N;
+    surface.V         = V;
+    surface.albedo    = baseColor;
+    surface.specular  = luminance(specColorMap);
+    surface.roughness = roughness;
+    surface.channelZ  = thirdChannel;
+    surface.strand    = Ngeo;
+
+    LightBuffers light;
+    if (COLORSET_LEGACY == 1){
+        light.diffuse  = vec3(NdotL);
+        light.specular = vec3(0.0);
+    } else {
+        light = directionalLight(type, surface, L);
+    }
+    vec3 lightDiffuse = light.diffuse * LIGHT_COLOR;
 
     // The material's composite then leans a non-metal's highlight toward its
     // albedo by the row's half 7, before the specular colour scales it:
@@ -655,7 +650,7 @@ void main(){
     //   mad r4.xyz, r1.zzzz, (albedo - 1), 1
     //   mul r0.xyz, r0.xyzx, r4.xyzx
     vec3 tint = mix(vec3(1.0), baseColor, (1.0 - metalness) * rowSpecTint);
-    vec3 specularTerm = min(brdf * 3.14159265 * NdotL, vec3(100.0)) * tint * specColorMap;
+    vec3 specularTerm = light.specular * tint * specColorMap;
 
     // --- Metalness ---
     //
@@ -722,16 +717,41 @@ void main(){
     //
     // dims it where the character's light doesn't reach, down to 35%:
     //
-    //   mul_sat r1.w, r1.w, l(3.0)              saturate(3 * NdotL)
+    //   mul_sat r1.w, r1.w, l(3.0)              saturate(3 * the mean diffuse light)
     //   mad r1.w, r1.w, l(0.65), l(0.35)
     //
     // and scales it by the specular colour along with the highlight.
-    vec3  upVS = normalize(mat3(u_WorldView) * vec3(0.0, 1.0, 0.0));
     vec3  R = reflect(-V, N);
-    float edgeOn = pow(1.0 - min(NdotV, 1.0), 5.0);
-    vec3  reflectance = F0_base + (max(vec3(1.0 - roughness), F0_base) - F0_base) * edgeOn;
-    float reached = 0.35 + 0.65 * clamp(3.0 * NdotL, 0.0, 1.0);
-    vec3  reflection = reflectance * studioRadiance(R, upVS, roughness) * reached * specColorMap;
+    vec3  reflection = surroundings(F0_base, roughness, N, V, lightDiffuse) * specColorMap;
+
+    // --- Sphere map ---
+    //
+    // A row can name a layer of the sphere map array (half 27) and a strength
+    // for it (half 21): a reflection painted as if seen in a ball, looked up
+    // by the way the surface faces the eye. The composite reads it one of two
+    // ways by the strength's sign. Above zero it is ADDED, at eight tenths of
+    // the strength, on top of everything and with no specular colour in it --
+    // a painted glint. Below zero it is a stencil: the highlight and the
+    // reflection are both multiplied toward it.
+    //
+    //   ne r0.w, <half 21>, l(0.0)
+    //   movc r3.z, <blend above a half>, <row 1's half 27>, <row 0's>
+    //   mad r3.xy, N.xyxx, l(0.5, -0.5, 0, 0), l(0.5, 0.5, 0, 0)
+    //   sample_l r3.xyz, r3.xyzx, t11 ; mul r3.xyz, r3.xyzx, r3.xyzx
+    //   mul r5.xyz, <half 21>, r3 ; mul r5.xyz, r5, l(0.8)       the glint
+    //   mad r3.xyz, -<half 21>, (r3 - 1), l(1.0)                 the stencil
+    vec3 sphereGlint = vec3(0.0);
+    if (rowSphere != 0.0 && COLORSET_LEGACY != 1){
+        float layer = colorset.rows[((centreBlend > 0.5) ? rows.y : rows.x) * 8 + 6].w;
+        vec3  ball  = (layer >= 0.0) ? sphereMap(N, layer) : vec3(1.0);
+        if (rowSphere > 0.0){
+            sphereGlint = 0.8 * rowSphere * ball;
+        } else {
+            vec3 stencil = mix(vec3(1.0), ball, -rowSphere);
+            specularTerm *= stencil;
+            reflection   *= stencil;
+        }
+    }
 
     // --- Legacy lighting ---
     //
@@ -788,7 +808,8 @@ void main(){
         float phong = pow(clamp(dot(R, L), 0.000001, 1.0), power) * terminator;
         specularTerm = F * phong * legacyStrength;
 
-        vec3 probe = studioRadiance(R, upVS, 8.0 / (power + 9.0)) * 0.679061 * reached * tileOrb.r;
+        float reached = 0.35 + 0.65 * clamp(3.0 * NdotL, 0.0, 1.0);
+        vec3 probe = studioRadiance(R, 8.0 / (power + 9.0)) * 0.679061 * reached * tileOrb.r * REFLECTION_SCALE;
         reflection = F * (avgF * avgF) * probe * legacyStrength;
     }
 
@@ -835,37 +856,43 @@ void main(){
         vec3 lensEdge  = vec3(pow(1.0 - facing, max(rowSheen.z, 0.01)));
         vec3 lensColor = sheenBase + rowSheen.x * sheenTint * lensEdge;
 
-        vec3 light  = AMBIENT_LIGHT_COLOR + max(dot(Nlens, L), 0.0) * LIGHT_COLOR;
-        vec3 behind = sceneLight(texelFetch(sampler2D(tex_Scene, SceneSampler), ivec2(gl_FragCoord.xy), 0).rgb);
+        vec3 lensLight = AMBIENT_LIGHT * AMBIENT_GEAR + max(dot(Nlens, L), 0.0) * LIGHT_COLOR;
+        //   sample r0.yzw, uv, t2 (g_SamplerFinalColor) ; squared
+        vec3 behind = fromScene(texelFetch(sampler2D(tex_Scene, SceneSampler), ivec2(gl_FragCoord.xy), 0).rgb);
 
         float mirror = 0.04 + (max(1.0 - roughness, 0.04) - 0.04)
         * pow(1.0 - min(abs(dot(Nlens, V)), 1.0), 5.0);
-        vec3 surroundings = mirror * studioRadiance(reflect(-V, Nlens), upVS, roughness) * specColorMap;
+        vec3 mirrored = mirror * studioRadiance(reflect(-V, Nlens), roughness) * specColorMap;
 
-        fsout_Color = vec4(toneMapGamma(lensColor * mix(behind, light, outAlpha)
-        + surroundings * REFLECTION_SCALE), 1.0);
+        fsout_Color = vec4(toScene(lensColor * mix(behind, lensLight, outAlpha)
+        + mirrored * REFLECTION_SCALE), 1.0);
         return;
     }
     #endif
 
-    vec3 diffuseTerm = NdotL * diffuseAlbedo;
-    vec3 ambient     = AMBIENT_LIGHT_COLOR * diffuseAlbedo;
-
-    // The two halves are encoded separately because they behave differently
-    // through transparency: a reflection belongs with the highlight, riding on
-    // top at full strength. Emissive is still left out of the sum.
-    vec3 bodySRGB = toneMapGamma(ambient + (diffuseTerm * LIGHT_COLOR));
-    vec3 fullSRGB = toneMapGamma(ambient + (diffuseTerm * LIGHT_COLOR) + (specularTerm * LIGHT_SPECULAR)
-    + reflection * REFLECTION_SCALE);
-
-    // Premultiplied output; the pipeline blends One / InvSrcAlpha.
+    // The composite lights the diffuse colour with the diffuse light buffer
+    // and with the zone's ambient, of which gear takes six tenths:
     //
-    // A surface reflection is not attenuated by how transparent the material
-    // is -- glass reflects the same whether it is clear or frosted -- but
-    // straight alpha blending scales the whole colour, highlight included. So
-    // the body fades with alpha and the highlight rides on top at full
-    // strength. At alpha 1 this is exactly the old result.
-    vec3 premultiplied = bodySRGB * outAlpha + (fullSRGB - bodySRGB);
+    //   mad r2.xyz, <ambient>, l(0.6, 0.6, 0.6, 0), <diffuse light>
+    vec3 irradiance = AMBIENT_LIGHT * AMBIENT_GEAR + lightDiffuse;
+
+    // What glows. The row's emissive colour is added as it stands -- both
+    // packs' composites do the same -- but never dimmer than the light
+    // already falling on the surface, so a glow is still a glow in daylight:
+    //
+    //   mul r6.xyz, <row emissive>, cb5[0].xyzx       g_MaterialParameterDynamic
+    //   dp3 r0.w, <irradiance>, luma ; max r0.w, r0.w, l(1.0)
+    //   mad r1.xyz, r6.xyzx, r0.wwww, r1.xyzx
+    //
+    // The colour it is multiplied by is one the client sets on each character
+    // and starts at white. It was worked out here and then left out of the sum.
+    vec3 glow = emissive * max(luminance(irradiance), 1.0);
+
+    // The scene holds the square root of light, as the game's does, and is
+    // tone mapped once, when it is resolved (encoding.glsl, resolve.frag).
+    vec3 body  = irradiance * diffuseAlbedo;
+    vec3 shine = (specularTerm * LIGHT_SPECULAR) + reflection + sphereGlint;
+    vec3 full  = toScene(body + shine + glow);
 
     if (sheerOverSkin){
         // Over skin the highlight belongs to the fabric and thins out with it:
@@ -881,7 +908,7 @@ void main(){
         // One / InvSrcAlpha, so the alpha written is whatever leaves that
         // much of the skin showing.
         float seen = (1.0 - outAlpha) * (1.0 - outAlpha);
-        fsout_Color = vec4(fullSRGB * outAlpha, 1.0 - seen);
+        fsout_Color = vec4(full * outAlpha, 1.0 - seen);
         return;
     }
 
@@ -897,9 +924,16 @@ void main(){
         // The extra factor takes the last of the colour out between an alpha of
         // 23/255 and 11/255, so a nearly clear texel does not leave a film.
         float film = clamp((outAlpha - 0.043137) * 21.25, 0.0, 1.0);
-        fsout_Color = vec4(fullSRGB * film * outAlpha, outAlpha);
+        fsout_Color = vec4(toScene((body + shine) * film + glow) * outAlpha, outAlpha);
         return;
     }
 
-    fsout_Color = vec4(premultiplied, outAlpha);
+    // Premultiplied; the pipeline blends One / InvSrcAlpha. All of the lit
+    // colour is scaled by the alpha, highlight included, which is what the
+    // game's blend does to a material that fades. The highlight used to be
+    // added at full strength whatever the alpha was, on the reasoning that
+    // glass reflects the same clear or frosted -- true of glass, which has a
+    // pack of its own, and wrong for the edge of a feather, where it drew a
+    // bright rim round every soft tip.
+    fsout_Color = vec4(full * outAlpha, outAlpha);
 }
