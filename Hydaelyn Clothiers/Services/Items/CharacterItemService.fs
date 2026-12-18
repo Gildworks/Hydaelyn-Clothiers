@@ -580,14 +580,13 @@ module ColorPalette =
             match target with
             | Render -> raceBlockStart + 256, 192
             | Swatch -> raceBlockStart + 1024, 192
-        | Highlights        -> 0 + uiOffset, 192
-        | EyeColor          -> 256 + uiOffset, 192
+        | EyeColor          -> 0 + uiOffset, 192
+        | Highlights        -> 256 + uiOffset, 192
         | LipDark           -> 512 + uiOffset, 96
         | LipLight          -> 640 + uiOffset, 96
         | Tattoo            -> 768 + uiOffset, 192
         | FacePaintDark     -> 1024 + uiOffset, 96
         | FacePaintLight    -> 1152 + uiOffset, 96
-
 
     //Take the raw bytes, chunk into Vector4
     let private toVector4 (rgba: byte[]) : Vector4 =
@@ -654,12 +653,6 @@ module ColorPalette =
 
 
     //Helper Color Conversion Methods
-    let private srgbToLinear (srgb: float32) : float32 =
-        if srgb <= 0.04045f then
-            srgb/12.92f
-        else
-            float32 (Math.Pow(float (srgb + 0.055f)/1.055, 2.4))
-
     let toDXColor (input: Vector4) : SharpDX.Color =
         SharpDX.Color(
             byte (Math.Clamp(input.X, 0.0f, 255.0f)),
@@ -668,27 +661,12 @@ module ColorPalette =
             byte (Math.Clamp(input.W, 0.0f, 255.0f))
         )
 
-    let toLinearDXColor (input: Vector4) : SharpDX.Color =
-        SharpDX.Color(
-            srgbToLinear (input.X / 255.0f),
-            srgbToLinear (input.Y / 255.0f),
-            srgbToLinear (input.Z / 255.0f),
-            Math.Clamp(input.W / 255.0f, 0.0f, 1.0f)
-        )
-
 
     //Okay, here's where we hit a bit of artistry:
     // It seems like the skin, hair/hair highlights, and tattoo render palettes are stored as sRGB
     //  But the material pipeline expects linear colors. Everything else is already linear.
-    let toRenderColor (kind: PaletteKind) (input: Vector4) : SharpDX.Color =
-        match kind with
-        | Skin
-        | Hair
-        | Highlights
-        | Tattoo
-        | LipDark
-        | LipLight -> toLinearDXColor input
-        | _ -> toDXColor input
+    let toRenderColor (_kind: PaletteKind) (input: Vector4) : SharpDX.Color =
+        toDXColor input
 
     //Now we just make a list of Avalonia colors for the actual UI
     let toAvaloniaColor (input: Vector4) : Avalonia.Media.Color =

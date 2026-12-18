@@ -462,6 +462,17 @@ module CharacterColors =
             bit 6, bit 5
             
             
+    let private decoded (c: SharpDX.Color) =
+        let square (b: byte) =
+            let v = float32 b/255.0f in v * v
+        [| square c.R; square c.G; square c.B; float32 c.A / 255.0f |]
+        
+    let private decordedPaint (c: SharpDX.Color) =
+        let square (b: byte) =
+            let v = float32 b/255.0f
+            float32 (min 255 (int (v * v * 255.0f))) / 255.0f
+        [| square c.R; square c.G; square c.B; float32 c.A / 255.0f |]            
+            
     // Face Paint Stuff
     let private facePaintUV (flipped: bool) =
         if flipped then [| -1.0f; 1.0f; 0.0f; 0.0f |] else [| 1.0f; 0.0f; 0.0f; 0.0f |]
@@ -473,8 +484,6 @@ module CharacterColors =
         (muscle: float32)
         (facePaint: SharpDX.Color option)
         (fpFlipped: bool) : float32[] =
-        let raw (c: SharpDX.Color) =
-            [| float32 c.R / 255.0f; float32 c.G / 255.0f; float32 c.B / 255.0f; float32 c.A / 255.0f |]
             
         let highlight =
             if colors.HairHighlightColor.HasValue then colors.HairHighlightColor.Value
@@ -482,26 +491,26 @@ module CharacterColors =
             
         let ringLeft, ringRight = limbalRings
         let eyeSlot (ring: float32) (c: SharpDX.Color) =
-            let v = raw c
+            let v = decoded c
             v[3] <- ring
             v
             
         let skinSlot =
-            let v = raw colors.SkinColor
+            let v = decoded colors.SkinColor
             v[3] <- muscle
             v
 
         Array.concat [
             skinSlot
-            raw colors.HairColor
-            raw highlight
+            decoded colors.HairColor
+            decoded highlight
             eyeSlot ringLeft colors.EyeColor
-            raw colors.LipColor
-            raw colors.TattooColor
+            decoded colors.LipColor
+            decoded colors.TattooColor
             eyeSlot ringRight (defaultArg oddEye colors.EyeColor)
             (
                 match facePaint with
-                | Some paint -> raw paint
+                | Some paint -> decoded paint
                 | None -> [| 0.0f; 0.0f; 0.0f; 0.0f |]
             )
             facePaintUV fpFlipped

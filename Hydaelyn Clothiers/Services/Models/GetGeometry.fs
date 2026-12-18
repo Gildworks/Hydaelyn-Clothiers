@@ -198,16 +198,19 @@ module GetGeometry =
                 let mutable shaped = false
 
                 let mutable scaledPosition = vert.Position
+                let mutable normal = SharpToNumerics.vec3 vert.Normal
+                let mutable tangent = SharpToNumerics.vec3 vert.Tangent
+                let mutable binormal = SharpToNumerics.vec3 vert.Binormal
 
-                for fragment, frameBoneOf, scale in shapingRules do
+                for (fragment, frameBoneOf, scale) in shapingRules do
                     if not shaped then
                         match shapingBoneOf fragment mesh vert skeleton with
                         | Some (matchedBone, influence) when skeleton.ContainsKey(frameBoneOf matchedBone) ->
-                            let boneIndex = skeleton[frameBoneOf matchedBone]
+                            let boneIndex = skeleton.[frameBoneOf matchedBone]
                             let mutable inverse = Matrix4x4.Identity
                             if boneIndex < boneWorlds.Length
-                                && Matrix4x4.Invert(boneWorlds[boneIndex], &inverse) then
-                                let world = boneWorlds[boneIndex]
+                                && Matrix4x4.Invert(boneWorlds.[boneIndex], &inverse) then
+                                let world = boneWorlds.[boneIndex]
                                 let p = Vector3(scaledPosition.X, scaledPosition.Y, scaledPosition.Z)
                                 let local = Vector3.Transform(p, inverse)
                                 let scaled =
@@ -215,6 +218,15 @@ module GetGeometry =
                                 let moved = Vector3.Transform(scaled, world)
                                 let blended = Vector3.Lerp(p, moved, influence)
                                 scaledPosition <- SharpDX.Vector3(blended.X, blended.Y, blended.Z)
+                                let reshape (d: Vector3) =
+                                    if d.LengthSquared() < 1e-12f then d else
+                                    let l = Vector3.TransformNormal(d, inverse)
+                                    let s = Vector3.TransformNormal(Vector3(l.X*scale.X, l.Y*scale.Y, l.Z*scale.Z), world)
+                                    let r = Vector3.Lerp(d, s, influence)
+                                    if r.LengthSquared() > 1e-12f then Vector3.Normalize r else d
+                                normal <- reshape normal
+                                tangent <- reshape tangent
+                                binormal <- reshape binormal
                                 shaped <- true
                         | _ -> ()
 
@@ -222,14 +234,14 @@ module GetGeometry =
 
                 vertexList.Add(HCVertex(
                     SharpToNumerics.vec3 scaledPosition,
-                    SharpToNumerics.vec3 vert.Normal,
+                    normal,
                     SharpToNumerics.convertColor vert.VertexColor,
                     SharpToNumerics.convertColor vert.VertexColor2,
                     SharpToNumerics.vec2 vert.UV1,
                     SharpToNumerics.vec2 vert.UV2,
                     SharpToNumerics.vec2 vert.UV3,
-                    SharpToNumerics.vec3 vert.Tangent,
-                    SharpToNumerics.vec3 vert.Binormal,
+                    tangent,
+                    binormal,
                     SharpToNumerics.vec3 vert.FlowDirection,
                     handednessFloat,
                     Vector4(boneIndices[0], boneIndices[1], boneIndices[2], boneIndices[3]),
@@ -479,7 +491,7 @@ module GetGeometry =
                         |> Option.map LiveData
                     elif RawMaterials.isColorEligible mtrl then
                         let decal =
-                            if slot = GearItemSlot.Face && mtrl.ShaderPack = ShaderHelpers.EShaderPack.Skin
+                            if slot = GearItemSlot.Face && RawMaterials.takesFacePaint mtrl
                             then RawMaterials.loadFacePaint customizations.Face.FacePaint |> Async.RunSynchronously
                             else None
                         RawMaterials.loadCharacterMaterial mtrl

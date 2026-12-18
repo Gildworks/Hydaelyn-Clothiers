@@ -467,7 +467,8 @@ type VeldridControl() as this =
     member private this.ApplyResult (r: VeldridRenderer) (result: BuildResult) =
         activeFlags <- result.Flags
             
-        result.Tiles |> Option.iter r.EnsureTileArrays       
+        result.Tiles |> Option.iter r.EnsureTileArrays
+        result.Lighting |> Option.iter r.EnsureLightingTables
 
         match result.Skeleton with
         | Some skeleton ->
@@ -496,22 +497,9 @@ type VeldridControl() as this =
                 let batches =
                     meshes
                     |> List.map (fun (meshData, prepared, baseMtrl) ->
-                        let vBuf = r.Factory.CreateBuffer(BufferDescription(uint32 (meshData.Vertices.Length * sizeof<HCVertex>), BufferUsage.VertexBuffer))
-                        r.Device.UpdateBuffer(vBuf, 0u, meshData.Vertices)
-
-                        let iBuf = r.Factory.CreateBuffer(BufferDescription(uint32 (meshData.Indices.Length * sizeof<uint16>), BufferUsage.IndexBuffer))
-                        r.Device.UpdateBuffer(iBuf, 0u, meshData.Indices)
-
                         if not (baseMats.ContainsKey meshData.MaterialPath) then
                             baseMats[meshData.MaterialPath] <- baseMtrl
-                        {
-                            MaterialPath = meshData.MaterialPath
-                            ShaderPack = baseMtrl.ShaderPack
-                            VertexBuffer = vBuf
-                            IndexBuffer = iBuf
-                            IndexCount = meshData.Indices.Length
-                            Material = r.RealizeMaterial prepared
-                        })
+                        r.CreateBatch meshData.MaterialPath baseMtrl meshData.Vertices meshData.Indices prepared)
                 r.SetSlotBatches slot batches (baseMats :> IDictionary<_,_>)
 
         for update in result.MaterialUpdates do
