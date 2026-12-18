@@ -467,7 +467,7 @@ module CharacterColors =
             let v = float32 b/255.0f in v * v
         [| square c.R; square c.G; square c.B; float32 c.A / 255.0f |]
         
-    let private decordedPaint (c: SharpDX.Color) =
+    let private decodedPaint (c: SharpDX.Color) =
         let square (b: byte) =
             let v = float32 b/255.0f
             float32 (min 255 (int (v * v * 255.0f))) / 255.0f
@@ -510,7 +510,7 @@ module CharacterColors =
             eyeSlot ringRight (defaultArg oddEye colors.EyeColor)
             (
                 match facePaint with
-                | Some paint -> decoded paint
+                | Some paint -> decodedPaint paint
                 | None -> [| 0.0f; 0.0f; 0.0f; 0.0f |]
             )
             facePaintUV fpFlipped
