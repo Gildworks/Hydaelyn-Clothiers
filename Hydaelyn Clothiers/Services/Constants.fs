@@ -8,6 +8,12 @@ let cHandString : string = "glv"
 let cLegsString : string = "dwn"
 let cFeetString : string = "sho"
 
+let cEarringString : string = "ear"
+let cNecklaceString : string = "nek"
+let cBraceletString : string = "wrs"
+let cRingRightString : string = "rir"
+let cRingLeftString : string = "ril"
+
 
 let cHairSlotString : string = "hair"
 let cEarsSlotString : string = "zear"
@@ -31,6 +37,9 @@ let cTailBoneName : string = "n_sippo"
 let cVieraEarBoneName : string = "j_zera"
 
 let cFaceEarBoneName : string = "j_mimi"
+let cEarringBoneName : string = "n_ear"
+let cFaceEarRight : string = "j_mimi_r"
+let cFaceEarLeft : string = "j_mimi_l"
 
 let cRootBoneName : string = "n_root"
 

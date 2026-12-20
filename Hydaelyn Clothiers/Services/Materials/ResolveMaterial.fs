@@ -26,9 +26,18 @@ module ResolveMaterial =
         if furPattern >= 1 && furPattern <= 5 then
             furPatternSet.Replace(path, sprintf "${1}v%04d/" furPattern)
         else path
+        
+    //Resolve weapon materials in case they are weird.
+    let private resolveWeaponMtrl (matPath: string) (item: IItemModel) : Async<XivMtrl> =
+        async {
+            match WeaponMaterials.materialPath item matPath with
+            | Some path -> return! Mtrl.GetXivMtrl(path, true) |> Async.AwaitTask
+            | None -> return null
+        }
     
     // Quick function to simply return an XivMtrl for a given model and race
     let resolveMtrl (model: TTModel) (race: XivRace) (tribe: XivSubRace) (furPattern: int) (matPath: string) (item: IItemModel) : Async<XivMtrl> =
+        if model.Source.StartsWith("chara/weapon/") then resolveWeaponMtrl matPath item else
         let raceCode = race.GetRaceCodeInt()
         let target = $"c{raceCode:D4}"
         let material =

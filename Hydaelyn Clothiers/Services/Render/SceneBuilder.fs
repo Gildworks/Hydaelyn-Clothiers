@@ -62,7 +62,11 @@ type BuildResult =
 module SceneBuilder =
 
     let renderableGearSlots =
-        [ GearItemSlot.Head; GearItemSlot.Body; GearItemSlot.Hand; GearItemSlot.Legs; GearItemSlot.Feet ]
+        [
+            GearItemSlot.Head; GearItemSlot.Body; GearItemSlot.Hand; GearItemSlot.Legs; GearItemSlot.Feet
+            GearItemSlot.Ears; GearItemSlot.Neck; GearItemSlot.Wrists; GearItemSlot.FingerR; GearItemSlot.FingerL
+            GearItemSlot.MainHand; GearItemSlot.OffHand
+        ]
 
     let renderablePartSlots =
         [ GearItemSlot.Hair; GearItemSlot.Face; GearItemSlot.Ear; GearItemSlot.Tail ]
@@ -75,6 +79,18 @@ module SceneBuilder =
         | GearItemSlot.Ear  | GearItemSlot.Tail ->
             CharacterState.character.GetCharacterPart(slot)
             |> Option.map (fun part -> part :> IItemModel, -1, -1)
+        | GearItemSlot.OffHand when (CharacterState.character.GetGearSlot slot).IsNone ->
+            CharacterState.character.GetGearSlot(GearItemSlot.MainHand)
+            |> Option.bind (fun gear ->
+                match gear.Item.Item.PairedItem with
+                | null -> None
+                | paired when gear.Item.Item.Name.Contains("Main Hand") ->
+                    Some (paired :> IItemModel,
+                          (gear.DyeSlot1 |> Option.defaultValue -1),
+                          (gear.DyeSlot2 |> Option.defaultValue -1)      
+                    )
+                | _ -> None
+            )
         | _ ->
             CharacterState.character.GetGearSlot(slot)
             |> Option.map (fun gear ->
@@ -182,7 +198,7 @@ module SceneBuilder =
 
             ct.ThrowIfCancellationRequested()
 
-            let hidden = VisibilityFlags.hiddenSlots flags
+            let hidden = VisibilityFlags.hiddenSlots flags CharacterState.character.GetCharacterRace
 
             let buildSlots (against: SkeletonState) (isCurrent: bool) (slots: Set<GearItemSlot>) =
                 slots

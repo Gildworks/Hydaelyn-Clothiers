@@ -7,7 +7,6 @@ open Avalonia.Media
 open Avalonia.Media.Imaging
 open Avalonia.Platform
 
-open GearItemService
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.EquipSlot
 open Hydaelyn_Clothiers.Services.Materials
@@ -128,7 +127,7 @@ type VeldridControl() as this =
         currentSkeleton <- None
         skeletonInvalidated <- true
         activeFlags <- VisibilityFlags.empty
-        dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+        dirtyGeometrySlots <- Set.ofList renderableSlots
         dirtyMaterialSlots <- Set.empty
         paletteDirty <- true
         currentFailureCount <- 0
@@ -149,28 +148,12 @@ type VeldridControl() as this =
     let mutable isDragging : bool = false
 
     let getSlotFromProp (propName: string) : GearItemSlot option =
-        match propName with
-        | Constants.cGearChangeHeadSlot
-        | Constants.cDyeChangeHeadSlot1
-        | Constants.cDyeChangeHeadSlot2 -> Some GearItemSlot.Head
-
-        | Constants.cGearChangeBodySlot
-        | Constants.cDyeChangeBodySlot1
-        | Constants.cDyeChangeBodySlot2 -> Some GearItemSlot.Body
-
-        | Constants.cGearChangeHandSlot
-        | Constants.cDyeChangeHandSlot1
-        | Constants.cDyeChangeHandSlot2 -> Some GearItemSlot.Hand
-
-        | Constants.cGearChangeLegsSlot
-        | Constants.cDyeChangeLegsSlot1
-        | Constants.cDyeChangeLegsSlot2 -> Some GearItemSlot.Legs
-
-        | Constants.cGearChangeFeetSlot
-        | Constants.cDyeChangeFeetSlot1
-        | Constants.cDyeChangeFeetSlot2 -> Some GearItemSlot.Feet
-
-        | _ -> None
+        renderableGearSlots
+        |> List.tryFind (fun slot ->
+            propName = SlotEvents.gearEvent slot
+            || propName = SlotEvents.dyeEvent slot 1
+            || propName = SlotEvents.dyeEvent slot 2
+        )
 
     let colorAffectedPacks (propName: string) : ShaderHelpers.EShaderPack list option =
         match propName with
@@ -187,7 +170,7 @@ type VeldridControl() as this =
         match renderer with
         | None -> Set.empty
         | Some r ->
-            SceneBuilder.renderableSlots
+            renderableSlots
             |> List.filter (fun slot ->
                 match r.GetSlotState slot with
                 | Some state -> state.Batches |> List.exists (fun b -> List.contains b.ShaderPack packs)
@@ -272,8 +255,8 @@ type VeldridControl() as this =
 
         if firstLoadPending then
             let equipped =
-                SceneBuilder.renderableSlots
-                |> List.filter (fun s -> (SceneBuilder.slotItem s).IsSome)
+                renderableSlots
+                |> List.filter (fun s -> (slotItem s).IsSome)
             if not (List.isEmpty equipped) then
                 firstLoadPending <- false
                 for s in equipped do dirtyGeometrySlots <- Set.add s dirtyGeometrySlots
@@ -398,7 +381,7 @@ type VeldridControl() as this =
             materials
             |> Set.toList
             |> List.choose (fun slot ->
-                match r.GetSlotState slot, SceneBuilder.slotItem slot with
+                match r.GetSlotState slot, slotItem slot with
                 | Some state, Some (_, dye1, dye2) ->
                     Some {
                         Slot = slot
@@ -424,11 +407,11 @@ type VeldridControl() as this =
         
         //Adding activity trackers so users know what's actually happening while things are loading.
         let buildOffThread =
-            ActivityState.track
+            track
                 (if rebuildSkeleton then "Building Character" else "Updating Character")
                 (async {
                     do! Async.SwitchToThreadPool()
-                    return! SceneBuilder.build request snapshots currentSkeleton activeFlags cts.Token
+                    return! build request snapshots currentSkeleton activeFlags cts.Token
                 })
                 
         let generation = buildGeneration
@@ -523,27 +506,31 @@ type VeldridControl() as this =
             | Constants.cRendererReinitialize -> reinitRequested <- true
             | name when name.StartsWith("GearChange") ->
                 match getSlotFromProp name with
-                | Some slot when List.contains slot SceneBuilder.renderableSlots ->
+                | Some slot when List.contains slot renderableSlots ->
                     dirtyGeometrySlots <- Set.add slot dirtyGeometrySlots
+                    if slot = GearItemSlot.MainHand then
+                        dirtyGeometrySlots <- Set.add GearItemSlot.OffHand dirtyGeometrySlots
                 | _ -> ()
             | name when name.StartsWith("DyeChanged_") ->
                 match getSlotFromProp name with
-                | Some slot when List.contains slot SceneBuilder.renderableSlots ->
+                | Some slot when List.contains slot renderableSlots ->
                     dirtyMaterialSlots <- Set.add slot dirtyMaterialSlots
+                    if slot = GearItemSlot.MainHand then
+                        dirtyMaterialSlots <- Set.add GearItemSlot.OffHand dirtyMaterialSlots
                 | _ -> ()
             | Constants.cCharacterChangedIdentity ->
                 initialFramePending <- true
                 skeletonInvalidated <- true
-                dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+                dirtyGeometrySlots <- Set.ofList renderableSlots
                 paletteDirty <- true
             | Constants.cCharacterChangedHair
             | Constants.cCharacterChangedFace
             | Constants.cCharacterChangedEar
             | Constants.cCharacterChangedTail ->
                 skeletonInvalidated <- true
-                dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+                dirtyGeometrySlots <- Set.ofList renderableSlots
             | Constants.cCharacterCustomizationsChanged ->
-                dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+                dirtyGeometrySlots <- Set.ofList renderableSlots
             | Constants.cCharacterChangedMuscleTone
             | Constants.cCharacterChangedFaceLook -> paletteDirty <- true
             | Constants.cCharacterChangedFaceDetail ->
@@ -551,10 +538,10 @@ type VeldridControl() as this =
                 dirtyGeometrySlots <- Set.add GearItemSlot.Hair dirtyGeometrySlots
                 paletteDirty <- true
             | Constants.cCharacterChangedFurPattern ->
-                dirtyGeometrySlots <- Set.ofList SceneBuilder.renderableSlots
+                dirtyGeometrySlots <- Set.ofList renderableSlots
             | Constants.cCharacterChangedColors ->
                 paletteDirty <- true
-                dirtyMaterialSlots <- Set.ofList SceneBuilder.renderableSlots
+                dirtyMaterialSlots <- Set.ofList renderableSlots
             | name ->
                 match colorAffectedPacks name with
                 | Some packs ->

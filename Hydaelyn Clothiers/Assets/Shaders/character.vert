@@ -39,6 +39,9 @@ layout(location = 9)  in vec3  in_FlowDirection;
 layout(location = 10) in float in_Handedness;
 layout(location = 11) in vec4  in_BoneIndices;
 layout(location = 12) in vec4  in_BoneWeights;
+// The second four of the eight influences the model format allows
+layout(location = 13) in vec4  in_BoneIndices2;
+layout(location = 14) in vec4  in_BoneWeights2;
 
 layout(location = 0) out vec3 fs_Position_VS;
 layout(location = 1) out vec2 fs_UV_VS;
@@ -59,7 +62,11 @@ void main() {
     in_BoneWeights.x * u_Bones[int(in_BoneIndices.x)]
     + in_BoneWeights.y * u_Bones[int(in_BoneIndices.y)]
     + in_BoneWeights.z * u_Bones[int(in_BoneIndices.z)]
-    + in_BoneWeights.w * u_Bones[int(in_BoneIndices.w)];
+    + in_BoneWeights.w * u_Bones[int(in_BoneIndices.w)]
+    + in_BoneWeights2.x * u_Bones[int(in_BoneIndices2.x)]
+    + in_BoneWeights2.y * u_Bones[int(in_BoneIndices2.y)]
+    + in_BoneWeights2.z * u_Bones[int(in_BoneIndices2.z)]
+    + in_BoneWeights2.w * u_Bones[int(in_BoneIndices2.w)];
 
     // w = 0 for directions so the bone translation does not apply to them
     vec4 skinnedPosition  = skinMatrix * vec4(in_Position_OS,  1.0);

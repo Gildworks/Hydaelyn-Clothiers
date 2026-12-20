@@ -136,7 +136,19 @@ module VisibilityFlags =
         | XivBaseRace.Hrothgar -> 5
         | _ -> 0
         
-    let hiddenSlots (flags: ActiveFlags) : Set<GearItemSlot> =
+    let private earringsHidden (eqp: uint64) (wearer: XivBaseRace) : bool =
+        let bit (n: int) = (eqp >>> n) &&& 1UL = 1UL
+        let hairCode = (byteOf eqp 5 >>> 1) &&& 7
+        match earKind wearer with
+        | 0 -> not (bit 46)
+        | 1 -> not (bit 47)
+        | 2 -> not (bit 48)
+        | 3 -> not (bit 49)
+        | 4 -> not (bit 48 || hairCode = 5)
+        | 5 -> hairCode = 1 || hairCode = 6 || not (bit 48 || hairCode = 5)
+        | _ -> false
+        
+    let hiddenSlots (flags: ActiveFlags) (wearer: XivBaseRace) : Set<GearItemSlot> =
         let eqp = flags.Eqp
         let on = has eqp
         let body = on EquipmentParameterFlag.EnableBodyFlags
@@ -155,6 +167,8 @@ module VisibilityFlags =
             when' (legs && not (on EquipmentParameterFlag.LegShowTail)) GearItemSlot.Tail
             
             when' (head && not (on EquipmentParameterFlag.Bit59) && not (on EquipmentParameterFlag.HeadShowEarViera)) GearItemSlot.Ear
+            
+            when' (head && earringsHidden eqp wearer) GearItemSlot.Ears
             
             when' (body && not (on EquipmentParameterFlag.BodyShowNecklace)) GearItemSlot.Neck
             when' (head && not (on EquipmentParameterFlag.HeadShowNecklace)) GearItemSlot.Neck

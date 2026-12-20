@@ -33,6 +33,7 @@
     <Compile Include="Services\Items\GearFilterService.fs" />
     <Compile Include="Services\Items\CharacterItemService.fs" />
     <Compile Include="Services\CrafterData.fs" />
+    <Compile Include="Services\Materials\WeaponMaterial.fs" />
     <Compile Include="Services\Materials\ResolveMaterial.fs" />
     <Compile Include="Services\Materials\DyeMaterial.fs" />
     <Compile Include="Services\Materials\GetMaterials.fs" />
@@ -43,6 +44,7 @@
     <Compile Include="Services\Models\VisibilityFlags.fs" />
     <Compile Include="Services\Models\FaceParts.fs" />
     <Compile Include="Services\Models\ModelLoader.fs" />
+    <Compile Include="Services\Models\WeaponAttach.fs" />
     <Compile Include="Services\Models\GetGeometry.fs" />
 	<Compile Include="Services\Render\SceneBuilder.fs" />
     <Compile Include="Services\InitService.fs" />

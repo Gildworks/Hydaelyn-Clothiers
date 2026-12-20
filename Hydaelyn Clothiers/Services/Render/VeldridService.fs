@@ -142,8 +142,11 @@ type HCVertex =
     val Handedness      : float32
     val BoneIndices     : Vector4
     val BoneWeights     : Vector4
+    val BoneIndices2    : Vector4
+    val BoneWeights2    : Vector4
 
-    new (pos, norm, col, col2, uv1, uv2, uv3, tan, bitan, flow, hand, boneI, boneW) =
+    new (pos, norm, col, col2, uv1, uv2, uv3, tan,
+         bitan, flow, hand, boneI, boneW, boneI2, boneW2) =
         {
             Position = pos
             Normal = norm
@@ -158,6 +161,8 @@ type HCVertex =
             Handedness = hand
             BoneIndices = boneI
             BoneWeights = boneW
+            BoneIndices2 = boneI2
+            BoneWeights2 = boneW2
         }
 
 //Okay, so this is the basic render pipeline. Eventually, I'm going to break this up into even more modules, most likely, becauise this file is a bit long.
@@ -725,6 +730,8 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
                     VertexElementDescription("Handedness", VertexElementSemantic.TextureCoordinate, VertexElementFormat.Float1)
                     VertexElementDescription("BoneIndices", VertexElementSemantic.TextureCoordinate, VertexElementFormat.Float4)
                     VertexElementDescription("BoneWeights", VertexElementSemantic.TextureCoordinate, VertexElementFormat.Float4)
+                    VertexElementDescription("BoneWeights2", VertexElementSemantic.TextureCoordinate, VertexElementFormat.Float4)
+                    VertexElementDescription("BoneWeights2", VertexElementSemantic.TextureCoordinate, VertexElementFormat.Float4)
                 |]
             )
 

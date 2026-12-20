@@ -105,8 +105,8 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
         | GearItemSlot.FingerR  -> "RRing"
         | _                     -> "Unknown"
         
-    let gearEvent (slot: GearItemSlot) = cGearChangedPrefix + slotName slot
-    let dyeEvent (slot: GearItemSlot) (channel: int) = $"{cDyeChangedPrefix}{slotName slot}Slot{channel}"
+    let gearEvent = SlotEvents.gearEvent
+    let dyeEvent = SlotEvents.dyeEvent
     
     let armorSlots =
         [ GearItemSlot.Head; GearItemSlot.Body; GearItemSlot.Hand; GearItemSlot.Legs; GearItemSlot.Feet ]

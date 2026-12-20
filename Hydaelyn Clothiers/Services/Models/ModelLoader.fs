@@ -13,11 +13,13 @@ open System.Collections.Generic
 open System.Numerics
 open System.Threading.Tasks
 
+open xivModdingFramework.Items.Categories
 open xivModdingFramework.Items.Interfaces
 open xivModdingFramework.General.Enums
 open xivModdingFramework.General.DataContainers
 open xivModdingFramework.Models.DataContainers
 open xivModdingFramework.Models.FileTypes
+open xivModdingFramework.Mods
 open xivModdingFramework.SqPack.FileTypes
 
 
@@ -37,14 +39,51 @@ module ModelLoader =
         | GearItemSlot.Face -> cFaceSlotString, cFacePrefix, cFaceSuffix
         | GearItemSlot.Ear -> cEarsSlotString, cEarsPrefix, cEarsSuffix
         | GearItemSlot.Tail -> cTailSlotString, cTailPrefix, cTailSuffix
+        | GearItemSlot.Ears -> cEarringString, "", ""
+        | GearItemSlot.Neck -> cNecklaceString, "", ""
+        | GearItemSlot.Wrists -> cBraceletString, "", ""
+        | GearItemSlot.FingerR -> cRingRightString, "", ""
+        | GearItemSlot.FingerL -> cRingLeftString, "", ""
         | _ -> "", "", ""
+        
+        
+    let isAccessory (slot: GearItemSlot) =
+        match slot with
+        | GearItemSlot.Ears | GearItemSlot.Neck | GearItemSlot.Wrists
+        | GearItemSlot.FingerR | GearItemSlot.FingerL -> true
+        | _ -> false
+        
+    let isWeapon (slot: GearItemSlot) =
+        match slot with
+        | GearItemSlot.MainHand | GearItemSlot.OffHand -> true
+        | _ -> false
+        
+    let private weaponModelPath (item: IItemModel) =
+        let id = item.ModelInfo.PrimaryID
+        let body = item.ModelInfo.SecondaryID
+        $"chara/weapon/w{id:D4}/obj/body/b{body:D4}/model/w{id:D4}b{body:D4}.mdl"
+        
+    let weaponModelExists (item: IItemModel) =
+        ModTransaction.BeginReadonlyTransaction().FileExists(weaponModelPath item).Result
+        
+    let loadWeapon (item: IItemModel) : Task<TTModel> =
+        let path = weaponModelPath item
+        task {
+            let! model = Mdl.GetTTModel(path, true) |> Async.AwaitTask
+            if obj.ReferenceEquals(model, null) then
+                return raise (exn $"No model file at {path}")
+            else
+                return model
+        }
 
 
     let loadGearItem (item: IItemModel) (race: XivRace) (slot: GearItemSlot) : Task<TTModel> =
         let (category, _, _) = slotInformation slot
         let raceCode = race.GetRaceCode()
         let mdlPath =
-            if item.ModelInfo.PrimaryID > 0 then
+            if isAccessory slot then
+                $"chara/accessory/a{item.ModelInfo.PrimaryID:D4}/model/c{raceCode}a{item.ModelInfo.PrimaryID:D4}_{category}.mdl"
+            elif item.ModelInfo.PrimaryID > 0 then
                 $"chara/equipment/e{item.ModelInfo.PrimaryID:D4}/model/c{raceCode}e{item.ModelInfo.PrimaryID:D4}_{category}.mdl"
             else
                 $"chara/equipment/e0279/model/c{raceCode}e0279_{category}.mdl"
@@ -111,13 +150,15 @@ module ModelLoader =
         }
 
 
-    let private raceByTable (item: IItemModel) (candidates: XivRace list) : Task<XivRace option> =
+    let private raceByTable (item: IItemModel) (slot: GearItemSlot) (candidates: XivRace list) : Task<XivRace option> =
         task {
             try
                 if item.ModelInfo.PrimaryID <= 0 then
                     return None
                 else
-                    let! table = Eqp().GetEquipmentDeformationParameters(item) |> Async.AwaitTask
+                    let category, _, _ = slotInformation slot
+                    let! table =
+                        Eqp().GetEquipmentDeformationParameters(item.ModelInfo.PrimaryID, category, isAccessory slot) |> Async.AwaitTask
                     if isNull table then
                         return None
                     else
@@ -142,6 +183,8 @@ module ModelLoader =
             | GearItemSlot.Hair | GearItemSlot.Ear
             | GearItemSlot.Face | GearItemSlot.Tail ->
                 return! loadCharacterItem item race slot
+            | GearItemSlot.MainHand | GearItemSlot.OffHand ->
+                return! loadWeapon item
             | _ ->
                 let byFile () =
                     task {
@@ -151,7 +194,7 @@ module ModelLoader =
                             Log.Debug("No model for the selected race, walking the tree..")
                             return! walkRaceTree item raceTree race slot
                     }
-                let! tableRace = raceByTable item (race :: raceTree |> List.distinct)
+                let! tableRace = raceByTable item slot (race :: raceTree |> List.distinct)
                 match tableRace with
                 | Some chosen ->
                     try
