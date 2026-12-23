@@ -46,6 +46,8 @@
     <Compile Include="Services\Models\ModelLoader.fs" />
     <Compile Include="Services\Models\WeaponAttach.fs" />
     <Compile Include="Services\Models\GetGeometry.fs" />
+    <Compile Include="Services\Animation\TmbFormat.fs" />
+    <Compile Include="Services\Animation\AnimationSources.fs" />
 	<Compile Include="Services\Render\SceneBuilder.fs" />
     <Compile Include="Services\InitService.fs" />
     <Compile Include="Services\AppWindows.fs" />
@@ -53,7 +55,7 @@
     <Compile Include="Services\GlamourFile.fs" />
     <Compile Include="Services\Startup.fs" />
     <Compile Include="Services\UpdateService.fs" />
-    <Compile Include="Services\TeamCraftExport.fs" />
+    <Compile Include="Services\TeamCraftExport.fs" />    
 	<AvaloniaResource Include="Assets\**" />
   </ItemGroup>
 
