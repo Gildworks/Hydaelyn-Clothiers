@@ -48,6 +48,10 @@
     <Compile Include="Services\Models\GetGeometry.fs" />
     <Compile Include="Services\Animation\TmbFormat.fs" />
     <Compile Include="Services\Animation\AnimationSources.fs" />
+    <Compile Include="Services\Animation\MotionTimelines.fs" />
+    <Compile Include="Services\Animation\Emotes.fs" />
+    <Compile Include="Services\Animation\AnimationBaking.fs" />
+    <Compile Include="Services\Animation\AnimationState.fs" />
 	<Compile Include="Services\Render\SceneBuilder.fs" />
     <Compile Include="Services\InitService.fs" />
     <Compile Include="Services\AppWindows.fs" />
