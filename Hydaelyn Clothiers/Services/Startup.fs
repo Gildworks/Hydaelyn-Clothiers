@@ -15,7 +15,7 @@ let private applyDefaultIdentity (config: Config) =
     | None -> ()
     
 let private applyDefaults (config: Config) =
-    match config.DefaultCharacter |> Option.bind CharacterDocument.parse with
+    match Map.tryFind (CharacterDocument.activeSlot ()) config.Plates |> Option.bind CharacterDocument.parse with
     | Some document ->
         applyDefaultIdentity { config with DefaultIdentity = Some (CharacterDocument.identityOf document) }
         CharacterDocument.applyInBackground document

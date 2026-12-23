@@ -470,25 +470,6 @@ let parse (json: string) : CharacterDocument option =
         
 let serialize (document: CharacterDocument) : string = (toJson document).ToJsonString()
 
-let defaultDocument () : CharacterDocument =
-    let config = ConfigService.Current()
-    config
-    |> Option.bind (fun c -> c.DefaultCharacter)
-    |> Option.bind parse
-    |> Option.orElse (config |> Option.bind (fun c -> c.DefaultIdentity) |> Option.map ofIdentity)
-    |> Option.defaultWith (fun () -> ofIdentity fallbackIdentity)
-    
-let savedDefault () : CharacterDocument option =
-    ConfigService.Current() |> Option.bind (fun c -> c.DefaultCharacter) |> Option.bind parse
-    
-let saveCurrentAsDefault () : Result<unit, string> =
-    let document = capture ()
-    ConfigService.Update(fun c ->
-        { c with
-            DefaultCharacter = Some (serialize document)
-            DefaultIdentity = Some (identityOf document)
-        })
-    
 //Adding multiple default slots. Only one is assignable for now though
 [<Literal>]
 let private ActiveSlotKey = "activeCharacterSlot"
@@ -507,3 +488,26 @@ let activeSlot () : int =
 let setActiveSlot (slot: int) =
     if slot >= 1 && slot <= PlateCount then
         UiPreferences.set ActiveSlotKey (Some (string slot))
+
+let plate (slot: int) : CharacterDocument option =
+    Current() |> Option.bind (fun c -> Map.tryFind slot c.Plates) |> Option.bind parse
+    
+let savedDefault () : CharacterDocument option = plate (activeSlot ())
+
+let defaultDocument () : CharacterDocument =
+    savedDefault ()
+    |> Option.orElse (Current() |> Option.bind _.DefaultIdentity |> Option.map ofIdentity)
+    |> Option.defaultWith (fun () -> ofIdentity fallbackIdentity)
+    
+let saveCurrentToPlate (slot: int) : Result<unit, string> =
+    let document = capture ()
+    let saved =
+        Update(fun c ->
+            {
+                c with
+                    Plates = Map.add slot (serialize document) c.Plates
+                    DefaultIdentity = if slot = activeSlot () then Some (identityOf document) else c.DefaultIdentity
+            }
+        )
+    if saved = Ok () then setActiveSlot slot
+    saved

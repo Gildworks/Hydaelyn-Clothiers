@@ -157,6 +157,12 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
         for slot in allSlots do
             slot.Refresh()
         this.RefreshWardrobe()
+        
+    member private this.SortGearItems() =
+        this.FilteredGear <- _filteredGearList
+        for slot in allSlots do
+            slot.Refresh()
+        this.RefreshWardrobe()
 
     member internal this.ScheduleFilter() =
         filterDebounce.Stop()
@@ -638,6 +644,64 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
         SimpleCommand(fun _ ->
             if this.IsFilterOpen then this.IsFilterOpen <- not this.IsFilterOpen
             this.IsQuickChangeOpen <- not this.IsQuickChangeOpen    
+        )
+        
+    //Sort Time!
+    
+    //Alphabetic Ascending (A-Z)
+    member val SortAlphabeticAscending : ICommand =
+        SimpleCommand(fun _ ->
+            _filteredGearList <- SortAlphaAsc _filteredGearList
+            this.SortGearItems()
+        )
+    
+    //Alphabetic Descending (Z-A)
+    member val SortAlphabeticDescending : ICommand =
+        SimpleCommand(fun _ ->
+            _filteredGearList <- SortAlphaDesc _filteredGearList
+            this.SortGearItems()
+        )
+        
+    //Character Level Ascending
+    member val SortCharacterAscending : ICommand =
+        SimpleCommand(fun _ ->
+            _filteredGearList <- SortCharLevelAsc _filteredGearList
+            this.SortGearItems()
+        )
+        
+    //Character Level Descending
+    member val SortCharacterDescending : ICommand =
+        SimpleCommand(fun _ ->
+            _filteredGearList <- SortCharLevelDesc _filteredGearList
+            this.SortGearItems()
+        )
+        
+    //Item Level Ascending
+    member val SortItemLevelAscending : ICommand =
+        SimpleCommand(fun _ ->
+            _filteredGearList <- SortItemLevelAsc _filteredGearList
+            this.SortGearItems()
+        )
+    
+    //Item Level Descending
+    member val SortItemLevelDescending : ICommand =
+        SimpleCommand(fun _ ->
+            _filteredGearList <- SortItemLevelDesc _filteredGearList
+            this.SortGearItems()
+        )
+    
+    //Rarity Ascending
+    member val SortRarityAscending : ICommand =
+        SimpleCommand(fun _ ->
+            _filteredGearList <- SortRarityAsc _filteredGearList
+            this.SortGearItems()
+        )
+        
+    //Rarity Descending
+    member val SortRarityDescending : ICommand =
+        SimpleCommand(fun _ ->
+            _filteredGearList <- SortRarityDesc _filteredGearList
+            this.SortGearItems()
         )
         
     member this.ResetSlots() =

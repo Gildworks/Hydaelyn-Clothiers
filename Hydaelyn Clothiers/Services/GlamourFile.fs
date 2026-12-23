@@ -110,7 +110,7 @@ let save (path: string) : Result<unit, string> =
     try
         let options = JsonSerializerOptions(WriteIndented = true)
         File.WriteAllText(path, (capture ()).ToJsonString options)
-        currentPath <- Some path
+        setCurrentFile (Some path)
         Ok ()
     with ex ->
         Log.Error("Could not save {Path}: {Exception}", path, ex)
@@ -222,11 +222,40 @@ let openFile (path: string) : Async<Result<OpenResult, string>> =
                     UIEvents.publish Constants.cCharacterChangedIdentity
                     replaced.Trigger()
                 )
-                currentPath <- Some path
+                setCurrentFile (Some path)
                 return Ok { Missing = missing }
         with ex ->
             Log.Error("Could not open {Path}: {Exception}", path, ex)
             return Error ex.Message
+    }
+    
+//Clear out gear items when starting a new file (of any kind)
+let startNew (character: CharacterDocument.CharacterDocument) : Async<unit> =
+    async {
+        let! gear = GetCachedEquipment()
+        do! CharacterDocument.apply character
+        do! AppWindows.onUiAsync (fun () ->
+            for scheme in slots do
+                let worn =
+                    if scheme.IsArmor then
+                        GearFilterService.GetDefaultItem gear scheme.Slot
+                        |> Option.map (fun item -> { Item = item; DyeSlot1 = None; DyeSlot2 = None })
+                    else None
+                CharacterState.character.SetGearSlot scheme.Slot worn
+            UIEvents.publish Constants.cCharacterChangedIdentity
+            replaced.Trigger()
+        )
+        setCurrentFile None
+    }
+    
+let newInteractive (character: CharacterDocument.CharacterDocument) : Async<bool> =
+    async {
+        let! go =
+            if DocumentState.isDirty () then
+                AppWindows.confirm "New Glamour" "You have unsaved changes. Discard?" "Discard" "Cancel"
+            else async.Return true
+        if go then do! startNew character
+        return go
     }
     
     

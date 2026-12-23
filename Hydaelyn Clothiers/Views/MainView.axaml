@@ -52,13 +52,22 @@
 							</MenuFlyout>
 						</SplitButton.Flyout>
 					</SplitButton>
-					<!-- Save Default -->
-					<Button Classes="hc-cmd" Command="{Binding Commands.DefaultCharacterCommand}" ToolTip.Tip="Save Character as Default">
+					<!-- Save Default Group-->
+					<SplitButton Classes="hc-split" Command="{Binding Commands.DefaultCharacterCommand}">
 						<StackPanel Orientation="Horizontal" Spacing="6">
 							<mi:MaterialIcon Kind="AccountStarOutline" Width="15" Height="15" />
 							<TextBlock Text="Save Default" />
 						</StackPanel>
-					</Button>
+						<SplitButton.Flyout>
+							<MenuFlyout Placement="BottomEdgeAlignedLeft">
+								<MenuItem Header="Plate _1" Command="{Binding Commands.DefaultCharacterCommand}" CommandParameter="1" />
+								<MenuItem Header="Plate _2" Command="{Binding Commands.DefaultCharacterCommand}" CommandParameter="2" />
+								<MenuItem Header="Plate _3" Command="{Binding Commands.DefaultCharacterCommand}" CommandParameter="3" />
+								<MenuItem Header="Plate _4" Command="{Binding Commands.DefaultCharacterCommand}" CommandParameter="4" />
+							</MenuFlyout>
+						</SplitButton.Flyout>
+					</SplitButton>
+					
 					<!-- Export -->
 					<Button Classes="hc-cmd" Command="{Binding Commands.TeamCraftExportCommand}" ToolTip.Tip="Export to TeamCraft">
 						<StackPanel Orientation="Horizontal" Spacing="6">
@@ -202,6 +211,11 @@
 					
 					<Rectangle Classes="hc-divider" Width="1" Height="24" Margin="4, 0" />
 					
+					<ToggleButton Classes="hc-ghost" IsChecked="{Binding VisibilityToggle, Mode=TwoWay}" 
+					              IsEnabled="{Binding RenderVisible}" ToolTip.Tip="{Binding VisibilityTip}">
+						<mi:MaterialIcon Kind="Eye" Width="16" Height="16"></mi:MaterialIcon>
+					</ToggleButton>
+					
 					<Button x:Name="ThemeToggle"  Classes="hc-ghost" ToolTip.Tip="{Binding ThemeTooltip}">
 						<mi:MaterialIcon Kind="ThemeLightDark" Width="16" Height="16" />
 					</Button>
@@ -225,7 +239,7 @@
 			<!-- Render Stage Chrome -->
 			<Grid Margin="{Binding RenderMargin}" IsVisible="{Binding RenderVisible}">
 				<!-- Status Pill -->
-				<Border Classes="hc-glass" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14" Width="160">
+				<Border Classes="hc-glass" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14" Width="160" IsVisible="{Binding ChromeVisible}">
 					<Grid ColumnDefinitions="Auto, *">
 						<Ellipse Grid.Column="0" Classes="hc-status-dot" Classes.busy="{Binding IsRenderBusy}"
 						         Width="7" Height="7" VerticalAlignment="Center" />
@@ -236,13 +250,13 @@
 				
 				<!-- Camera Facing Label -->
 				<Border Classes="hc-glass" HorizontalAlignment="Right" VerticalAlignment="Top"
-				        Margin="14" Width="98">
+				        Margin="14" Width="98" IsVisible="{Binding ChromeVisible}">
 					<TextBlock Classes="hc-mono" Text="{Binding FacingLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" />
 				</Border>
 				
 				
 				<!-- Toolbar -->
-				<Border Classes="hc-glass" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0, 0, 14, 0" Padding="4">
+				<Border Classes="hc-glass" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0, 0, 14, 0" Padding="4" IsVisible="{Binding ChromeVisible}">
 					<StackPanel Orientation="Vertical" Spacing="3">
 						<!-- Orbit Tool -->
 						<render:CommandToggle x:Name="ToolOrbit" Classes="hc-rail" Width="34" Height="34" 
@@ -318,7 +332,7 @@
 				
 				
 				<!-- 3D Axis Gizmo (Static for now) -->
-				<Canvas Width="46" Height="46" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16" IsHitTestVisible="False">
+				<Canvas Width="46" Height="46" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16" IsHitTestVisible="False" IsVisible="{Binding ChromeVisible}">
 					<Line StartPoint="12,34" EndPoint="12,10" Stroke="{DynamicResource HcAxisY}" StrokeThickness="2" />
 					<Ellipse Canvas.Left="8.5" Canvas.Top="4.5" Width="7" Height="7" Fill="{DynamicResource HcAxisY}" />
 					<Line StartPoint="12,34" EndPoint="36,34" Stroke="{DynamicResource HcAxisX}" StrokeThickness="2" />
@@ -329,7 +343,7 @@
 				
 				
 				<!-- Tool Assignment Tip -->
-				<Border Classes="hc-glass" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0, 0, 0, 14">
+				<Border Classes="hc-glass" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0, 0, 0, 14" IsVisible="{Binding ChromeVisible}">
 					<StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
 						<TextBlock Classes="hc-mono" Text="LMB " Foreground="{DynamicResource HcAccentText}" />
 						<TextBlock Classes="hc-mono" Text="{Binding CameraLegendLeft}" />
@@ -344,7 +358,7 @@
 				
 				
 				<!-- Panic Button -->
-				<Border Classes="hc-glass" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14">
+				<Border Classes="hc-glass" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14" IsVisible="{Binding ChromeVisible}">
 					<Button x:Name="RendererRecovery" Classes="hc-ghost" Width="26" Height="26" CornerRadius="8" ToolTip.Tip="Rebuild the character&#10;Ctrl+click: restart the renderer">
 						<mi:MaterialIcon Kind="HazardLights" Width="15" Height="15" />
 					</Button>

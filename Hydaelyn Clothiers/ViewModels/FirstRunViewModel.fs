@@ -137,7 +137,7 @@ type FirstRunViewModel(initState: InitializationState, navigator: INavigator, ic
             let baseConfig =
                 previous
                 |> Option.defaultValue
-                    { GamePath = path; GameLanguage = None; CrafterProfile = None; PatreonId = None; DefaultIdentity = None; DefaultCharacter = None }
+                    { GamePath = path; GameLanguage = None; CrafterProfile = None; PatreonId = None; DefaultIdentity = None; Plates = Map.empty }
             let config =
                 { baseConfig with
                     GamePath = path
@@ -159,7 +159,7 @@ type FirstRunViewModel(initState: InitializationState, navigator: INavigator, ic
                 navigator.Navigate(HomeViewModel(ValidConfig config, navigator, icons))
                 
     do
-        defaults.IsLocked <- (previous |> Option.bind (fun c -> c.DefaultCharacter)).IsSome
+        defaults.IsLocked <- (previous |> Option.bind (fun c -> Map.tryFind (CharacterDocument.activeSlot ()) c.Plates)).IsSome
         showStep GameStep
         (game :> INotifyPropertyChanged).PropertyChanged.Add(fun e ->
             if e.PropertyName = nameof game.IsValid then this.RaiseState()

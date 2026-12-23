@@ -1,5 +1,6 @@
 ﻿namespace Hydaelyn_Clothiers.ViewModels
 
+open Cyotek.Drawing.BitmapFont
 open Hydaelyn_Clothiers.Services
 
 open Serilog
@@ -53,7 +54,7 @@ type SettingsViewModel(icons: IIconService) as this =
     let savedCharacter () =
         match pendingDefaultChar with
         | Some pending -> pending
-        | None -> Current() |> Option.bind _.DefaultCharacter
+        | None -> Current() |> Option.bind (fun c -> Map.tryFind (CharacterDocument.activeSlot ()) c.Plates)
         |> Option.bind CharacterDocument.parse
         
     let setCacheState (busy: bool) (message: string) =
@@ -247,7 +248,7 @@ type SettingsViewModel(icons: IIconService) as this =
                 let baseConfig =
                     current
                     |> Option.defaultValue
-                        { GamePath = path; GameLanguage = None; CrafterProfile = None; PatreonId = None; DefaultIdentity = None; DefaultCharacter = None }
+                        { GamePath = path; GameLanguage = None; CrafterProfile = None; PatreonId = None; DefaultIdentity = None; Plates = Map.empty }
                 let savedIdentity =
                     match pendingDefaultChar with
                     | Some (Some json) -> CharacterDocument.parse json |> Option.map CharacterDocument.identityOf
@@ -257,10 +258,12 @@ type SettingsViewModel(icons: IIconService) as this =
                         GamePath = path
                         GameLanguage = Some game.SelectedLanguage
                         CrafterProfile = crafter.ToProfile()
-                        DefaultCharacter =
+                        Plates =
+                            let slot = CharacterDocument.activeSlot ()
                             match pendingDefaultChar with
-                            | Some pending -> pending
-                            | None -> baseConfig.DefaultCharacter
+                            | Some (Some json) -> Map.add slot json baseConfig.Plates
+                            | Some None -> Map.remove slot baseConfig.Plates
+                            | None -> baseConfig.Plates
                         DefaultIdentity =
                             match savedIdentity with
                             | Some identity -> Some identity
@@ -299,7 +302,7 @@ type SettingsViewModel(icons: IIconService) as this =
                         "Cancel"
                 if confirmed then
                     ThemeService.setPreference None
-                    match Update(fun c -> { c with DefaultIdentity = None; DefaultCharacter = None }) with
+                    match Update(fun c -> { c with DefaultIdentity = None; Plates = Map.empty }) with
                     | Error message -> Log.Error("Could not reset the default character: {Message}", message)
                     | Ok () -> ()
                     pendingDefaultChar <- None

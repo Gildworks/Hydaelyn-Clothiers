@@ -499,10 +499,25 @@
 				<!-- God help me, now it's time for the actual advanced pane -->
 				<Grid Grid.Column="4" RowDefinitions="Auto, 2*, 5, *" Background="{DynamicResource HcPanel}">
 					<StackPanel Grid.Row="0" Margin="12, 12, 12, 8" Spacing="8">
-						<Grid ColumnDefinitions="*, Auto">
+						<Grid ColumnDefinitions="*, Auto, Auto">
 							<TextBlock Classes="hc-section" Text="{Binding WardrobeTitle}" VerticalAlignment="Center" />
-							<Border Grid.Column="1" Classes="hc-count">
-								<TextBlock Classes="hc-mono" Text="{Binding WardrobeCount}" />
+							<Button Classes="hc-cmd" Grid.Column="1">
+								<mi:MaterialIcon Kind="Sort" Width="16" Height="16" />
+								<Button.Flyout>
+									<MenuFlyout Placement="BottomEdgeAlignedRight">
+										<MenuItem Header="Alphabetic A-Z" Command="{Binding SortAlphabeticAscending}" />
+										<MenuItem Header="Alphabetic Z-A" Command="{Binding SortAlphabeticDescending}" />
+										<MenuItem Header="Level Ascending" Command="{Binding SortCharacterAscending}" />
+										<MenuItem Header="Level Descending" Command="{Binding SortCharacterDescending}" />
+										<MenuItem Header="Item Level Ascending" Command="{Binding SortItemLevelAscending}" />
+										<MenuItem Header="Item Level Descending" Command="{Binding SortItemLevelDescending}" />
+										<MenuItem Header="Rarity Ascending" Command="{Binding SortRarityAscending}" />
+										<MenuItem Header="Rarity Descending" Command="{Binding SortRarityDescending}" />
+									</MenuFlyout>
+								</Button.Flyout>
+							</Button>
+							<Border Grid.Column="2" Classes="hc-count">
+								<TextBlock Classes="hc-mono" Text="{Binding WardrobeCount}" VerticalAlignment="Center"/>
 							</Border>
 						</Grid>
 						

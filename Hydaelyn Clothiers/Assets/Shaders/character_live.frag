@@ -30,7 +30,8 @@ layout(location = 1) in vec2 fs_UV_VS;
 layout(location = 3) in vec3 fs_Normal_VS;
 layout(location = 4) in vec3 fs_Tangent_VS;
 layout(location = 5) in vec3 fs_BiTangent_VS;
-// character.shpk multiplies albedo by COLOR.g and specular by COLOR.b
+// What the vertex colour scales depends on the material's vertex colour mode
+// (liveParams.misc4.x): see "Composite surface values"
 layout(location = 6) in vec4 fs_Color_VS;
 
 layout(set = 1, binding = 0) uniform texture2D tex_Diffuse;
@@ -58,6 +59,9 @@ layout(set = 1, binding = 8) uniform LiveParams {
 // y: edge-on density power 0xD62BF368 (cb0[14].z)
 // z: edge-on density strength 0xD07A6A65 (cb0[14].w)
 // w: vertex alpha blend 0xAD94E254 (cb0[15].x)
+    vec4 misc4;         // x: 1 where the material's shaders run in the masked
+//    vertex colour mode (key 0xF52CCF05 = 0xA7D2FF60)
+// yzw: unused
 } liveParams;
 
 // characterstockings.shpk: fabric over the wearer's own skin
@@ -418,9 +422,11 @@ void main(){
 
     // --- Composite surface values ---
     //
-    // Albedo carries the mask's occlusion SQUARED and vertex colour green;
-    // specular carries the mask's red squared and vertex colour blue. None of
-    // those four terms was reaching this shader.
+    // Albedo carries the mask's occlusion SQUARED, and specular the mask's
+    // red squared. Both carry the vertex colour, in one of two ways, by the
+    // vertex colour mode the material's shaders run in (key 0xF52CCF05). In
+    // the masked mode, which nearly every gear material uses, green goes into
+    // the albedo and blue into the specular:
     //
     //   mad r0.z, r12.z, 1 - cb0[16].y, cb0[16].y
     //   mul r0.y, r0.z, r0.z         occlusion squared
@@ -430,6 +436,13 @@ void main(){
     //   mul r1.xyw, r1.xyw, v1.zzzz  specular *= vertexColor.b
     //   mul r1.xyw, r2.wwww, r1.xyw  specular *= orb.a
     //
+    // In the default mode -- also what a material without the key gets -- the
+    // whole colour goes into the albedo and the specular takes none of it
+    // (character.shpk's G-buffer pass, ps1 against ps117: the same keys but
+    // this one):
+    //
+    //   mul r0.xzw, r0.xxxx, v1.xxyz  albedo   *= vertexColor.rgb
+    //
     // Where the row's shader type scatters light, the mask's blue is not
     // occlusion: it is how thick the surface is, it goes to the G-buffer's
     // third channel in place of the metalness, and the albedo is left alone.
@@ -437,28 +450,41 @@ void main(){
     //   lt r9.xyw, l(0), (BackScatterPower, UseSubSurfaceRate, FurLength)
     //   or r9.x, r9.x, r9.w ; or r9.x, r9.x, r9.y
     //   movc r6.xyzw, r9.xxxx, (albedo, mask.b), (albedo * occlusion^2, half 18)
+    bool  vertexMask = liveParams.misc4.x > 0.5;
+    vec3  vcAlbedo   = vertexMask ? vec3(fs_Color_VS.g) : fs_Color_VS.rgb;
+    float vcSpecular = vertexMask ? fs_Color_VS.b : 1.0;
+
     float occTerm = mix(liveParams.misc2.x, 1.0, occlusion);
     vec3 baseColor = diffuseTex * rowDiffuse
-    * (scatters ? 1.0 : occTerm * occTerm) * tileOrb.b * fs_Color_VS.g;
+    * (scatters ? 1.0 : occTerm * occTerm) * tileOrb.b * vcAlbedo;
     vec3 specColorMap = vec3(specMask * specMask) * rowSpecular
-    * tileOrb.a * fs_Color_VS.b;
+    * tileOrb.a * vcSpecular;
 
     // characterlegacy.shpk reads the same three mask channels for different
-    // things -- green for the specular colour, red for its strength -- and
-    // takes the whole vertex colour into albedo:
+    // things -- green for the specular colour, red for its strength. Its
+    // vertex colour goes by the same two modes, the masked one's blue scaling
+    // that strength (default mode, then masked):
     //
     //   mul r5.xyz, r5.xyzx, r5.xyzx         mask squared
     //   mul r10.xyzw, r5.yyyx, r8.xyzw       spec colour * g^2, half 7 * r^2
     //   mul r5.xzw, r5.zzzz, v1.xxyz         b^2 * vertex colour rgb
+    //
+    //   mul r5.y, r8.w, v1.z                 half 7 * vertexColor.b
+    //   mul r5.y, r9.z, v1.y                 b^2 * vertexColor.g
+    //
+    // Nearly every legacy material is masked. Read as the default mode, a
+    // masked material's red and blue are taken for colour: the AR-Caean
+    // Velvet Work Shirt of Crafting has blue at 0 down its front, and its
+    // white drew yellow and orange there.
     //
     // Its tile orb contributes red to the specular and blue to the albedo; the
     // Dawntrail orb's neutral value is 1 in both, so tileOrb serves as is.
     float legacyStrength = 0.0;
     if (COLORSET_LEGACY == 1){
         baseColor = diffuseTex * rowDiffuse * (occlusion * occlusion)
-        * tileOrb.b * fs_Color_VS.rgb;
+        * tileOrb.b * vcAlbedo;
         specColorMap = rowSpecular * (maskSample.g * maskSample.g);
-        legacyStrength = rowLegacy.y * (specMask * specMask) * tileOrb.r;
+        legacyStrength = rowLegacy.y * (specMask * specMask) * tileOrb.r * vcSpecular;
 
         // The compatibility texture mode is the pre-Dawntrail layout carried
         // over as it was: the colour is in a diffuse texture, and what is
@@ -466,7 +492,8 @@ void main(){
         // the albedo from the diffuse texture alone --
         //
         //   sample r4.xyz, uv, t0 (g_SamplerDiffuse) ; mul r4, r4, r4
-        //   mul r4.xyz, r4.xyzx, v1.xyzx               * vertex colour
+        //   mul r4.xyz, r4.xyzx, v1.xyzx               * vertex colour (its
+        //                                                green, when masked)
         //   mul r4.xyz, r0.xxxx, r4.xyzx               * orb
         //   mul r1.xyz, r1.xyzx, r4.xyzx               * the row's diffuse
         //
@@ -482,14 +509,15 @@ void main(){
         // nothing: the Scion Conjurer's Chausses, and the 451 other
         // materials in this mode, drew as a hole.
         if (liveParams.misc2.z > 0.5){
-            baseColor    = diffuseTex * rowDiffuse * tileOrb.b * fs_Color_VS.rgb;
+            baseColor    = diffuseTex * rowDiffuse * tileOrb.b * vcAlbedo;
             specColorMap = rowSpecular * (specMask * specMask);
         }
     }
     #ifdef GLASS
     // characterglass.shpk has no diffuse texture and no occlusion in its
-    // albedo, and takes the whole vertex colour, where gear takes its green
-    // into albedo and its blue into specular:
+    // albedo, and takes the whole vertex colour: it has default-mode shaders
+    // only, and every glass material is drawn with them whatever its key
+    // says (misc4.x is 0 for them all):
     //
     //   mul r18.xyz, r6.zzzz, v1.xyzx        orb.b * vertex colour
     //   mul r2.xyzw, r10.xyzw, r18.xyzw      * the row's diffuse
@@ -697,11 +725,17 @@ void main(){
     // there, and the colour sweeps in toward the edges like a gloss coat.
     // Metallic Gold's albedo of (0.10, 0.02, 0.00) gains (0.32, 0.09, 0.05)
     // at a grazing angle.
+    //
+    // In the masked vertex colour mode the rate also takes the vertex colour's
+    // blue, as the specular does (character.shpk ps120, the composite):
+    //
+    //   mul r1.w, r3.x, v1.z                      rate *= vertexColor.b
+    float sheenRate = rowSheen.x * vcSpecular;
     vec3  sheenBase = baseColor * rowDiffuseScale;
     vec3  sheenHue  = sheenBase / (dot(sheenBase, vec3(0.29891, 0.58661, 0.11448)) + 0.001);
     vec3  sheenTint = mix(vec3(1.0), sheenHue, rowSheen.y);
     float sheenEdge = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), max(rowSheen.z, 0.01));
-    vec3 diffuseAlbedo = (sheenBase + rowSheen.x * sheenTint * sheenEdge) * (1.0 - metalness);
+    vec3 diffuseAlbedo = (sheenBase + sheenRate * sheenTint * sheenEdge) * (1.0 - metalness);
 
     // --- Reflection ---
     //
@@ -854,7 +888,7 @@ void main(){
         float facing = clamp(dot(Nlens, V), 0.0, 1.0);
 
         vec3 lensEdge  = vec3(pow(1.0 - facing, max(rowSheen.z, 0.01)));
-        vec3 lensColor = sheenBase + rowSheen.x * sheenTint * lensEdge;
+        vec3 lensColor = sheenBase + sheenRate * sheenTint * lensEdge;
 
         vec3 lensLight = AMBIENT_LIGHT * AMBIENT_GEAR + max(dot(Nlens, L), 0.0) * LIGHT_COLOR;
         //   sample r0.yzw, uv, t2 (g_SamplerFinalColor) ; squared

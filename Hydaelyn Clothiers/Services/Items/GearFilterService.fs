@@ -147,7 +147,39 @@ let FilterGear  (allGear: GearItem list)
     // Then we simply return the resulting list
     // The beauty of this is it is pretty easy to add more filter categories, but again, there is probably a better way to do this.
     filteredList
-
+    
+    
+let SortAlphaAsc (gear: GearItem list) : GearItem List =
+    gear
+    |> List.sortBy _.Item.Name
+    
+let SortAlphaDesc (gear: GearItem list) : GearItem List =
+    gear
+    |> List.sortByDescending _.Item.Name
+    
+let SortCharLevelAsc (gear: GearItem list) : GearItem List =
+    gear
+    |> List.sortBy _.CharacterLevel
+    
+let SortCharLevelDesc (gear: GearItem list) : GearItem List =
+    gear
+    |> List.sortByDescending _.CharacterLevel
+    
+let SortItemLevelAsc (gear: GearItem list) : GearItem List =
+    gear
+    |> List.sortBy _.ItemLevel
+    
+let SortItemLevelDesc (gear: GearItem list) : GearItem List =
+    gear
+    |> List.sortByDescending _.ItemLevel
+    
+let SortRarityAsc (gear: GearItem list) : GearItem List =
+    gear
+    |> List.sortBy _.Rarity
+    
+let SortRarityDesc (gear: GearItem list) : GearItem List =
+    gear
+    |> List.sortByDescending _.Rarity
 
 //Matching Default Gear by ItemID now, so that this doesn't break with other languages.
 let private defaultItemIds : Map<GearItemSlot, int> =

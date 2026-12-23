@@ -1094,6 +1094,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
                 (if data.LegacyCompat then 1.0f else 0.0f); data.SpecularMapGloss
                 float32 data.Through
                 data.GrazePower; data.GrazeStrength; data.VertexAlphaBlend
+                (if data.VertexColorMask then 1.0f else 0.0f); 0.0f; 0.0f; 0.0f
             |]
             let paramBuf = factory.CreateBuffer(BufferDescription(uint32 (paramData.Length * sizeof<float32>), BufferUsage.UniformBuffer))
             device.UpdateBuffer(paramBuf, 0u, paramData)

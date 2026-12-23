@@ -19,6 +19,7 @@ open xivModdingFramework.General.Enums
 type MainViewModel(initState: InitializationState, navigator: INavigator, icons: IIconService) as this =
     inherit ViewModelBase()
     let mutable current = navigator.Current
+    let mutable chromeVisibility = false
     let propChanged = new Event<_,_>()
     
     //Crafter levels for to make the view models easier to work with
@@ -170,6 +171,18 @@ type MainViewModel(initState: InitializationState, navigator: INavigator, icons:
             "Following System"
         else
             $"{ThemeService.current ()} \n Click toggles, ctrl+click resets to System"
+    member _.VisibilityTip = "Toggle Render Chrome Visibility"
+    
+    member this.VisibilityToggle
+        with get() = chromeVisibility
+        and set (v: bool) =
+            if v <> chromeVisibility then
+                chromeVisibility <- v
+                propChanged.Trigger(this, PropertyChangedEventArgs(nameof this.VisibilityToggle))
+                propChanged.Trigger(this, PropertyChangedEventArgs(nameof this.ChromeVisible))
+
+                
+    member _.ChromeVisible = not chromeVisibility
     
 
     member val private CharacterEditor : CharacterViewModel option = None with get, set

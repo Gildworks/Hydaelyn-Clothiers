@@ -12,24 +12,7 @@ type AppCommandsViewModel(icons: IIconService, showOpened: unit -> unit, resetGl
     
     //Basic file op stuff
     member _.NewCommand : ICommand =
-        SimpleCommand(fun _ ->
-            async {
-                let! go =
-                    if DocumentState.isDirty () then
-                        AppWindows.confirm
-                            "New Glamour"
-                            "This glamour has unsaved changed. Discard?"
-                            "Discard Changes"
-                            "Cancel"
-                    else async.Return true
-                if go then
-                    do! CharacterDocument.apply (CharacterDocument.defaultDocument ())
-                    AppWindows.onUi (fun () ->
-                        resetGlamour ()
-                        GlamourFile.forget ()
-                    )
-            } |> Async.StartImmediate
-        )
+        SimpleCommand(fun _ -> GlamourFile.newInteractive (CharacterDocument.defaultDocument ()) |> Async.Ignore |> Async.StartImmediate)
         
         
     member _.OpenCommand : ICommand =
@@ -49,7 +32,7 @@ type AppCommandsViewModel(icons: IIconService, showOpened: unit -> unit, resetGl
         
     member _.SaveAsCommand : ICommand =
         SimpleCommand(fun _ ->
-            GlamourFile.saveInteractive () |> Async.StartImmediate    
+            GlamourFile.saveAsInteractive () |> Async.StartImmediate    
         )
         
         
@@ -62,24 +45,32 @@ type AppCommandsViewModel(icons: IIconService, showOpened: unit -> unit, resetGl
         
     //Save a character as the default
     member _.DefaultCharacterCommand : ICommand =
-        SimpleCommand(fun _ ->
+        SimpleCommand(fun p ->
+            let slot =
+                match p with
+                | :? string as text ->
+                    match System.Int32.TryParse text with
+                    | true, n when n >= 1 && n <= CharacterDocument.PlateCount -> n
+                    | _ -> CharacterDocument.activeSlot ()
+                | _ -> CharacterDocument.activeSlot ()
             async {
                 let! res =
-                    match CharacterDocument.savedDefault () with
+                    match CharacterDocument.plate slot with
                     | Some saved ->
                         AppWindows.confirm
                             "Save As Default Character"
-                            $"Replace the saved default character {CharacterDocument.describe saved} with this one?"
+                            $"Replace Plate {slot}, {CharacterDocument.describe saved}, with this character?"
                             "Replace"
                             "Cancel"
                     | None -> async.Return true
                 if res then
-                    match CharacterDocument.saveCurrentAsDefault () with
+                    match CharacterDocument.saveCurrentToPlate slot with
                     | Ok () ->
-                        do! AppWindows.inform "Default Character" "New default character saved!"
+                        do! AppWindows.inform "Default Character" $"Current character saved to Plate {slot}!"
                     | Error message ->
-                        do! AppWindows.inform "Default Character" $"The default character could not be saved: {message}"
-            } |> Async.StartImmediate
+                        do! AppWindows.inform "Default Character" $"Current character could not be saved: {message}"
+            }
+            |> Async.StartImmediate
         )
         
         

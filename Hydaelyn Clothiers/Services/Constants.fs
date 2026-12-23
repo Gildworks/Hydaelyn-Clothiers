@@ -311,6 +311,12 @@ let cSkinCompatKeyId        = 0xB616DC5Au
 let cSkinCompatKeyValue     = 0x600EF9DFu
 
 [<Literal>]
+let cVertexColorModeKeyId   = 0xF52CCF05u
+
+[<Literal>]
+let cVertexColorMask        = 0xA7D2FF60u
+
+[<Literal>]
 let cSkinPartKeyId          = 0x380CAED0u
 
 [<Literal>]

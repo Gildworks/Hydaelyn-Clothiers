@@ -46,6 +46,7 @@ type PreparedLiveGearMaterial =
         GlassNormalBlend    : float32
         LegacyCompat        : bool
         SpecularMapGloss    : float32
+        VertexColorMask     : bool
     }
 
 
@@ -249,6 +250,7 @@ module MaterialPreparation =
             GlassNormalBlend = data.GlassNormalBlend
             LegacyCompat = data.LegacyCompat
             SpecularMapGloss = data.SpecularMapGloss
+            VertexColorMask = data.VertexColorMask
         }
 
 

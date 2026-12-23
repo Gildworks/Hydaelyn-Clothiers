@@ -34,7 +34,7 @@ type Config =
         CrafterProfile          : CrafterProfile option
         PatreonId               : string option
         DefaultIdentity         : DefaultIdentity option
-        DefaultCharacter        : string option
+        Plates                  : Map<int, string>
     }
 
 
@@ -149,10 +149,18 @@ let private readCurrent (root: JsonNode) : Config =
                   enumValue<XivGender> (child defaults "Gender") with
             | Some race, Some tribe, Some gender -> Some { Race = race; Tribe = tribe; Gender = gender }
             | _ -> None
-        DefaultCharacter =
-            match child defaults "Character" with
-            | :? JsonObject as character -> Some (character.ToJsonString())
-            | _ -> None
+        Plates =
+            match child defaults "Plates", child defaults "Character" with
+            | :? JsonObject as plates, _ ->
+                members plates
+                |> List.choose (fun (key, node) ->
+                    match Int32.TryParse key, node with
+                    | (true, slot), (:? JsonObject as character) -> Some (slot, character.ToJsonString())
+                    | _ -> None
+                )
+                |> Map.ofList
+            | _, (:? JsonObject as character) -> Map.ofList [ 1, character.ToJsonString() ]
+            | _ -> Map.empty
     }
     
     
@@ -176,7 +184,7 @@ let private readOld (root: JsonNode) : Config =
             | :? JsonObject -> Some { CrafterLevels = readLevels (child profile "CrafterLevels"); MasterBooks = Set.empty }
             | _ -> None
         DefaultIdentity = None
-        DefaultCharacter = None
+        Plates = Map.empty
     }
 
 
@@ -251,17 +259,19 @@ let private writeCurrent (root: JsonObject) (config: Config) =
         patreon.["MemberId"] <- text id
         root.["Patreon"] <- patreon)
 
-    if config.DefaultIdentity.IsSome || config.DefaultCharacter.IsSome then
+    if config.DefaultIdentity.IsSome || not config.Plates.IsEmpty then
         let defaults = JsonObject()
         config.DefaultIdentity
         |> Option.iter (fun identity ->
             defaults.["Race"] <- text (string identity.Race)
             defaults.["Tribe"] <- text (string identity.Tribe)
             defaults.["Gender"] <- text (string identity.Gender))
-        config.DefaultCharacter
-        |> Option.iter (fun character ->
-            try defaults.["Character"] <- JsonNode.Parse character
-            with ex -> Log.Warning("The default character could not be written: {Message}", ex.Message))
+        if not config.Plates.IsEmpty then
+            let plates = JsonObject()
+            for KeyValue (slot, character) in config.Plates do
+                try plates[string slot] <- JsonNode.Parse character
+                with ex -> Log.Warning("Plate {Slot} could not be written: {Message}", slot, ex.Message)
+            defaults["Plates"] <- plates
         root.["Defaults"] <- defaults
         
         

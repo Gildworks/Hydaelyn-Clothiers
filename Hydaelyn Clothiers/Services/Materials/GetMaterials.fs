@@ -41,6 +41,7 @@ type LiveMaterialData =
         GlassNormalBlend    : float32
         LegacyCompat        : bool
         SpecularMapGloss    : float32
+        VertexColorMask     : bool
     }
 
 
@@ -342,6 +343,11 @@ module RawMaterials =
                         mtrl.ShaderPack = ShaderHelpers.EShaderPack.CharacterLegacy
                         && keyValue mtrl cSkinCompatKeyId = Some cSkinCompatKeyValue
                     SpecularMapGloss = floatConst mtrl cSpecularMapGlossConstantId 0.0f
+                    VertexColorMask =
+                        match mtrl.ShaderPack with
+                        | ShaderHelpers.EShaderPack.CharacterStockings -> true
+                        | ShaderHelpers.EShaderPack.CharacterGlass -> false
+                        | _ -> keyValue mtrl cVertexColorModeKeyId = Some cVertexColorMask
                 }
         }
 

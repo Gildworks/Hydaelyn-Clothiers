@@ -57,6 +57,8 @@ type CharacterSlotViewModel(number: int, document: CharacterDocument.CharacterDo
         SimpleCommand(fun _ -> if document.IsSome then activate number)
         
         
+        
+        
 type RecentFileViewModel(path: string, activate: string -> unit) =
     inherit ViewModelBase()
     
@@ -113,8 +115,19 @@ type HomeViewModel(initState: InitializationState, navigator: INavigator, icons:
     let mutable recent : RecentFileViewModel list = List.empty
     
     let selectSlot (number: int) =
-        CharacterDocument.setActiveSlot number
-        this.RaisePropertyChanged(nameof this.CharacterSlots)
+        match CharacterDocument.plate number with
+        | Some document ->
+            CharacterDocument.setActiveSlot number
+            this.RaisePropertyChanged(nameof this.CharacterSlots)
+            async {
+                do! CharacterDocument.apply document
+                AppWindows.onUi (fun () ->
+                    GlamourFile.forget ()
+                    navigator.Navigate (GlamourViewModel(icons, crafterLevels))
+                )
+            }
+            |> Async.StartImmediate
+        | None -> ()
         
     do
         recent <- RecentFiles.list () |> List.truncate 6 |> List.map (fun path -> RecentFileViewModel(path, openGlamourFile))
@@ -138,10 +151,9 @@ type HomeViewModel(initState: InitializationState, navigator: INavigator, icons:
         
         
     member this.CharacterSlots : CharacterSlotViewModel list =
-        let saved = CharacterDocument.savedDefault ()
         [
             for index in 1 .. CharacterDocument.PlateCount ->
-                CharacterSlotViewModel(index, (if index = 1 then saved else None), selectSlot)
+                CharacterSlotViewModel(index, CharacterDocument.plate index, selectSlot)
         ]
         
     member _.RecentFiles : RecentFileViewModel list = recent
@@ -158,15 +170,18 @@ type HomeViewModel(initState: InitializationState, navigator: INavigator, icons:
     member _.NewCharacterCommand : ICommand =
         SimpleCommand(fun _ ->
             async {
-                do! CharacterDocument.apply (CharacterDocument.defaultDocument ())
-                AppWindows.onUi (fun () -> navigator.Navigate (CharacterViewModel()))
+                let! started = GlamourFile.newInteractive (CharacterDocument.defaultDocument ())
+                if started then AppWindows.onUi (fun () -> navigator.Navigate (CharacterViewModel()))
             } |> Async.StartImmediate
         )
         
     member _.NewGlamourCommand : ICommand =
         SimpleCommand(fun _ ->
-            let vm = GlamourViewModel(icons, crafterLevels)
-            navigator.Navigate vm
+            async {
+                let! started = GlamourFile.newInteractive (CharacterDocument.defaultDocument ())
+                if started then AppWindows.onUi (fun () -> navigator.Navigate (GlamourViewModel(icons, crafterLevels)))
+            }
+            |> Async.StartImmediate
         )
 
     member _.OpenGlamourCommand : ICommand =
