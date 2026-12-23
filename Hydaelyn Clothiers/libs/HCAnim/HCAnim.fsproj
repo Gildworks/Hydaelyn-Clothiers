@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>net8.0</TargetFramework>
+		<RootNamespace>HCAnim</RootNamespace>
+		<PlatformTarget>x64</PlatformTarget>
+	</PropertyGroup>
+	
+	<ItemGroup>
+		<Compile Include="Native.fs" />
+		<Compile Include="Formats.fs" />
+		<Compile Include="Animation.fs" />
+		<Compile Include="Baker.fs" />
+	</ItemGroup>
+	
+	<ItemGroup Condition="Exists('native\HCAnimTools.dll')">
+		<None Include="native\HCAnimTools.dll">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<TargetPath>HCAnimTools.dll</TargetPath>
+		</None>
+	</ItemGroup>
+
+</Project>
