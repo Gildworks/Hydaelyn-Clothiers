@@ -4,11 +4,9 @@ open Avalonia.Media
 
 open ConfigService
 
-open GearItemService
 open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.Services.CharacterItem
 
-open Serilog
 
 open System
 open System.Collections.ObjectModel
@@ -21,11 +19,10 @@ open xivModdingFramework.General.Enums
 //Game install and language
 type GameSettingsViewModel(config: Config option) as this =
     inherit ViewModelBase()
-    
     let initialFolder =
         match config with
         | Some c when not (String.IsNullOrWhiteSpace c.GamePath) -> GameInstall.installRoot c.GamePath
-        | _ -> GameInstall.findInstall () |> Option.defaultValue ""
+        | _ -> GameInstall.findInstall () |> Option.defaultValue String.Empty
         
     let initialLanguage =
         config
@@ -41,8 +38,11 @@ type GameSettingsViewModel(config: Config option) as this =
     
     member this.InstallFolder
         with get() = folder
-        and set(v: string) =
-            let v = if isNull v then "" else v
+        and set(v: string | null) =
+            let v =
+                match v with
+                | null -> String.Empty
+                | s -> s
             if v <> folder then
                 folder <- v
                 resolved <- GameInstall.resolve v
@@ -54,8 +54,12 @@ type GameSettingsViewModel(config: Config option) as this =
                 
     member this.SelectedLanguage
         with get() = language
-        and set (v: string) =
-            if not (isNull v) && v <> language then
+        and set (v: string | null) =
+            let v =
+                match v with
+                | null -> String.Empty
+                | s -> s
+            if v <> language then
                 language <- v
                 this.RaisePropertyChanged(nameof this.SelectedLanguage)
                 
@@ -68,9 +72,7 @@ type GameSettingsViewModel(config: Config option) as this =
             "Choose the folder Final Fantasy XIV is installed in. It is usually named 'FINAL FANTASY XIV - A Realm Reborn'."
         | None ->
             "The selected folder does not contain the game. Choose the install folder (Should contain the folders 'game' and 'boot')."
-        | Some path when GameInstall.isProtectedLocation path ->
-            "The game is installed to a system protected folder. If you experience issues, try running Hydaelyn Clothiers as an Administrator"
-        | Some _ -> ""
+        | Some _ -> String.Empty
     member this.HasMessage = not (String.IsNullOrEmpty this.Message)
     
     member this.BrowseCommand : ICommand =
@@ -192,7 +194,7 @@ type CrafterProfileViewModel(readProfile: unit -> CrafterProfile option, icons: 
                     CrafterLevels = levels |> Seq.map (fun l -> Job.ToDisplayName l.Job, l.Level) |> Map.ofSeq
                     MasterBooks = Set.union owned kept
                 }
-                
+
 type PatreonViewModel(onConnected: string -> unit) as this =
     inherit ViewModelBase()
     
@@ -265,7 +267,7 @@ type PatreonViewModel(onConnected: string -> unit) as this =
                     AppWindows.onUi (fun () -> onConnected id)
                     setState false ""
                 | None ->
-                    setState false "Patreon connection could not be confirmed. Please try again after comleting connection in your browser."
+                    setState false "Patreon connection could not be confirmed. Please try again after completing connection in your browser."
         } |> Async.StartImmediate
         
     member _.IsWaiting = waiting
@@ -280,7 +282,11 @@ type DefaultsViewModel(identity: DefaultIdentity option) as this =
     inherit ViewModelBase()
     
     static let fallback =
-        { Race = XivBaseRace.Hyur; Tribe = XivSubRace.Hyur_Midlander; Gender = XivGender.Male }
+        {
+            Race = XivBaseRace.Hyur
+            Tribe = XivSubRace.Hyur_Midlander
+            Gender = XivGender.Male
+        }
     let mutable race = (defaultArg identity fallback).Race
     let mutable tribe = (defaultArg identity fallback).Tribe
     let mutable gender = (defaultArg identity fallback).Gender
@@ -292,7 +298,7 @@ type DefaultsViewModel(identity: DefaultIdentity option) as this =
     let refreshTribes () =
         let next = CharacterOptions.tribeOptions race
         if next.Length = tribeOptions.Count then
-            next |> List.iteri (fun i option -> tribeOptions.[i] <- option)
+            next |> List.iteri (fun i option -> tribeOptions[i] <- option)
         else
             tribeOptions.Clear()
             for option in next do tribeOptions.Add option
@@ -343,6 +349,25 @@ type DefaultsViewModel(identity: DefaultIdentity option) as this =
                 gender <- v.Gender
                 modified <- true
                 this.RaisePropertyChanged(nameof this.SelectedGender)
+                
+    member _.IsMasculine = gender = XivGender.Male
+    member _.IsFeminine = gender = XivGender.Female
+    member this.SetGenderCommand : ICommand =
+        SimpleCommand(fun param ->
+            let next =
+                match param with
+                | :? string as value when value = "Female" -> Some XivGender.Female
+                | :? string as value when value = "Male" -> Some XivGender.Male
+                | _ -> None
+            match next with
+            | Some value when value <> gender ->
+                gender <- value
+                modified <- true
+                this.RaisePropertyChanged(nameof this.SelectedGender)
+                this.RaisePropertyChanged(nameof this.IsMasculine)
+                this.RaisePropertyChanged(nameof this.IsFeminine)
+            | _ -> ()
+        )
                 
     member _.ToIdentity () : DefaultIdentity = { Race = race; Tribe = tribe; Gender = gender }
     

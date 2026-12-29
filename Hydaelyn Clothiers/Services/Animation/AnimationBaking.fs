@@ -16,8 +16,11 @@ module AnimationBaking =
     
     let private libraryPresent =
         lazy (
-            let folder = Path.GetDirectoryName(typeof<AnimationClip>.Assembly.Location)
-            let path : string = Path.Combine(folder, "HCAnimTools.dll")
+            let folder =
+                match Path.GetDirectoryName(typeof<AnimationClip>.Assembly.Location) with
+                | null -> String.Empty
+                | dir -> dir
+            let path = Path.Combine(folder, "HCAnimTools.dll")
             let mutable handle = 0n
             let present = File.Exists path && NativeLibrary.TryLoad(path, &handle)
             if not present then

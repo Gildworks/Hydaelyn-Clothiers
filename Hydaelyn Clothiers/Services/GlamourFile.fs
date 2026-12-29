@@ -32,23 +32,28 @@ type private SlotScheme =
         IsArmor : bool
     }
     
-let private inSlot (slot: GearItemSlot) (item: GearItem) = Set.contains slot (GearItemService.slotsOccupiedBy item)
-let private named (text: string) (item: GearItem) = item.Item.Name.Contains text
+let private scheme (slot: GearItemSlot) (key: string) (isArmor: bool) : SlotScheme =
+    {
+        Slot = slot
+        Key = key
+        Belongs = belongsIn slot
+        IsArmor = isArmor
+    }
 let private slots : SlotScheme list =
     [
-        { Slot = GearItemSlot.Head; Key = "Head"; Belongs = inSlot GearItemSlot.Head; IsArmor = true }
-        { Slot = GearItemSlot.Body; Key = "Body"; Belongs = inSlot GearItemSlot.Body; IsArmor = true }
-        { Slot = GearItemSlot.Hand; Key = "Hands"; Belongs = inSlot GearItemSlot.Hand; IsArmor = true }
-        { Slot = GearItemSlot.Legs; Key = "Legs"; Belongs = inSlot GearItemSlot.Legs; IsArmor = true }
-        { Slot = GearItemSlot.Feet; Key = "Feet"; Belongs = inSlot GearItemSlot.Feet; IsArmor = true }
+        scheme GearItemSlot.Head "Head" true 
+        scheme GearItemSlot.Body "Body" true
+        scheme GearItemSlot.Hand "Hands" true
+        scheme GearItemSlot.Legs "Legs" true
+        scheme GearItemSlot.Feet "Feet" true
         
-        { Slot = GearItemSlot.MainHand; Key = "MainHand"; IsArmor = false; Belongs = fun i -> inSlot GearItemSlot.MainHand i && not (named "Off Hand" i) }
-        { Slot = GearItemSlot.OffHand; Key = "OffHand"; IsArmor = false; Belongs = fun i -> inSlot GearItemSlot.OffHand i && not (named "Main Hand" i) }
-        { Slot = GearItemSlot.Ears; Key = "Earrings"; IsArmor = false; Belongs = inSlot GearItemSlot.Ears }
-        { Slot = GearItemSlot.Neck; Key = "Necklace"; IsArmor = false; Belongs = inSlot GearItemSlot.Neck }
-        { Slot = GearItemSlot.Wrists; Key = "Bracelets"; IsArmor = false; Belongs = inSlot GearItemSlot.Wrists }
-        { Slot = GearItemSlot.FingerL; Key = "LeftRing"; IsArmor = false; Belongs = fun i -> inSlot GearItemSlot.FingerL i && named "Left" i }
-        { Slot = GearItemSlot.FingerR; Key = "RightRing"; IsArmor = false; Belongs = fun i -> inSlot GearItemSlot.FingerR i && named "Right" i }
+        scheme GearItemSlot.MainHand "MainHand" false
+        scheme GearItemSlot.OffHand "OffHand" false
+        scheme GearItemSlot.Ears "Earrings" false
+        scheme GearItemSlot.Neck "Necklace" false
+        scheme GearItemSlot.Wrists "Bracelets" false
+        scheme GearItemSlot.FingerL "LeftRing" false
+        scheme GearItemSlot.FingerR "RightRing" false
     ]
 
 let mutable private currentPath : string option = None

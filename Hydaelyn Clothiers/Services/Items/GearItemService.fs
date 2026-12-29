@@ -189,6 +189,14 @@ let categoriesFor (slot: GearItemSlot) : Set<int> =
     
 let slotsOccupiedBy (item: GearItem) : Set<GearItemSlot> = (categoryOf item.EquipSlot).Occupies
 let slotsBlockedBy (item: GearItem) : Set<GearItemSlot> = (categoryOf item.EquipSlot).Blocks
+let bringsOffHand (item: GearItem) = Set.contains OffHand (slotsBlockedBy item)
+let belongsIn (slot: GearItemSlot) (item: GearItem) : bool =
+    let fits = Set.contains slot (slotsOccupiedBy item)
+    let named (text: string) = item.Item.Name.Contains text
+    match slot with
+    | MainHand | OffHand -> fits && not (named " - Off Hand")
+    | FingerL -> fits && named "Left"
+    | FingerR -> fits && named "Right"
 
 //Variant models (Same model, different textures)
 let private modelKey (item: GearItem) =
@@ -237,7 +245,7 @@ let GetEquipment() : Async<GearItem list> =
         // Item data from Exd Sheets
         let! itemExdAsync               = getExdData(XivEx.item)                |> Async.StartChild
         let! classJobCategoryAsync      = getExdData(XivEx.classjobcategory)    |> Async.StartChild
-        let! recipeListAsync            = getExdData(XivEx.recipe)              |>Async.StartChild
+        let! recipeListAsync            = getExdData(XivEx.recipe)              |> Async.StartChild
         let! recipeLvlTableAsync        = getExdData(XivEx.recipeleveltable)    |> Async.StartChild
         let! recipeLUTAsync             = getExdData(XivEx.recipelookup)        |> Async.StartChild
         let! recipeBookAsync            = getExdData(XivEx.secretrecipebook)    |> Async.StartChild
@@ -264,7 +272,7 @@ let GetEquipment() : Async<GearItem list> =
         
         // Item Data
         let itemMap                     = exdToMap itemExd
-        let classJobCategory            = exdToMap classJobCategoryExd
+        let classJobCategory            = exdToMap classJobCategoryExd |> Map.map(fun _ -> Jobs.jobsFromRow)
 
         // Recipe Data
         let recipe                      = exdToMap recipeExd
@@ -293,11 +301,7 @@ let GetEquipment() : Async<GearItem list> =
                     let equipSlot = exdRow.GetColumn(17) :?> byte |> int
 
                     // Figure out what classes/jobs can equip this item, default to all
-                    let classJobs =
-                        match Map.tryFind cjCategory classJobCategory with
-                        | Some catRow ->
-                            Jobs.jobsFromRow catRow
-                        | None -> Jobs.noJobs
+                    let classJobs = Map.tryFind cjCategory classJobCategory |> Option.defaultValue Jobs.noJobs
 
                     // Get the crafting details, if there are any
                     // This is a bit convoluted because there's a lot of cross-referencing between tables

@@ -529,6 +529,9 @@
 								</Button>
 							</TextBox.InnerRightContent>
 						</TextBox>
+						
+						<TextBlock Classes="hc-hint" IsVisible="{Binding !IsActiveSlotEnabled}" 
+						           TextTrimming="CharacterEllipsis" Text="{Binding ActiveSlotBlockedBy, StringFormat='Covered by {0}'}" />
 					</StackPanel>
 						
 					<TextBlock Grid.Row="1" Grid.RowSpan="3" Classes="hc-mono" Margin="12" 

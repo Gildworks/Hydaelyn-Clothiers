@@ -51,7 +51,10 @@
     <Compile Include="Services\Animation\MotionTimelines.fs" />
     <Compile Include="Services\Animation\Emotes.fs" />
     <Compile Include="Services\Animation\AnimationBaking.fs" />
+    <Compile Include="Services\Animation\WeaponMotion.fs" />
     <Compile Include="Services\Animation\AnimationState.fs" />
+    <Compile Include="Services\Animation\AnimationSets.fs" />
+    <Compile Include="Services\Animation\Playback.fs" />
 	<Compile Include="Services\Render\SceneBuilder.fs" />
     <Compile Include="Services\InitService.fs" />
     <Compile Include="Services\AppWindows.fs" />
@@ -118,11 +121,5 @@
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
 	<PackageReference Include="Veldrid" Version="4.9.0" />
 	<PackageReference Include="Veldrid.SPIRV" Version="1.0.15" />
-  </ItemGroup>
-
-  <ItemGroup>
-	<None Include="NotAssetCc.exe">
-	    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-	</None>
   </ItemGroup>
 </Project>

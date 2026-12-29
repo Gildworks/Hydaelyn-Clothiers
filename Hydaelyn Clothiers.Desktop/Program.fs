@@ -1,15 +1,10 @@
 namespace Hydaelyn_Clothiers.Desktop
 
 open System
-open System.IO
 open System.Reflection
 
 open Avalonia
 open ReactiveUI.Avalonia
-
-open xivModdingFramework
-open xivModdingFramework.Cache
-open xivModdingFramework.General.Enums
 
 open Velopack
 
@@ -22,35 +17,17 @@ module Program =
 
     // Attempt to load an existing config file
     let computeInitState () =
-        let configResult = ConfigService.Load()
+        let configResult = Load()
         
         configResult
-        |> Option.bind (fun config -> config.GameLanguage)
+        |> Option.bind _.GameLanguage
         |> GameInstall.applyUICulture
         
         match configResult with
-        | Some config when ConfigService.ValidatePath config ->
-            try
-                let gamePath = DirectoryInfo(config.GamePath)
-                let language =
-                    match config.GameLanguage with
-                    | Some "German"                     -> XivLanguage.German
-                    | Some "French"                     -> XivLanguage.French
-                    | Some "Japanese"                   -> XivLanguage.Japanese
-                    | Some "Korean"                     -> XivLanguage.Korean
-                    | Some "Chinese"                    -> XivLanguage.Chinese
-                    | Some "Chinese (Traditional)"      -> XivLanguage.TraditionalChinese
-                    | _                                 -> XivLanguage.English
-                let info = GameInfo(gamePath, language)
-                let cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Hydaelyn Clothiers", "cache")
-                let tempCacheDir = Path.Combine(cacheDir, "temp")
-                Directory.CreateDirectory(cacheDir) |> ignore
-                XivCache.LocalCacheDirectory <- cacheDir
-                XivCache.FrameworkSettings.TempDirectory <- tempCacheDir
-                XivCache.SetGameInfo(info) |> Async.AwaitTask |> Async.RunSynchronously
-                InitializationState.ValidConfig config
-            with ex ->
-                InitializationState.InvalidConfig ex.Message
+        | Some config when ValidatePath config ->
+            match GameInstall.initialize config.GamePath config.GameLanguage |> Async.RunSynchronously with
+            | Ok () -> InitializationState.ValidConfig config
+            | Error message -> InitializationState.InvalidConfig message
         | Some _ ->
             InitializationState.InvalidGamePath
         | None ->

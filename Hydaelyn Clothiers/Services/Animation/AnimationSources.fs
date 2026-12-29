@@ -28,18 +28,17 @@ module AnimationSources =
         | First
         
     let private existsCache = ConcurrentDictionary<string, bool>()
+    let private index = lazy ModTransaction.BeginReadonlyTransaction()
     
     let exists (path: string) : bool =
         existsCache.GetOrAdd(path, fun p ->
-            try
-                let tx = ModTransaction.BeginReadonlyTransaction()
-                tx.FileExists(p, true) |> Async.AwaitTask |> Async.RunSynchronously
+            try lock index (fun () -> index.Value.FileExists(p) |> Async.AwaitTask |> Async.RunSynchronously)
             with _ -> false
         )
         
     let read (path: string) : byte[] option =
         try
-            match Dat.ReadFile(path, true) |> Async.AwaitTask |> Async.RunSynchronously with
+            match withNull (Dat.ReadFile(path, true) |> Async.AwaitTask |> Async.RunSynchronously) with
             | null -> None
             | d when d.Length = 0 -> None
             | d -> Some d
@@ -53,12 +52,21 @@ module AnimationSources =
         
     let private bodySkeleton (code: string) = $"chara/human/c{code}/skeleton/base/b0001/skl_c{code}b0001.sklb"
     let private bodyPap (code: string) (folder: string) (relative: string) = $"chara/human/c{code}/animation/a0001/{folder}/{relative}.pap"
+    let private papClips = ConcurrentDictionary<string, string[]>()
     
-    let private body (race: XivRace) (folder: string) (relative: string) (clip: ClipName) : ClipSource option =
+    let clipsIn (pap: string) : string[] =
+        papClips.GetOrAdd(pap, fun path ->
+            match read path with
+            | Some bytes -> (Formats.parsePap bytes).Animations |> Array.map _.Name
+            | None -> [||]
+        )
+    
+    let private body (race: XivRace) (relative: string) (clip: ClipName) (folder: string) : ClipSource option =
         raceCodes race
         |> List.tryPick (fun code ->
             let pap = bodyPap code folder relative
-            if exists pap && exists (bodySkeleton code) then
+            let holds () = match clip with Named name -> Array.contains name (clipsIn pap) | _ -> true
+            if exists pap && exists (bodySkeleton code) && holds () then
                 Some {
                     Skeleton = bodySkeleton code
                     Pap = pap
@@ -85,7 +93,7 @@ module AnimationSources =
         | Some t -> not t.Animations.IsEmpty
         | None -> false
         
-    let bodyClip (race: XivRace) (folder: string) (key: string) : ClipSource option =
+    let bodyClip (race: XivRace) (folders: string list) (key: string) : ClipSource option =
         match timeline key with
         | Some t when t.BodyAnimations.IsEmpty -> None
         | t ->
@@ -98,10 +106,14 @@ module AnimationSources =
                 |> Option.map (fun a -> Named a.ClipName)
                 |> Option.defaultValue First
             match key.Split('/') with
-            | [| ("normal" | "battle"); name |] -> body race folder ("resident/" + name) clip
-            | _ -> body race "bt_common" key clip
+            | [| ("normal" | "battle"); name |] ->
+                folders
+                |> List.tryPick (fun folder ->
+                    [ "resident/" + name; "resident/sub" ] |> List.tryPick (fun pap -> body race pap clip folder)
+                )
+            | _ -> folders @ [ "bt_common" ] |> List.tryPick (body race key clip)
             
-    let idle (race: XivRace) = bodyClip race "bt_common" "normal/idle"
+    let idle (race: XivRace) = bodyClip race [ "bt_common" ] "normal/idle"
     
     let private motionKinds =
         lazy (
@@ -114,36 +126,47 @@ module AnimationSources =
     let private letters (kind: uint32) =
         String([| char ((kind >>> 16) &&& 0xFFu); char ((kind >>> 8) &&& 0xFFu); char (kind &&& 0xFFu) |])
         
-    let battleFolder (mainId: int) (offId: int option) : string option =
-        WeaponAttach.kindOf motionKinds.Value mainId
-        |> Option.map (fun main ->
-            let off =
-                offId
-                |> Option.bind (WeaponAttach.kindOf motionKinds.Value)
-                |> Option.map letters
-                |> Option.defaultValue "emp"
-            $"bt_{letters main}_{off}"
+    let battleFolders =
+        lazy (
+            let kinds = motionKinds.Value |> Array.map (snd >> letters) |> Array.distinct
+            [
+                for main in kinds do
+                    for off in kinds do
+                        let folder = $"bt_{main}_{off}"
+                        let has (pap: string) = [ "0101"; "0201" ] |> List.exists (fun code -> exists (bodyPap code folder pap))
+                        if has "resident/idle" || has "resident/sub" then yield folder
+            ]
         )
         
-    let battleIdle (race: XivRace) (mainId: int) (offId: int option) =
-        battleFolder mainId offId
-        |> Option.bind (fun folder ->
-            bodyClip race folder "battle/idle"
-        )
+    let playsInBattle (key: string) : bool =
+        battleFolders.Value |> List.exists (fun folder -> [ "0101"; "0201" ] |> List.exists (fun code -> exists (bodyPap code folder key)))
+        
+    [<Literal>]
+    let private Ninja = 30
+    
+    let foldersFor (mainId: int option) (offId: int option) (job: int) : string list =
+        let kind (id: int option) =
+            id |> Option.bind (WeaponAttach.kindOf motionKinds.Value) |> Option.map letters |> Option.defaultValue "emp"
+        let main, off = kind mainId, kind offId
+        [
+            if main = "dgr" && job = Ninja then yield "bt_nin_nin"
+            yield $"bt_{main}_{off}"
+            yield! battleFolders.Value |> List.filter (fun folder -> folder.StartsWith $"bt_{main}_")
+        ]
+        |> List.distinct
         
     //Faces have their own whole section, because of course they do
     let faceSkeleton (race: XivRace) (face: int) : (string * int) option =
         let rec walk (r: XivRace) =
             let entry =
-                try Some (Est.GetExtraSkeletonEntry(Est.EstType.Face, r, uint16 face, false, null) |> Async.AwaitTask |> Async.RunSynchronously)
+                try Some (Est.GetExtraSkeletonEntry(Est.EstType.Face, r, uint16 face, false) |> Async.AwaitTask |> Async.RunSynchronously)
                 with _ -> None
             match entry with
             | Some e when e.SkelId <> 0us -> Some (r.GetRaceCode(), int e.SkelId)
             | _ ->
-                match XivRaceTree.GetNode(r) with
-                | null -> None
-                | node when isNull node.Parent -> None
-                | node -> walk node.Parent.Race
+                match withNull (XivRaceTree.GetNode r) |> Option.ofObj |> Option.bind (fun node -> Option.ofObj (withNull node.Parent)) with
+                | Some parent -> walk parent.Race
+                | None -> None
         walk race
         
     let private faceClip (race: XivRace) (face: int) (relative: string) (clip: ClipName) : ClipSource option =
@@ -171,17 +194,6 @@ module AnimationSources =
         match key.LastIndexOf '/' with
         | -1 -> key
         | i -> key.Substring(i + 1)
-        
-    let private papClips = ConcurrentDictionary<string, string[]>()
-    
-    let clipsIn (pap: string) : string[] =
-        papClips.GetOrAdd(pap, fun path ->
-            match read path with
-            | Some bytes ->
-                (Formats.parsePap bytes).Animations
-                |> Array.map _.Name
-            | None -> [||]
-        )
         
     let clipNameOf (source: ClipSource) : string option =
         let names = clipsIn source.Pap

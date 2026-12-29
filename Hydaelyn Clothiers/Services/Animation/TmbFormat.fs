@@ -19,11 +19,32 @@ module TmbFormat =
         member this.IsFacial = this.Flags &&& 1 = 1
         member this.Start = this.TrackTime + this.EntryTime
         
+    [<Struct>]
+    type private Token =
+        {
+            Operation   : int
+            Value       : uint32
+        }
+        
+    type WeaponChange =
+        | Moves of drawn: bool
+        | Resizes of drawn: bool * frames: int
+        | Plays of row: int
+        
+    type WeaponCue =
+        {
+            Frame       : int
+            Hand        : int
+            Change      : WeaponChange
+            Applies     : int -> bool
+        }
+        
     type TmbFile =
         {
             FacialKey       : string option
             Animations      : TmbAnimation list
             OwnClip         : string option
+            Weapons         : WeaponCue list
         }
         
         member this.BodyAnimations = this.Animations |> List.filter (fun a -> not a.IsFacial)
@@ -48,6 +69,85 @@ module TmbFormat =
                 let p = target + i * 2
                 if p + 2 <= b.Length then yield i16 b p
         ]
+        
+    [<Literal>]
+    let private JobVariable = 0x10000029u
+    
+    let private meets (tokens: Token[]) (job: int) : bool =
+        let mutable at = 0
+        let mutable opened = 0
+        let mutable closed = 0
+        let peek () = if at < tokens.Length then tokens[at].Operation else -1
+        let rec either () =
+            let mutable left = both ()
+            while closed = 0 && peek () = 0xF do
+                at <- at + 1
+                let right = both ()
+                left <- if left <> 0 || right <> 0 then 1 else 0
+            left
+        and both () =
+            let mutable left = compared ()
+            while closed = 0 && peek () = 0xE do
+                at <- at + 1
+                let right = compared ()
+                left <- if left <> 0 || right <> 0 then 1 else 0
+            left
+        and compared () =
+            let mutable left = value ()
+            while closed = 0 && peek () >= 0x8 && peek () <= 0x0 do
+                let operation = peek ()
+                at <- at + 1
+                let right = value ()
+                let holds =
+                    match operation with
+                    | 0x8 -> left > right
+                    | 0x9 -> left >= right
+                    | 0xA -> left < right
+                    | 0xB -> left <= right
+                    | 0xC -> left <> right
+                    | _ -> left = right
+                left <- if holds then 1 else 0
+            left
+        and value () =
+            if opened = 0 && peek () = 0x1 then
+                opened <- int tokens[at].Value
+                at <- at + 1
+            if opened > 0 then
+                opened <- opened - 1
+                let inside = either ()
+                if closed = 0 && peek () = 0x2 then
+                    closed <- int tokens[at].Value
+                    at <- at + 1
+                if closed = 0 then failwith "A bracket is left open"
+                closed <- closed - 1
+                inside
+            else
+                let token = tokens[at]
+                at <- at + 1
+                match token.Operation with
+                | 0x10 -> if value () = 0 then 1 else 0
+                | 0x11 -> int token.Value
+                | 0x13 -> if token.Value = JobVariable then job else 0
+                | 0x14 -> 1
+                | 0x15 -> 0
+                | other -> failwith $"Operation {other}"
+        try either () <> 0 && at = tokens.Length
+        with _ -> false
+        
+    let private conditionAt (b: byte[]) (trackStart: int) : int -> bool =
+        match i32 b (trackStart + 20) with
+        | 0 -> fun _ -> true
+        | offset ->
+            let start = trackStart + 8 + offset
+            let count = i32 b (start + 4)
+            let tokens = Array.init count (fun i ->
+                {
+                    Operation = i32 b (start + 8 + 12 * i)
+                    Value = BitConverter.ToUInt32(b, start + 12 + 12 * i)
+                }
+            )
+            meets tokens
+            
         
     type private RawEntry =
         {
@@ -102,6 +202,23 @@ module TmbFormat =
                     }
             else None
             
+        let weaponAt (e: RawEntry) (trackTime: int) (applies: int -> bool) =
+            let cue hand change =
+                Some {
+                    Frame = trackTime + i16 bytes (e.Start + 10)
+                    Hand = hand
+                    Change = change
+                    Applies = applies
+                }
+            match e.Magic with
+            | "C014" when e.Size >= 28 && i32 bytes (e.Start + 20) <= 1 ->
+                cue (i32 bytes (e.Start + 24)) (Moves (i32 bytes (e.Start + 20) = 1))
+            | "C015" when e.Size >= 28 && i32 bytes (e.Start + 20) <= 1 ->
+                cue (i32 bytes (e.Start + 24)) (Resizes (i32 bytes (e.Start + 20) = 1, i32 bytes (e.Start + 12)))
+            | "C031" when e.Size >= 24 ->
+                cue (i16 bytes (e.Start + 22)) (Plays (i16 bytes (e.Start + 20)))
+            | _ -> None
+            
         let ownClip =
             entries
             |> List.tryFind (fun e -> e.Magic = "C009" && e.Size >= 24)
@@ -120,21 +237,20 @@ module TmbFormat =
                                 match byId.TryGetValue trackId with
                                 | true, track when track.Magic = "TMTR" && track.Size >= 20 ->
                                     let trackTime = i16 bytes (track.Start + 10)
+                                    let applies = if track.Size >= 24 then conditionAt bytes track.Start else fun _ -> true
                                     let entryIds = idList bytes track.Start (i32 bytes (track.Start + 12)) (i32 bytes (track.Start + 16))
                                     for entryId in entryIds do
                                         match byId.TryGetValue entryId with
-                                        | true, entry ->
-                                            match animationAt entry trackTime with
-                                            | Some anim -> yield anim
-                                            | None -> ()
+                                        | true, entry -> yield animationAt entry trackTime, weaponAt entry trackTime applies
                                         | _ -> ()
                                 | _ -> ()
                         | _ -> ()
             ]
         {
             FacialKey = facialKey
-            Animations = animations
+            Animations = List.choose fst animations
             OwnClip = ownClip
+            Weapons = List.choose snd animations
         }
         
     let parse (bytes: byte[]) : TmbFile = parseAt bytes 0

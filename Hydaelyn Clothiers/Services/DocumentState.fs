@@ -21,7 +21,6 @@ type private Snapshot =
         Parts           : string list
         Selections      : CharacterColorSelections
         OddEye          : SharpDX.Color option
-        Facepaint       : SharpDX.Color
         ApplyHighlights : bool
         Heterochromia   : bool
         LipIntensity    : LipIntensity
@@ -50,7 +49,7 @@ let resolveSelections (selections: CharacterColorSelections) (intensity: LipInte
     {
         Skin = resolve ColorPalette.Skin selections.Skin
         Hair = resolve ColorPalette.Hair selections.Hair
-        Highlights = resolve ColorPalette.Hair selections.Highlights
+        Highlights = resolve ColorPalette.Highlights selections.Highlights
         Eye = resolve ColorPalette.EyeColor selections.Eye
         Lip =
             resolve
@@ -83,7 +82,6 @@ let private snapshot () : Snapshot =
         
         Selections = resolveSelections customizations.ColorSelections colors.LipIntensity customizations.Face.FacePaintLight
         OddEye = colors.OddEye
-        Facepaint = colors.Facepaint
         ApplyHighlights = colors.ApplyHighlights
         Heterochromia = colors.Heterochromia
         LipIntensity = colors.LipIntensity

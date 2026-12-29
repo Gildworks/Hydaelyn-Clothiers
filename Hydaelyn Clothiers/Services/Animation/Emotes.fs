@@ -21,16 +21,21 @@ module Emotes =
             Key     : string
             Loops   : bool
             Part    : Part
+            Armed   : bool
         }
         
     type Emote =
         {
             Id          : int
             Name        : string
+            Command     : string
             Icon        : int
             Category    : int
             Page        : string
             Order       : int
+            Draws       : bool
+            Sheathes    : bool
+            WayOut      : Timeline option[]
             Timelines   : Timeline option[]
         }
         member this.OpeningSlot =
@@ -51,18 +56,21 @@ module Emotes =
         | null -> 0
         | v -> try Convert.ToInt32 v with _ -> 0
         
-    let private playable (timeline: Timeline) =
+    let private found (timeline: Timeline) : Timeline option=
         match timeline.Part with
-        | Face -> AnimationSources.schedulesAnimation timeline.Key
+        | Face -> if AnimationSources.schedulesAnimation timeline.Key then Some timeline else None
         | Body | UpperBody ->
             let scheduled =
                 match AnimationSources.timeline timeline.Key with
                 | Some t -> not t.Animations.IsEmpty
                 | None -> true
-            scheduled
-            && [ "0101"; "0201" ] |> List.exists (fun code ->
+            if not scheduled then None
+            elif [ "0101"; "0201" ] |> List.exists (fun code ->
                 AnimationSources.exists $"chara/human/c{code}/animation/a0001/bt_common/{timeline.Key}.pap"
-            )
+            ) then Some timeline
+            elif AnimationSources.playsInBattle timeline.Key then Some {timeline with Armed = true}
+            else None
+            
             
     let private load () : Async<Emote list> =
         async {
@@ -71,6 +79,12 @@ module Emotes =
                 let! emotes = ex.ReadExData(XivEx.emote) |> Async.AwaitTask
                 let! timelines = ex.ReadExData(XivEx.actiontimeline) |> Async.AwaitTask
                 let! categories = ex.ReadExData(XivEx.emotecategory) |> Async.AwaitTask
+                let! commands = ex.ReadExData(XivEx.textcommand) |> Async.AwaitTask
+                let! modes = ex.ReadExData(XivEx.emotemode) |> Async.AwaitTask
+                let commandOf (id: int) =
+                    match commands.TryGetValue id with
+                    | true, row -> string (column row 5)
+                    | _ -> String.Empty
                 let pageName (category: int) =
                     match categories.TryGetValue category with
                     | true, row -> string (column row 0)
@@ -86,31 +100,42 @@ module Emotes =
                                 | 1 -> UpperBody
                                 | 2 -> Face
                                 | _ -> Body
-                            let t =
-                                {
-                                    Key = key
-                                    Loops = flag (column row 2)
-                                    Part = part
-                                }
-                            if playable t then Some t else None
+                            found {
+                                Key = key
+                                Loops = flag (column row 2)
+                                Part = part
+                                Armed = false
+                            }
                     | _ -> None
+                let slotsOf (row: Ex.ExdRow) = Array.init 7 (fun i -> timelineOf (number (column row (i + 1))))
+                let wayOut (id: int) (mode: int) =
+                    match modes.TryGetValue mode with
+                    | true, row when mode > 0 && number (column row 0) = id ->
+                        match emotes.TryGetValue(number (column row 1)) with
+                        | true, ending -> slotsOf ending
+                        | _ -> [||]
+                    | _ -> [||]
                 let list =
                     [
                         for kv in emotes do
                             let row = kv.Value
                             let name = string (column row 0)
                             if not (String.IsNullOrWhiteSpace name) then
-                                let slots = Array.init 7 (fun i -> timelineOf (number (column row (i + 1))))
+                                let slots = slotsOf row
                                 if slots |> Array.exists Option.isSome then
                                     let category = number (column row 11)
                                     yield
                                         {
                                             Id = kv.Key
                                             Name = name
+                                            Command = commandOf (number (column row 19))
                                             Icon = number (column row 20)
                                             Category = category
                                             Page = pageName category
                                             Order = number (column row 18)
+                                            Draws = flag (column row 16)
+                                            Sheathes = flag (column row 17)
+                                            WayOut = wayOut kv.Key (number (column row 12))
                                             Timelines = slots
                                         }
                     ]

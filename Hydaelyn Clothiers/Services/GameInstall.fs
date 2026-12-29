@@ -16,8 +16,7 @@ let languages : string list =
 let defaultLanguage = "English"
 
 let resolve (input: string) : string option =
-    if String.IsNullOrWhiteSpace input then None else
-    
+    if String.IsNullOrWhiteSpace input then None else    
     let input = input.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
     [
         input
@@ -29,27 +28,21 @@ let resolve (input: string) : string option =
     )
     
 let installRoot (sqpackPath: string) : string =
-    if String.IsNullOrWhiteSpace sqpackPath then "" else
+    if String.IsNullOrWhiteSpace sqpackPath then String.Empty else
     let trimmed = sqpackPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
     if trimmed.EndsWith(fromRoot, StringComparison.OrdinalIgnoreCase) then
         trimmed.Substring(0, trimmed.Length - fromRoot.Length).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
     else trimmed
     
     
-let isProtectedLocation (path: string) : bool =
-    let under (folder: Environment.SpecialFolder) =
-        let root = Environment.GetFolderPath folder
-        not (String.IsNullOrEmpty root) && path.StartsWith(root, StringComparison.OrdinalIgnoreCase)
-    under Environment.SpecialFolder.ProgramFiles || under Environment.SpecialFolder.ProgramFilesX86
-    
-    
 let findInstall () : string option =
-    [ Path.Combine(Environment.GetFolderPath Environment.SpecialFolder.ProgramFilesX86, "SquareEnix", "FINAL FANTASY XIV - A Realm Reborn")
+    [
+      Path.Combine(Environment.GetFolderPath Environment.SpecialFolder.ProgramFilesX86, "SquareEnix", "FINAL FANTASY XIV - A Realm Reborn")
       Path.Combine(Environment.GetFolderPath Environment.SpecialFolder.ProgramFilesX86, "Steam", "steamapps", "common", "FINAL FANTASY XIV Online")
-      Path.Combine(Environment.GetFolderPath Environment.SpecialFolder.ProgramFiles, "SquareEnix", "FINAL FANTASY XIV - A Realm Reborn") ]
+      Path.Combine(Environment.GetFolderPath Environment.SpecialFolder.ProgramFiles, "SquareEnix", "FINAL FANTASY XIV - A Realm Reborn")
+    ]
     |> List.tryPick resolve
-    |> Option.map installRoot
-    
+    |> Option.map installRoot    
     
     
 let cacheDirectory =
@@ -91,6 +84,7 @@ let initialize (sqpackPath: string) (language: string option) : Async<Result<uni
             Directory.CreateDirectory cacheDirectory |> ignore
             XivCache.LocalCacheDirectory <- cacheDirectory
             XivCache.FrameworkSettings.TempDirectory <- Path.Combine(cacheDirectory, "temp")
+            XivCache.FrameworkSettings.ReadOnlyModList <- true
             let info = GameInfo(DirectoryInfo sqpackPath, stringToXivLanguage language)
             do! XivCache.SetGameInfo(info) |> Async.AwaitTask
             return Ok ()

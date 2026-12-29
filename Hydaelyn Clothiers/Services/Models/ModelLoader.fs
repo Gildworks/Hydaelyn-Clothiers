@@ -9,11 +9,9 @@ open Constants
 open Serilog
 
 open System
-open System.Collections.Generic
 open System.Numerics
 open System.Threading.Tasks
 
-open xivModdingFramework.Items.Categories
 open xivModdingFramework.Items.Interfaces
 open xivModdingFramework.General.Enums
 open xivModdingFramework.General.DataContainers
@@ -28,23 +26,23 @@ open xivModdingFramework.SqPack.FileTypes
 // TODO (Potentially): Add another function for Accessory loading (only if accessory loading differs from Gear loading)
 
 module ModelLoader =
-    let slotInformation (slot: GearItemSlot) : (string*string*string) =
+    let slotInformation (slot: GearItemSlot) : string * string * string =
         match slot with
-        | GearItemSlot.Head -> cHeadString, "", ""
-        | GearItemSlot.Body -> cBodyString, "", ""
-        | GearItemSlot.Hand -> cHandString, "", ""
-        | GearItemSlot.Legs -> cLegsString, "", ""
-        | GearItemSlot.Feet -> cFeetString, "", ""
+        | GearItemSlot.Head -> cHeadString, String.Empty, String.Empty
+        | GearItemSlot.Body -> cBodyString, String.Empty, String.Empty
+        | GearItemSlot.Hand -> cHandString, String.Empty, String.Empty
+        | GearItemSlot.Legs -> cLegsString, String.Empty, String.Empty
+        | GearItemSlot.Feet -> cFeetString, String.Empty, String.Empty
         | GearItemSlot.Hair -> cHairSlotString, cHairPrefix, cHairSuffix
         | GearItemSlot.Face -> cFaceSlotString, cFacePrefix, cFaceSuffix
         | GearItemSlot.Ear -> cEarsSlotString, cEarsPrefix, cEarsSuffix
         | GearItemSlot.Tail -> cTailSlotString, cTailPrefix, cTailSuffix
-        | GearItemSlot.Ears -> cEarringString, "", ""
-        | GearItemSlot.Neck -> cNecklaceString, "", ""
-        | GearItemSlot.Wrists -> cBraceletString, "", ""
-        | GearItemSlot.FingerR -> cRingRightString, "", ""
-        | GearItemSlot.FingerL -> cRingLeftString, "", ""
-        | _ -> "", "", ""
+        | GearItemSlot.Ears -> cEarringString, String.Empty, String.Empty
+        | GearItemSlot.Neck -> cNecklaceString, String.Empty, String.Empty
+        | GearItemSlot.Wrists -> cBraceletString, String.Empty, String.Empty
+        | GearItemSlot.FingerR -> cRingRightString, String.Empty, String.Empty
+        | GearItemSlot.FingerL -> cRingLeftString, String.Empty, String.Empty
+        | _ -> String.Empty, String.Empty, String.Empty
         
         
     let isAccessory (slot: GearItemSlot) =
@@ -69,7 +67,7 @@ module ModelLoader =
     let loadWeapon (item: IItemModel) : Task<TTModel> =
         let path = weaponModelPath item
         task {
-            let! model = Mdl.GetTTModel(path, true) |> Async.AwaitTask
+            let! model = Mdl.GetTTModel(path, false) |> Async.AwaitTask
             if obj.ReferenceEquals(model, null) then
                 return raise (exn $"No model file at {path}")
             else
@@ -78,7 +76,7 @@ module ModelLoader =
 
 
     let loadGearItem (item: IItemModel) (race: XivRace) (slot: GearItemSlot) : Task<TTModel> =
-        let (category, _, _) = slotInformation slot
+        let category, _, _ = slotInformation slot
         let raceCode = race.GetRaceCode()
         let mdlPath =
             if isAccessory slot then
@@ -90,7 +88,7 @@ module ModelLoader =
 
         task {
             try
-                let! res = Mdl.GetTTModel(mdlPath, true) |> Async.AwaitTask
+                let! res = Mdl.GetTTModel(mdlPath, false) |> Async.AwaitTask
                 if obj.ReferenceEquals(res, null) then
                     Log.Debug("Couldn't find a model in this step, trying the next race.")
                     raise (exn "Couldn't find a model in this step, trying the next race.")
@@ -101,8 +99,8 @@ module ModelLoader =
         }
 
 
-    let loadCharacterItem (item: IItemModel) (race: XivRace) (slot: GearItemSlot) : Task<TTModel> =
-        let (category, prefix, suffix) = slotInformation slot
+    let loadCharacterItem (item: IItemModel) (_: XivRace) (slot: GearItemSlot) : Task<TTModel> =
+        let category, prefix, suffix = slotInformation slot
         let wanted = item.ModelInfo.SecondaryID
         let pathFor (itemID: int) =
             $"chara/human/c{item.ModelInfo.PrimaryID:D4}/obj/{category}/{prefix}{itemID:D4}/model/c{item.ModelInfo.PrimaryID:D4}{prefix}{itemID:D4}_{suffix}.mdl"
@@ -116,7 +114,7 @@ module ModelLoader =
                                     (String.Join(" or ", List.rev tried))))
                 | id :: rest ->
                     let path = pathFor id
-                    let! found = Mdl.GetTTModel(path, true) |> Async.AwaitTask
+                    let! found = Mdl.GetTTModel(path, false) |> Async.AwaitTask
                     if obj.ReferenceEquals(found, null) then
                         return! firstExisting rest (path :: tried)
                     else
@@ -136,7 +134,7 @@ module ModelLoader =
         }
 
 
-    let rec walkRaceTree (item: IItemModel) (races: XivRace list) (targetRace: XivRace) (slot: GearItemSlot): Async<TTModel> =
+    let rec walkRaceTree (item: IItemModel) (races: XivRace list) (_: XivRace) (slot: GearItemSlot): Async<TTModel> =
         async {
             match races with
             | [] ->
@@ -145,7 +143,7 @@ module ModelLoader =
             | race::rest ->
                 try
                     return! loadGearItem item race slot |> Async.AwaitTask
-                with ex ->
+                with _ ->
                     return! walkRaceTree item rest race slot
         }
 
@@ -211,7 +209,7 @@ module BodyScaling =
         
     let private loadParameterSet () : Async<CharaMakeParameterSet> =
         async {
-            let! data = Dat.ReadFile(cCmpPath, true) |> Async.AwaitTask
+            let! data = Dat.ReadFile(cCmpPath, false) |> Async.AwaitTask
             return CharaMakeParameterSet(data)
         }
         

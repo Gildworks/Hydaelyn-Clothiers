@@ -13,8 +13,6 @@ open xivModdingFramework.Materials.FileTypes
 
 open xivModdingFramework.Models.DataContainers
 
-open xivModdingFramework.Mods
-
 
 module ResolveMaterial =
     
@@ -24,14 +22,14 @@ module ResolveMaterial =
 
     let private withFurPattern (furPattern: int) (path: string) =
         if furPattern >= 1 && furPattern <= 5 then
-            furPatternSet.Replace(path, sprintf "${1}v%04d/" furPattern)
+            furPatternSet.Replace(path, $"${{1}}v%04d{furPattern}/")
         else path
         
     //Resolve weapon materials in case they are weird.
-    let private resolveWeaponMtrl (matPath: string) (item: IItemModel) : Async<XivMtrl> =
+    let private resolveWeaponMtrl (matPath: string) (item: IItemModel) : Async<XivMtrl | null> =
         async {
             match WeaponMaterials.materialPath item matPath with
-            | Some path -> return! Mtrl.GetXivMtrl(path, true) |> Async.AwaitTask
+            | Some path -> return! Mtrl.GetXivMtrl(path, false) |> Async.AwaitTask
             | None -> return null
         }
     
@@ -53,11 +51,11 @@ module ResolveMaterial =
 
                             if loaded.ShaderPack = ShaderHelpers.EShaderPack.Skin then
                                 try
-                                    let! skinReturn = Mtrl.GetXivMtrl(skinBase, true) |> Async.AwaitTask
+                                    let! skinReturn = Mtrl.GetXivMtrl(skinBase, false) |> Async.AwaitTask
                                     match tribe with
                                     | XivSubRace.AuRa_Xaela ->
                                         try
-                                            let! xaelaReturn = Mtrl.GetXivMtrl(xaelaBase, true) |> Async.AwaitTask
+                                            let! xaelaReturn = Mtrl.GetXivMtrl(xaelaBase, false) |> Async.AwaitTask
                                             return xaelaReturn.MTRLPath
                                         with _ ->
                                             return skinReturn.MTRLPath
@@ -74,11 +72,11 @@ module ResolveMaterial =
                             let xaelaBody = Regex.Replace(xaelaTail, "b00", "b01", RegexOptions.IgnoreCase)
                             let xaelaBase = Regex.Replace(xaelaBody, "f00", "f01", RegexOptions.IgnoreCase) 
                             try
-                                let! skinReturn = Mtrl.GetXivMtrl(skinBase, true) |> Async.AwaitTask
+                                let! skinReturn = Mtrl.GetXivMtrl(skinBase, false) |> Async.AwaitTask
                                 match tribe with
                                 | XivSubRace.AuRa_Xaela ->
                                     try
-                                        let! xaelaReturn = Mtrl.GetXivMtrl(xaelaBase, true) |> Async.AwaitTask
+                                        let! xaelaReturn = Mtrl.GetXivMtrl(xaelaBase, false) |> Async.AwaitTask
                                         return xaelaReturn.MTRLPath
                                     with _ ->
                                         return skinReturn.MTRLPath
@@ -89,7 +87,7 @@ module ResolveMaterial =
                     } |> Async.AwaitTask
                 let! mat =
                     try
-                        Mtrl.GetXivMtrl(withFurPattern furPattern path, true) |> Async.AwaitTask
+                        Mtrl.GetXivMtrl(withFurPattern furPattern path, false) |> Async.AwaitTask
                     with ex ->
                         Log.Error("Failure resolving material: {Message}", ex.Message)
                         raise ex

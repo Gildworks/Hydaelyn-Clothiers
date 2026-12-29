@@ -590,13 +590,13 @@ module ColorPalette =
 
     //Take the raw bytes, chunk into Vector4
     let private toVector4 (rgba: byte[]) : Vector4 =
-        Vector4(float32 rgba.[0], float32 rgba.[1], float32 rgba.[2], float32 rgba.[3])
+        Vector4(float32 rgba[0], float32 rgba[1], float32 rgba[2], float32 rgba[3])
 
     
     //Since the CMP data is static, only load it once, cache it, and just read it, rather than reloading every time.
     let private loadColorChunks () : Async<byte[][]> =
         async {
-            let! cmpData = Dat.ReadFile(cmpPath, true) |> Async.AwaitTask
+            let! cmpData = Dat.ReadFile(cmpPath, false) |> Async.AwaitTask
             let cmpSet = CharaMakeParameterSet(cmpData)
 
             //Only grab the parts before the irrelevant metadata

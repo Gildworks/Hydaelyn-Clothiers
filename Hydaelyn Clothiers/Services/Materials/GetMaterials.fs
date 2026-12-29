@@ -640,7 +640,7 @@ module LightingTables =
             let! shaderTypes =
                 async {
                     try
-                        let! data = Dat.ReadFile(cShaderParamPath, true) |> Async.AwaitTask
+                        let! data = Dat.ReadFile(cShaderParamPath, false) |> Async.AwaitTask
                         return parseShaderTypes data
                     with ex ->
                         Log.Error("Couldn't read the lighting table, going with the old method.")
@@ -649,7 +649,7 @@ module LightingTables =
             let! kernel =
                 async {
                     try
-                        let! data = Dat.ReadFile(cSssKernelPath, true) |> Async.AwaitTask
+                        let! data = Dat.ReadFile(cSssKernelPath, false) |> Async.AwaitTask
                         match parseKernel data with
                         | Some kernel -> return kernel
                         | None ->
