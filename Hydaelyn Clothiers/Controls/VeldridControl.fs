@@ -1,21 +1,24 @@
 ﻿namespace Hydaelyn_Clothiers.Controls
 
 open ActivityState
+
 open Avalonia
 open Avalonia.Controls
 open Avalonia.Media
 open Avalonia.Media.Imaging
 open Avalonia.Platform
 
+open CameraService
+
+open Hydaelyn_Clothiers.Services.Animation
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.EquipSlot
 open Hydaelyn_Clothiers.Services.Materials
 open Hydaelyn_Clothiers.Services.Models
 open Hydaelyn_Clothiers.Services.Render
 
-open CameraService
+open SceneBuilder
 
-open Hydaelyn_Clothiers.Services.Render.SceneBuilder
 open Serilog
 
 open System
@@ -87,6 +90,73 @@ type VeldridControl() as this =
     let slotBounds = Dictionary<GearItemSlot, struct (Vector3 * Vector3)>()
     let mutable initialFramePending = true
     
+    //Hoo boy, here comes all the animation stuff now.
+    let transport = Transport()
+    let mutable animationSet : AnimationSet option = None
+    let mutable posedBody : Playback.Body option = None
+    let mutable boundPose : Playback.Bound option = None
+    let mutable cameFrom = Playback.Nowhere
+    let mutable startHands : HandPose array = Array.create 2 (WeaponMotion.resting false)
+    let mutable currentHands : HandPose array = Array.create 2 (WeaponMotion.resting false)
+    let mutable switching : bool = false
+    let mutable requestedAnimation : (AnimationSets.Wearer * AnimationState.Selection) option = None
+    let mutable resolvedAnimation : (AnimationSets.Wearer * AnimationState.Selection) option = None
+    let mutable arrivedAnimation : (int * (AnimationSets.Wearer * AnimationState.Selection) * AnimationSets.Before option * AnimationSet option) option = None
+    let mutable animationGeneration : int = 0
+    let mutable heightFactor : float32 = 1.0f
+    let mutable restPoseUploaded : bool = true
+    let mutable holdingSince : DateTime option = None
+    let weaponRigs = Dictionary<GearItemSlot, WeaponMotion.Rig>()
+    let weaponHands = [ GearItemSlot.MainHand, 0; GearItemSlot.OffHand, 1 ]
+    let animationWait : TimeSpan = TimeSpan.FromSeconds 15.0
+    
+    let playingNow (wearer: AnimationSets.Wearer) : AnimationSets.Before option =
+        match resolvedAnimation, boundPose with
+        | Some (who, selection), Some bound when who = wearer && not AnimationState.paused && not AnimationState.disabled ->
+            Some {
+                Selection = selection
+                Clip = Playback.loopClip bound
+            }
+        | _ -> None
+        
+    let requestAnimation () : unit =
+        if AnimationBaking.available () then
+            let key = wearer (), AnimationState.selection
+            if requestedAnimation <> Some key then
+                requestedAnimation <- Some key
+                animationGeneration <- animationGeneration + 1
+                let generation = animationGeneration
+                let wearer, selection = key
+                let before = playingNow wearer
+                async {
+                    let! set =
+                        async {
+                            try return! AnimationSets.resolve wearer selection before
+                            with ex ->
+                                Log.Error(ex, "Could not resolve animation for {Selection}", selection)
+                                return None
+                        }
+                    arrivedAnimation <- Some (generation, key, before, set)
+                }
+                |> Async.Start
+                
+    let placeWeapons (r: VeldridRenderer) (posed: Playback.Posed) (hands: HandPose[]) : unit =
+        currentHands <- hands
+        let rigOf (hand: int) =
+            match weaponRigs.TryGetValue(fst weaponHands[hand]) with
+            | true, rig -> Some rig
+            | _ -> None
+        let hands = WeaponMotion.apart rigOf hands
+        for slot, hand in weaponHands do
+            match weaponRigs.TryGetValue slot with
+            | true, rig -> r.UpdateWeapon slot (WeaponMotion.palette rig hands[hand] heightFactor posed.BoneAt)
+            | _ -> r.UpdateWeapon slot None
+            
+    let upload (r: VeldridRenderer) (body: Playback.Body) (locals: HCAnim.BoneTransform[]) (hands: HandPose[]) : unit =
+        let posed = Playback.pose body locals heightFactor
+        r.UpdateBones posed.Palette
+        placeWeapons r posed hands
+    
     let mutable lastFacing = String.Empty
     
     //Gonna try allowing for retries on a failed character build. This might take some tuning, but we'll see.
@@ -121,10 +191,14 @@ type VeldridControl() as this =
         | _ -> false
         
     let resetScene () =
-        buildCts |> Option.iter (fun cts -> cts.Cancel())
+        buildCts |> Option.iter _.Cancel()
         buildGeneration <- buildGeneration + 1
         pendingResult <- None
         currentSkeleton <- None
+        posedBody <- None
+        boundPose <- None
+        cameFrom <- Playback.Nowhere
+        weaponRigs.Clear()
         skeletonInvalidated <- true
         activeFlags <- VisibilityFlags.empty
         dirtyGeometrySlots <- Set.ofList renderableSlots
@@ -260,19 +334,66 @@ type VeldridControl() as this =
             if not (List.isEmpty equipped) then
                 firstLoadPending <- false
                 for s in equipped do dirtyGeometrySlots <- Set.add s dirtyGeometrySlots
+                
+        requestAnimation ()
+        match arrivedAnimation with
+        | Some (generation, key, before, set) ->
+            arrivedAnimation <- None
+            if generation = animationGeneration then
+                match before, boundPose with
+                | Some _, Some bound when playingNow (fst key) = before ->
+                    cameFrom <- Playback.leaving bound cameFrom switching transport.Now
+                    startHands <- currentHands
+                | _ -> cameFrom <- Playback.Nowhere
+                let set =
+                    match cameFrom with
+                    | Playback.Nowhere -> set |> Option.map (fun set -> { set with Leaving = None; Switch = None })
+                    | _ -> set
+                resolvedAnimation <- Some key
+                animationSet <- set
+                boundPose <- Option.map2 Playback.bind posedBody set
+                switching <- boundPose |> Option.exists (fun bound -> Playback.switches bound startHands)
+                transport.Restart AnimationState.paused
+        | None -> ()
+        
+        let awaitingAnimation =
+            AnimationBaking.available ()
+            && not AnimationState.disabled
+            && resolvedAnimation <> requestedAnimation
+            && (animationSet.IsNone || (resolvedAnimation |> Option.map fst) <> (requestedAnimation |> Option.map fst))
 
         match pendingResult with
+        | Some _ when awaitingAnimation && (holdingSince.IsNone || DateTime.UtcNow - holdingSince.Value < animationWait) ->
+            if holdingSince.IsNone then holdingSince <- Some DateTime.UtcNow
         | Some result ->
+            holdingSince <- None
             pendingResult <- None
             this.ApplyResult r result
         | None -> ()
+        
+        match posedBody, animationSet with
+        | Some body, Some set when not AnimationState.disabled ->
+            let bound =
+                match boundPose with
+                | Some b -> b
+                | None ->
+                    let b = Playback.bind body set
+                    boundPose <- Some b
+                    b
+            let now = transport.Now
+            upload r body (Playback.locals bound cameFrom switching now) (Playback.hands bound startHands now)
+            restPoseUploaded <- false
+        | Some body, _ when not restPoseUploaded ->
+            upload r body (Playback.rest body) (Array.create 2 (WeaponMotion.resting false))
+            restPoseUploaded <- true
+        | _ -> ()
 
         let anyDirty =
             not (Set.isEmpty dirtyGeometrySlots) || not (Set.isEmpty dirtyMaterialSlots)
         if anyDirty then
             if buildRunning then
-                buildCts |> Option.iter (fun cts -> cts.Cancel())
-            else
+                buildCts |> Option.iter _.Cancel()
+            elif pendingResult.IsNone then
                 this.StartBuild r
 
         r.Resize(w, h) |> ignore
@@ -330,11 +451,11 @@ type VeldridControl() as this =
             | _ -> ()
 
     member private this.ReleaseGpuResources() =
-        buildCts |> Option.iter (fun cts -> cts.Cancel())
+        buildCts |> Option.iter _.Cancel()
         renderer |> Option.iter (fun r -> (r :> IDisposable).Dispose())
         renderer <- None
-        frontBitmap |> Option.iter (fun b -> b.Dispose())
-        backBitmap |> Option.iter (fun b -> b.Dispose())
+        frontBitmap |> Option.iter _.Dispose()
+        backBitmap |> Option.iter _.Dispose()
         frontBitmap <- None
         backBitmap <- None
         renderCallbackAttached <- false
@@ -456,8 +577,32 @@ type VeldridControl() as this =
         match result.Skeleton with
         | Some skeleton ->
             currentSkeleton <- Some skeleton
-            r.UpdateBones skeleton.BoneTransforms
+            posedBody <- Some (Playback.body skeleton.Skeleton skeleton.BoneWorlds)
+            boundPose <- None
+            cameFrom <- Playback.Nowhere
+            restPoseUploaded <- false
         | None -> ()
+        
+        if not result.GeometryOutcomes.IsEmpty then
+            heightFactor <- result.HeightFactor
+            
+        for slot, _ in result.GeometryOutcomes do
+            weaponRigs.Remove slot |> ignore
+        for slot, rig in result.Weapons do
+            weaponRigs[slot] <- rig
+        restPoseUploaded <- restPoseUploaded && result.Weapons.IsEmpty
+        
+        let hung =
+            posedBody |> Option.map (fun body -> Playback.pose body (Playback.rest body) heightFactor)
+        let placed (slot: GearItemSlot) : (HCVertex -> Vector3) option =
+            match weaponRigs.TryGetValue slot, hung with
+            | (true, rig), Some posed ->
+                let hand = weaponHands |> List.pick (fun (other, hand) -> if other = slot then Some hand else None)
+                WeaponMotion.palette rig (WeaponMotion.resting currentHands[hand].Drawn) heightFactor posed.BoneAt
+                |> Option.map (fun palette ->
+                    fun vertex -> Vector3.Transform(vertex.Position, palette[min (int vertex.BoneIndices.X) (palette.Length - 1)])
+                )
+            | _ -> Some _.Position
 
         for slot, outcome in result.GeometryOutcomes do
             match outcome with
@@ -465,17 +610,21 @@ type VeldridControl() as this =
                 slotBounds.Remove slot |> ignore
                 r.ClearSlot slot
             | SlotGeometry meshes ->
+                slotBounds.Remove slot |> ignore
+                let position = placed slot
                 let mutable bmin = Vector3(Single.MaxValue)
                 let mutable bmax = Vector3(Single.MinValue)
                 for meshData, _, _ in meshes do
-                    let verts = meshData.Vertices
-                    for i in 0 .. verts.Length - 1 do
-                        bmin <- Vector3.Min(bmin, verts[i].Position)
-                        bmax <- Vector3.Max(bmax, verts[i].Position)
+                    match position with
+                    | None -> ()
+                    | Some position ->
+                        for vertex in meshData.Vertices do
+                            let at = position vertex
+                            bmin <- Vector3.Min(bmin, at)
+                            bmax <- Vector3.Max(bmax, at)
                     if bmin.X <= bmax.X then
                         slotBounds[slot] <-
-                            struct (Vector3.Multiply(bmin, 2.5f),
-                                    Vector3.Multiply(bmax, 2.5f))
+                            struct (Vector3.Multiply(bmin, 2.5f), Vector3.Multiply(bmax, 2.5f))
                 let baseMats = Dictionary<string, XivMtrl>()
                 let batches =
                     meshes
@@ -502,6 +651,15 @@ type VeldridControl() as this =
 
     member private this.HandleUiEvent (eventName: string) =
             match eventName with
+            | Constants.cAnimationRestart ->
+                boundPose <- boundPose |> Option.map Playback.settled
+                boundPose |> Option.iter (fun bound -> startHands <- Playback.settledHands bound)
+                cameFrom <- Playback.Nowhere
+                switching <- false
+                transport.Restart AnimationState.paused
+            | Constants.cAnimationTransportChanged -> if AnimationState.paused then transport.Pause() else transport.Resume()
+            | Constants.cAnimationStepForward -> transport.Step 1
+            | Constants.cAnimationStepBackwards -> transport.Step -1
             | Constants.cRendererRebuild -> rebuildRequested <- true
             | Constants.cRendererReinitialize -> reinitRequested <- true
             | name when name.StartsWith("GearChange") ->
@@ -509,14 +667,14 @@ type VeldridControl() as this =
                 | Some slot when List.contains slot renderableSlots ->
                     dirtyGeometrySlots <- Set.add slot dirtyGeometrySlots
                     if slot = GearItemSlot.MainHand then
-                        dirtyGeometrySlots <- Set.add GearItemSlot.OffHand dirtyGeometrySlots
+                        dirtyGeometrySlots <- dirtyGeometrySlots |> Set.add GearItemSlot.OffHand |> Set.add GearItemSlot.Hand
                 | _ -> ()
             | name when name.StartsWith("DyeChanged_") ->
                 match getSlotFromProp name with
                 | Some slot when List.contains slot renderableSlots ->
                     dirtyMaterialSlots <- Set.add slot dirtyMaterialSlots
                     if slot = GearItemSlot.MainHand then
-                        dirtyMaterialSlots <- Set.add GearItemSlot.OffHand dirtyMaterialSlots
+                        dirtyMaterialSlots <- dirtyMaterialSlots |> Set.add GearItemSlot.OffHand |> Set.add GearItemSlot.Hand
                 | _ -> ()
             | Constants.cCharacterChangedIdentity ->
                 initialFramePending <- true

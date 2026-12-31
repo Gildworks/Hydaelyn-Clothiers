@@ -74,6 +74,7 @@ type RenderBatch =
         Material            : BatchMaterial
         Blended             : bool
         TwoSided            : bool
+        Bones               : ResourceSet
     }
     member this.Dispose() =
         this.VertexBuffer.Dispose()
@@ -174,7 +175,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
     let ssaaFactor = 2u
     
     let mutable clearColor = RgbaFloat.Grey
-    let mutable gridSpacing = 2.5f
+    let mutable gridSpacing = 0.5f
     let mutable gridLineColor = Vector4(0.0f, 0.0f, 0.0f, 0.22f)
     let mutable gridVisible = true
     let mutable gridBuff : DeviceBuffer = Unchecked.defaultof<DeviceBuffer>
@@ -501,9 +502,9 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             ))
         
         sssBlurAcrossFramebuffer <- factory.CreateFramebuffer(
-            FramebufferDescription((null: Texture), [| sssBlurTarget |]))
+            FramebufferDescription((null: Texture | null), [| sssBlurTarget |]))
         sssBlurDownFramebuffer <- factory.CreateFramebuffer(
-            FramebufferDescription((null: Texture), [| sssLightTarget |]))
+            FramebufferDescription((null: Texture | null), [| sssLightTarget |]))
 
         let sssBlurSet (source: Texture) (parameters: DeviceBuffer) =
             factory.CreateResourceSet(
@@ -578,7 +579,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         ))
 
         presentFramebuffer <- factory.CreateFramebuffer(
-            FramebufferDescription((null: Texture), [| presentTarget |])
+            FramebufferDescription((null: Texture | null), [| presentTarget |])
         )
 
         downsampleSet <- factory.CreateResourceSet(
@@ -657,6 +658,19 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
 
     let boneLayout = factory.CreateResourceLayout(ResourceLayoutDescription(ResourceLayoutElementDescription("BoneTransforms", ResourceKind.UniformBuffer, ShaderStages.Vertex)))
     let boneSet = factory.CreateResourceSet(ResourceSetDescription(boneLayout, bBuff))
+    
+    let weaponPalettes =
+        dict [
+            for slot in [ GearItemSlot.MainHand; GearItemSlot.OffHand ] do
+                let buffer = factory.CreateBuffer(
+                    BufferDescription(
+                        uint32 (Constants.cBonePaletteSize*sizeof<Matrix4x4>),
+                        BufferUsage.UniformBuffer ||| BufferUsage.Dynamic
+                    )
+                )
+                slot, struct (buffer, factory.CreateResourceSet(ResourceSetDescription(boneLayout, buffer)))
+        ]
+    let hiddenWeapons = HashSet<GearItemSlot>([ GearItemSlot.MainHand; GearItemSlot.OffHand ])
 
        
     let characterShaders (fragPath: string) (defines: (string * string) list) : Shader[] =
@@ -825,7 +839,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
                 factory.CreateGraphicsPipeline(
                     GraphicsPipelineDescription(
                         blend, depth, rasterizer, PrimitiveTopology.TriangleList, shaders, layouts, output))
-            surfacePipelines.[pass] <-
+            surfacePipelines[pass] <-
                 { Culled = build standardRasterizer; TwoSided = build twoSidedRasterizer }
 
         for variant in MaterialParams.colorsetVariants do
@@ -956,7 +970,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
 
     let uploadPreparedTexture (prepared: PreparedTexture) : Texture =
         let format = if prepared.SRgb then PixelFormat.R8_G8_B8_A8_UNorm_SRgb else PixelFormat.R8_G8_B8_A8_UNorm
-        let (w0, h0, _) = List.head prepared.Levels
+        let w0, h0, _ = List.head prepared.Levels
         let tex = factory.CreateTexture(TextureDescription(
                     Width = uint32 w0, Height = uint32 h0, Depth = 1u,
                     MipLevels = uint32 (List.length prepared.Levels), ArrayLayers = 1u,
@@ -972,8 +986,8 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         uploadPreparedTexture { Levels = [ (1, 1, rgba) ]; SRgb = srgb }
 
     let createTileArray (layers: RawTexture[]) : Texture =
-        let w = layers.[0].Width
-        let h = layers.[0].Height
+        let w = layers[0].Width
+        let h = layers[0].Height
         let tex = factory.CreateTexture(TextureDescription(
                     Width = uint32 w, Height = uint32 h, Depth = 1u,
                     MipLevels = uint32 (MipMapBuilder.mipLevelCount w h),
@@ -1026,10 +1040,15 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         match slotBatches.TryGetValue slot with
         | true, existing -> for b in existing.Batches do b.Dispose()
         | _ -> ()
-        slotBatches.[slot] <-
-            {   Slot = slot
+        let batches =
+            match weaponPalettes.TryGetValue slot with
+            | true, struct (_, bones) -> batches |> List.map (fun batch -> {batch with Bones = bones })
+            | _ -> batches
+        slotBatches[slot] <-
+            {
+                Slot = slot
                 Batches = batches
-                MaterialPaths = batches |> List.map (fun b -> b.MaterialPath)
+                MaterialPaths = batches |> List.map _.MaterialPath
                 BaseMaterials = baseMaterials
             }
 
@@ -1084,7 +1103,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
                 | None -> createSolidTexture [| 255uy; 255uy; 0uy; 255uy |] false
 
             let paramData = [|
-                data.EmissiveMultiplier.[0]; data.EmissiveMultiplier.[1]; data.EmissiveMultiplier.[2]
+                data.EmissiveMultiplier[0]; data.EmissiveMultiplier[1]; data.EmissiveMultiplier[2]
                 data.NormalScale
                 data.AlphaMultiplier
                 (if data.AllowTranslucency then 1.0f else 0.0f)
@@ -1147,21 +1166,21 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             | None -> createSolidTexture [| 0uy; 0uy; 0uy; 0uy |] false
 
         let paramData = [|
-            prepared.DiffuseMultiplier.[0]; prepared.DiffuseMultiplier.[1]; prepared.DiffuseMultiplier.[2]; 0.0f
-            prepared.EmissiveMultiplier.[0]; prepared.EmissiveMultiplier.[1]; prepared.EmissiveMultiplier.[2]; 0.0f
-            prepared.SecondaryColor.[0]; prepared.SecondaryColor.[1]; prepared.SecondaryColor.[2]; prepared.IrisSpecular
+            prepared.DiffuseMultiplier[0]; prepared.DiffuseMultiplier[1]; prepared.DiffuseMultiplier[2]; 0.0f
+            prepared.EmissiveMultiplier[0]; prepared.EmissiveMultiplier[1]; prepared.EmissiveMultiplier[2]; 0.0f
+            prepared.SecondaryColor[0]; prepared.SecondaryColor[1]; prepared.SecondaryColor[2]; prepared.IrisSpecular
             prepared.AlphaMultiplier; (if prepared.AllowTranslucency then 1.0f else 0.0f); (if prepared.Diffuse.IsSome then 1.0f else 0.0f); prepared.ShaderId
             float32 prepared.BonusRole; (if prepared.BonusBlends then 1.0f else 0.0f); float32 prepared.SecondBonusRole; (if prepared.IsHrothgar then 1.0f else 0.0f)
             (if prepared.AlphaFromUv2 then 1.0f else 0.0f); prepared.LipRoughness; (if prepared.IsBodySkin then 1.0f else 0.0f); 0.0f
             prepared.AlphaThreshold; prepared.NormalScale; prepared.VertexAlphaBlend; prepared.LodBias
-            prepared.IrisSize; prepared.IrisRingRadii.[0]; prepared.IrisRingRadii.[1]; prepared.IrisOptionMix
-            prepared.IrisRingSoftness.[0]; prepared.IrisRingSoftness.[1]; prepared.IrisSkinTintRange.[0]; prepared.IrisSkinTintRange.[1]
-            prepared.IrisRingColor.[0]; prepared.IrisRingColor.[1]; prepared.IrisRingColor.[2]; prepared.IrisRingBlend
-            prepared.TileScale.[0]; prepared.TileScale.[1]; 0.0f; 0.0f
+            prepared.IrisSize; prepared.IrisRingRadii[0]; prepared.IrisRingRadii[1]; prepared.IrisOptionMix
+            prepared.IrisRingSoftness[0]; prepared.IrisRingSoftness[1]; prepared.IrisSkinTintRange[0]; prepared.IrisSkinTintRange[1]
+            prepared.IrisRingColor[0]; prepared.IrisRingColor[1]; prepared.IrisRingColor[2]; prepared.IrisRingBlend
+            prepared.TileScale[0]; prepared.TileScale[1]; 0.0f; 0.0f
             prepared.TileLayer; prepared.TileStrength; prepared.TileLodBias; 0.0f
             prepared.SheenRate; prepared.SheenTint; prepared.SheenAperture; prepared.IrisThickness
-            prepared.SpecularColor.[0]; prepared.SpecularColor.[1]; prepared.SpecularColor.[2]; prepared.SphereMapIndex
-            prepared.IrisGlow.[0]; prepared.IrisGlow.[1]; prepared.IrisGlow.[2]; 0.0f
+            prepared.SpecularColor[0]; prepared.SpecularColor[1]; prepared.SpecularColor[2]; prepared.SphereMapIndex
+            prepared.IrisGlow[0]; prepared.IrisGlow[1]; prepared.IrisGlow[2]; 0.0f
         |]
         let paramBuf =
             factory.CreateBuffer(
@@ -1222,6 +1241,7 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             Material = this.RealizeMaterial prepared
             Blended = blended
             TwoSided = int (material.MaterialFlags &&& EMaterialFlags1.HideBackfaces) = 0
+            Bones = boneSet
         }
 
 
@@ -1245,6 +1265,13 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             device.UpdateBuffer(bBuff, 0u, Array.sub bones 0 Constants.cBonePaletteSize)
         else
             device.UpdateBuffer(bBuff, 0u, bones)
+            
+    member _.UpdateWeapon (slot: GearItemSlot) (palette: Matrix4x4[] option) : unit =
+        match palette, weaponPalettes.TryGetValue slot with
+        | Some palette, (true, struct (buffer, _)) ->
+            device.UpdateBuffer(buffer, 0u, (if palette.Length > Constants.cBonePaletteSize then Array.sub palette 0 Constants.cBonePaletteSize else palette))
+            hiddenWeapons.Remove slot |> ignore
+        | _ -> hiddenWeapons.Add slot |> ignore
 
 
     member _.Resize(w: int, h: int) =
@@ -1288,7 +1315,8 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         
         let occlusionBatches, allBatches =
             slotBatches
-            |> Seq.collect (fun kvp -> kvp.Value.Batches)
+            |> Seq.filter (fun kvp -> not (weaponPalettes.ContainsKey kvp.Key && hiddenWeapons.Contains kvp.Key))
+            |> Seq.collect _.Value.Batches
             |> List.ofSeq
             |> List.partition (fun batch -> batch.ShaderPack = ShaderHelpers.EShaderPack.CharacterOcclusion)
 
@@ -1308,19 +1336,19 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
 
 
         let drawBatch (pass: SurfacePass) (batch: RenderBatch) =
-            commandList.SetPipeline(surfacePipelines.[pass].For batch.TwoSided)
+            commandList.SetPipeline(surfacePipelines[pass].For batch.TwoSided)
             commandList.SetGraphicsResourceSet(0u, mvpSet)
             commandList.SetGraphicsResourceSet(1u, batch.Material.ResourceSet)
-            commandList.SetGraphicsResourceSet(2u, boneSet)
+            commandList.SetGraphicsResourceSet(2u, batch.Bones)
             commandList.SetVertexBuffer(0u, batch.VertexBuffer)
             commandList.SetIndexBuffer(batch.IndexBuffer, IndexFormat.UInt16)
             commandList.DrawIndexed(uint32 batch.IndexCount)
 
         let drawColored (pass: SurfacePass) (underEyelids: bool) (batch: RenderBatch) =
-            commandList.SetPipeline(surfacePipelines.[pass].For batch.TwoSided)
+            commandList.SetPipeline(surfacePipelines[pass].For batch.TwoSided)
             commandList.SetGraphicsResourceSet(0u, mvpSet)
             commandList.SetGraphicsResourceSet(1u, batch.Material.ResourceSet)
-            commandList.SetGraphicsResourceSet(2u, boneSet)
+            commandList.SetGraphicsResourceSet(2u, batch.Bones)
             commandList.SetGraphicsResourceSet(3u, paletteSet)
             if underEyelids then
                 commandList.SetGraphicsResourceSet(4u, occlusionSet)
@@ -1366,12 +1394,14 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
         commandList.SetGraphicsResourceSet(1u, sssBlurDownSet)
         commandList.Draw(3u)
         
-        let extent = 4000.0f
+        let fadeStart = 1.0f
+        let fadeEnd = 6.0f
+        let extent = fadeEnd * 1.2f
         let gridData =
             [| GridUniform(
                  ViewProjection = view * proj,
                  LineColor = gridLineColor,
-                 Params = Vector4(gridSpacing, extent * 0.05f, extent * 0.35f, extent),
+                 Params = Vector4(gridSpacing, fadeStart, fadeEnd, extent),
                  Backdrop = Vector4(clearColor.R, clearColor.G, clearColor.B, 1.0f)) |]
         device.UpdateBuffer(gridBuff, 0u, gridData)
 
@@ -1414,10 +1444,10 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             commandList.CopyTexture(colorTarget, sceneCopy)
             commandList.SetFramebuffer(glassFramebuffer)
             for batch in glassBatches do
-                commandList.SetPipeline(surfacePipelines.[GlassPass].For batch.TwoSided)
+                commandList.SetPipeline(surfacePipelines[GlassPass].For batch.TwoSided)
                 commandList.SetGraphicsResourceSet(0u, mvpSet)
                 commandList.SetGraphicsResourceSet(1u, batch.Material.ResourceSet)
-                commandList.SetGraphicsResourceSet(2u, boneSet)
+                commandList.SetGraphicsResourceSet(2u, batch.Bones)
                 commandList.SetGraphicsResourceSet(3u, sceneSet)
                 commandList.SetVertexBuffer(0u, batch.VertexBuffer)
                 commandList.SetIndexBuffer(batch.IndexBuffer, IndexFormat.UInt16)
@@ -1511,6 +1541,9 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             paletteBuffer.Dispose()
             boneLayout.Dispose()
             boneSet.Dispose()
+            for struct (buffer, bones) in weaponPalettes.Values do
+                bones.Dispose()
+                buffer.Dispose()
             compositeSet.Dispose()
             compositeLayout.Dispose()
             occlusionSet.Dispose()
@@ -1528,8 +1561,8 @@ type VeldridRenderer (initWidth: int, initHeight: int, boneTransformations: Matr
             downsampleSet.Dispose()
             downsampleLayout.Dispose()
             anisoSampler.Dispose()
-            tileNormArray |> Option.iter (fun t -> t.Dispose())
-            tileOrbArray |> Option.iter (fun t -> t.Dispose())
+            tileNormArray |> Option.iter _.Dispose()
+            tileOrbArray |> Option.iter _.Dispose()
             shaderTypeBuffer.Dispose()
             kernelTexture.Dispose()
             sphereMapArrayView.Dispose()

@@ -146,6 +146,21 @@ let cRendererRebuild : string = cRendererPrefix + "Rebuild"
 let cRendererReinitialize : string = cRendererPrefix + "Reinitialize"
 
 [<Literal>]
+let cAnimationSelectionChanged : string = "Animation_SelectionChanged"
+
+[<Literal>]
+let cAnimationTransportChanged : string = "Animation_TransportChanged"
+
+[<Literal>]
+let cAnimationStepForward : string = "Animation_StepForward"
+
+[<Literal>]
+let cAnimationStepBackwards : string = "Animation_StepBackwards"
+
+[<Literal>]
+let cAnimationRestart : string = "Animation_Restart"
+
+[<Literal>]
 let cCharacterColorChangedPrefix : string = "CharacterColorChanged_"
 
 [<Literal>]

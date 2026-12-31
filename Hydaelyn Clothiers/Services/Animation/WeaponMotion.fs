@@ -7,7 +7,6 @@ open HCAnim
 open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.Services.Models
 
-open MathNet.Numerics.Providers.LinearAlgebra
 open Serilog
 
 open System
@@ -245,7 +244,7 @@ module WeaponMotion =
             rig.Held
             rig.Stowed
         ]
-        |> List.choose Option.map _.Bone |> List.distinct
+        |> List.choose (Option.map _.Bone) |> List.distinct
                         
     let palette (rig: Rig) (hand: HandPose) (height: float32) (boneAt: string -> Matrix4x4 option) : Matrix4x4[] option =
         match (if hand.Drawn then rig.Held else rig.Stowed) with
