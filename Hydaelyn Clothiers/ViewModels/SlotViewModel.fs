@@ -1,10 +1,10 @@
 ﻿namespace Hydaelyn_Clothiers.ViewModels
 
-open System.ComponentModel
 open Avalonia.Media.Imaging
 
 open GearItemService
 
+open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.Services.EquipSlot
 open Hydaelyn_Clothiers.Services.Stains
 open Hydaelyn_Clothiers.Services.CharacterService
@@ -12,6 +12,7 @@ open Hydaelyn_Clothiers.Services.CharacterService
 open Serilog
 
 open System
+open System.ComponentModel
 open System.Threading.Tasks
 open System.Windows.Input
 
@@ -42,7 +43,7 @@ type GearItemViewModel(item: GearItem, isEquipped: bool) =
     member _.LevelText = $"iLvl {item.ItemLevel} · Lvl {item.CharacterLevel}"
     member _.SourceText =
         match item.CraftingDetails with
-        | recipe :: _ -> $"Crafted · {recipe.Job} {recipe.RecipeLevel}"
+        | recipe :: _ -> $"Crafted · {Jobs.displayName recipe.Job} {recipe.RecipeLevel}"
         | [] -> "Not Crafted"
     
     member val VariantCount = List.length (variantsOf item)

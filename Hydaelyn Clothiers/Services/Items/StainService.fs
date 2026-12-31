@@ -2,6 +2,8 @@
 
 open Avalonia.Media
 
+open Hydaelyn_Clothiers.Services
+
 open Serilog
 
 open System
@@ -131,8 +133,8 @@ module StainService =
         
     let nameOf (dyeIndex: int) =
         tryFind dyeIndex
-        |> Option.map (fun s -> s.Name)
-        |> Option.defaultValue "No Dye"
+        |> Option.map _.Name
+        |> Option.defaultValue GameTerm.NoDyeColor
             
     let brushOf (dyeIndex: int) : IBrush =
         match tryFind dyeIndex with

@@ -119,10 +119,11 @@ type MainViewModel(initState: InitializationState, navigator: INavigator, icons:
         
     member _.PreviewLabel =
         let character = CharacterState.character
-        let race = CharacterOptions.raceDisplayName character.GetCharacterRace
-        let tribe = CharacterOptions.tribeShortName character.GetCharacterTribe
-        let gender = if character.GetCharacterGender = XivGender.Female then "Femme" else "Masc"
-        $"{gender} {race} {tribe}"
+        let gender = character.GetCharacterGender
+        let race = GameTerm.RaceName(character.GetCharacterRace, gender)
+        let tribe = GameTerm.ClanName(character.GetCharacterTribe, gender)
+        let displayGender = if character.GetCharacterGender = XivGender.Female then "Femme" else "Masc"
+        $"{displayGender} {race} {tribe}"
         
     member _.FacingLabel = CameraState.facingLabel ()
     member _.ZoomPercentText = CameraState.zoomPercentText ()

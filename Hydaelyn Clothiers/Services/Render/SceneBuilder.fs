@@ -1,7 +1,7 @@
 namespace Hydaelyn_Clothiers.Services.Render
 
-open Avalonia.Data
 open GearItemService
+
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.EquipSlot
 open Hydaelyn_Clothiers.Services.Materials

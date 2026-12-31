@@ -8,6 +8,7 @@ open Constants
 open GearItemService
 
 open Hydaelyn_Clothiers
+open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.Services.CharacterItem
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.EquipSlot
@@ -403,7 +404,7 @@ type CharacterViewModel() as this =
         rewriteAll _facePaints
             [
                 for number, icon in paints ->
-                    IconOption(number, icon, if number = 0 then "None" else string number)
+                    IconOption(number, icon, if number = 0 then GameTerm.NoFacePaint else string number)
             ]
             
         for name in
@@ -778,7 +779,7 @@ type CharacterViewModel() as this =
     member this.PartShapeMenus = _partShapeMenus
     
     member this.PartTitle = _partTitle.ToUpperInvariant()
-    member this.HairColorTitle = (if _hairColorTitle <> String.Empty then _hairColorTitle else "Hair Color").ToUpperInvariant()
+    member this.HairColorTitle = _hairColorTitle.ToUpperInvariant()
     member this.HasLipColor = _hasLipColor
     member this.FurPatterns = _furPatterns
     member this.HasFurPattern = _furPatterns.Count > 0
@@ -911,12 +912,7 @@ type CharacterViewModel() as this =
                 |> Option.iter (fun color ->
                     this.ApplyColorChange cCharacterColorChangedEye (fun c -> { c with OddEye = Some color }))
 
-    member this.OptionColorLabel =
-        if _markingColorTitle <> String.Empty then _markingColorTitle else
-        match character.GetCharacterRace with
-        | XivBaseRace.AuRa -> "Limbal Ring Color"
-        | XivBaseRace.Elezen -> "Ear Clasp Color"
-        | _ -> "Tattoo Color"
+    member this.OptionColorLabel = _markingColorTitle
                 
     member this.SelectedLipIndex
         with get() = _selectedLipIndex

@@ -1,5 +1,6 @@
 namespace Hydaelyn_Clothiers.Services.CharacterItem
 
+open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.Services.EquipSlot
 
 open System
@@ -17,27 +18,22 @@ open xivModdingFramework.SqPack.FileTypes
 
 module CharacterOptions =
     
+    let genderDisplayName (gender: XivGender) : string =
+        if gender = XivGender.Female then GameTerm.Female else GameTerm.Male
+    
     //Get the actual display names of the various race/tribe options instead of their data type name.
     type RaceOption =
-        { Race : XivBaseRace; Display : string }
-        override this.ToString() = this.Display
+        { Race : XivBaseRace }
+        override this.ToString() = GameTerm.RaceName(this.Race, XivGender.Male)
 
     type TribeOption =
-        { Tribe : XivSubRace; Display : string }
-        override this.ToString() = this.Display
+        { Tribe : XivSubRace }
+        override this.ToString() = GameTerm.ClanName(this.Tribe, XivGender.Male)
 
     type GenderOption =
-        { Gender: XivGender; Display : string }
-        override this.ToString() = this.Display
-
-
-    //Split the tribe name off of the fully qualified name (ie Midlander instead of Hyur - Midlander)
-    let private displayNameParts (tribe: XivSubRace) : string * string =
-        let display = tribe.GetDisplayName()
-        match display.Split([| " - " |], StringSplitOptions.None) with
-        | [| race; clan |] -> race, clan
-        | _ -> display, display
-
+        { Gender: XivGender }
+        override this.ToString() = genderDisplayName this.Gender
+        
 
     //Get the lists of available options for the race, tribes and genders.
     let baseRaces : XivBaseRace list =
@@ -55,30 +51,11 @@ module CharacterOptions =
         |> List.filter (fun tribe -> tribe.GetBaseRace() = race)
         //Filters the tribe list to just the valid ones for the selected race
 
-    let tribeDisplayName (tribe: XivSubRace) : string =
-        let frameworkName = displayNameParts tribe |> snd
-        match tribe with
-        | XivSubRace.Hrothgar_Lost -> "The Lost"
-        | XivSubRace.Miqote_Keeper -> "Keepers of the Moon"
-        | XivSubRace.Miqote_Seeker -> "Seekers of the Sun"
-        | XivSubRace.Roegadyn_SeaWolf -> "Sea Wolf"
-        | _ -> frameworkName
-        
-    let tribeShortName (tribe: XivSubRace) : string =
-        displayNameParts tribe |> snd
-
-    let raceDisplayName (race: XivBaseRace) : string =
-        match tribesForRace race with
-        | tribe :: _ -> displayNameParts tribe |> fst
-        | [] -> race.ToString()
-
     let genders : XivGender list =
         Enum.GetValues(typeof<XivGender>)
         :?> XivGender[]
         |> List.ofArray
-
-    let genderDisplayName (gender: XivGender) : string =
-        gender.ToString()
+        
 
     let charaMakeRaceId (tribe: XivSubRace) (gender: XivGender) : int =
         (int tribe) * 2 + (int gender)
@@ -88,15 +65,15 @@ module CharacterOptions =
 
     let raceOptions : RaceOption list =
         baseRaces
-        |> List.map (fun race -> { Race = race; Display = raceDisplayName race })
+        |> List.map (fun race -> { Race = race })
 
     let tribeOptions (race: XivBaseRace) : TribeOption list =
         tribesForRace race
-        |> List.map (fun tribe -> { Tribe = tribe; Display = tribeDisplayName tribe })
+        |> List.map (fun tribe -> { Tribe = tribe })
 
     let genderOptions : GenderOption list =
         genders
-        |> List.map (fun gender -> { Gender = gender; Display = genderDisplayName gender })
+        |> List.map (fun gender -> { Gender = gender })
 
 
 module CharacterParts =
@@ -110,22 +87,17 @@ module CharacterParts =
         }
 
     //Cache the parts so that it only has to load once on app run
-    let private partsCache = Hydaelyn_Clothiers.Services.AsyncCache<XivCharacter list>(loadCharacterParts)
+    let private partsCache = AsyncCache<XivCharacter list>(loadCharacterParts)
 
     let getCharacterParts () : Async<XivCharacter list> =
         partsCache.Get()
 
-    //Private methods to get slot name from the SecondaryCategory via translations
-    let private xivString =
-        let rm = System.Resources.ResourceManager(typeof<XivStrings>)
-        fun (key: string) -> rm.GetString(key)
-
     let private categoryForSlot (slot: GearItemSlot) : string option =
         match slot with
-        | GearItemSlot.Hair -> Some (xivString "Hair")
-        | GearItemSlot.Face -> Some (xivString "Face")
-        | GearItemSlot.Ear  -> Some (xivString "Ear")
-        | GearItemSlot.Tail -> Some (xivString "Tail")
+        | GearItemSlot.Hair -> Some FrameworkTerm.Hair
+        | GearItemSlot.Face -> Some FrameworkTerm.Face
+        | GearItemSlot.Ear  -> Some FrameworkTerm.Ear
+        | GearItemSlot.Tail -> Some FrameworkTerm.Tail
         | _ -> None
 
     //Private method to get the race specific variant of the character parts
@@ -136,7 +108,7 @@ module CharacterParts =
             part.TertiaryCategory = raceName
             && part.SecondaryCategory = category
         )
-        |> List.sortBy (fun part -> part.ModelInfo.SecondaryID)
+        |> List.sortBy _.ModelInfo.SecondaryID
 
     //Some parts may or may not borrow parts from another race.
     //I actually don't think this is the case, but it's good to have the fallback just in case.

@@ -8,7 +8,6 @@ open Hydaelyn_Clothiers.Services.Materials
 open Hydaelyn_Clothiers.Services.Render
 open Hydaelyn_Clothiers.Converters
 
-
 open Serilog
 
 open System.Collections.Generic
@@ -72,12 +71,12 @@ module GetGeometry =
 
     // Internal function to get the skeleton data
     let private getSkeleton (models: TTModel list) (race: XivRace) : SkeletonData list =
-        let pathsList = models |> List.map (fun input -> input.Source)
+        let pathsList = models |> List.map _.Source
         let pathsArray = ResizeArray(pathsList)
         let boneDictionary = TTModel.ResolveFullBoneHeirarchy(race, pathsArray, (fun _ msg -> Log.Error("[SKLB] {msg}", msg)))
 
         boneDictionary.Values 
-            |> Seq.sortBy (fun bone -> bone.BoneNumber) 
+            |> Seq.sortBy _.BoneNumber
             |> Seq.toList
 
 
@@ -205,15 +204,15 @@ module GetGeometry =
                 let mutable tangent = SharpToNumerics.vec3 vert.Tangent
                 let mutable binormal = SharpToNumerics.vec3 vert.Binormal
 
-                for (fragment, frameBoneOf, scale) in shapingRules do
+                for fragment, frameBoneOf, scale in shapingRules do
                     if not shaped then
                         match shapingBoneOf fragment mesh vert skeleton with
                         | Some (matchedBone, influence) when skeleton.ContainsKey(frameBoneOf matchedBone) ->
-                            let boneIndex = skeleton.[frameBoneOf matchedBone]
+                            let boneIndex = skeleton[frameBoneOf matchedBone]
                             let mutable inverse = Matrix4x4.Identity
                             if boneIndex < boneWorlds.Length
-                                && Matrix4x4.Invert(boneWorlds.[boneIndex], &inverse) then
-                                let world = boneWorlds.[boneIndex]
+                                && Matrix4x4.Invert(boneWorlds[boneIndex], &inverse) then
+                                let world = boneWorlds[boneIndex]
                                 let p = Vector3(scaledPosition.X, scaledPosition.Y, scaledPosition.Z)
                                 let local = Vector3.Transform(p, inverse)
                                 let scaled =
@@ -259,33 +258,43 @@ module GetGeometry =
         (materialPath, vertexList, indexList)
         
     //Alternative skinning for weapons
-    let private getRigidVertices (mesh: TTMeshGroup) (placement: Matrix4x4) (bone: int) =
+    let private getWeaponVertices (mesh: TTMeshGroup) (bones: IReadOnlyDictionary<string, int>) =
         let vertexList = ResizeArray<HCVertex>()
         let indexList = ResizeArray<int16>()
-        let turn (v: Vector3) =
-            let t = Vector3.TransformNormal(v, placement)
-            if t.LengthSquared() > 1e-12f then Vector3.Normalize t else v
-        let carriedBy = Vector4(float32 bone, 0.0f, 0.0f, 0.0f)
         for part in mesh.Parts do
             let vOffset = vertexList.Count
             for vert in part.Vertices do
-                vertexList.Add(HCVertex(
-                    Vector3.Transform(SharpToNumerics.vec3 vert.Position, placement),
-                    turn (SharpToNumerics.vec3 vert.Normal),
-                    SharpToNumerics.convertColor vert.VertexColor,
-                    SharpToNumerics.convertColor vert.VertexColor2,
-                    SharpToNumerics.vec2 vert.UV1,
-                    SharpToNumerics.vec2 vert.UV2,
-                    SharpToNumerics.vec2 vert.UV3,
-                    turn (SharpToNumerics.vec3 vert.Tangent),
-                    turn (SharpToNumerics.vec3 vert.Binormal),
-                    Vector3.TransformNormal(SharpToNumerics.vec3 vert.FlowDirection, placement),
-                    (if vert.Handedness then 1.0f else 0.0f),
-                    carriedBy,
-                    Vector4(1.0f, 0.0f, 0.0f, 0.0f),
-                    Vector4.Zero,
-                    Vector4.Zero
-                ))
+                let indices = Array.zeroCreate<float32> 8
+                let weights = Array.zeroCreate<float32> 8
+                let mutable total = 0.0f
+                for i in 0 .. (min 8 vert.BoneIds.Length) - 1 do
+                    let local = int vert.BoneIds[i]
+                    if local < mesh.Bones.Count then
+                        match bones.TryGetValue mesh.Bones[local] with
+                        | true, index when index < cBonePaletteSize -> indices[i] <- float32 index
+                        | _ -> ()
+                        weights[i] <- float32 vert.Weights[i]/255.0f
+                        total <- total + weights[i]
+                if total <= 0.0f then weights[0] <- 1.0f
+                vertexList.Add(
+                    HCVertex(
+                        SharpToNumerics.vec3 vert.Position,
+                        SharpToNumerics.vec3 vert.Normal,
+                        SharpToNumerics.convertColor vert.VertexColor,
+                        SharpToNumerics.convertColor vert.VertexColor2,
+                        SharpToNumerics.vec2 vert.UV1,
+                        SharpToNumerics.vec2 vert.UV2,
+                        SharpToNumerics.vec2 vert.UV3,
+                        SharpToNumerics.vec3 vert.Tangent,
+                        SharpToNumerics.vec3 vert.Binormal,
+                        SharpToNumerics.vec3 vert.FlowDirection,
+                        (if vert.Handedness then 1.0f else 0.0f),
+                        Vector4(indices[0], indices[1], indices[2], indices[3]),
+                        Vector4(weights[0], weights[1], weights[2], weights[3]),
+                        Vector4(indices[4], indices[5], indices[6], indices[7]),
+                        Vector4(weights[4], weights[5], weights[6], weights[7])
+                    )
+                )
             for ind in part.TriangleIndices do
                 indexList.Add(int16 (vOffset + ind))
         (mesh.Material, vertexList, indexList)
@@ -439,7 +448,8 @@ module GetGeometry =
             (percent customizations.TailLength)
             (percent customizations.EarLength)
         |> Async.RunSynchronously
-
+        
+    let currentHeight () : float32 = (currentScales ()).Height
 
     let buildSkeletonState () : SkeletonState =
         let characterState = CharacterState.character
@@ -487,11 +497,12 @@ module GetGeometry =
         (race: XivRace) (tribe: XivSubRace)
         (boneLookup: IDictionary<string, int>)
         (boneWorlds: Matrix4x4[])
-        (skeletonIsCurrent: bool) : SlotGeometry =
+        (skeletonIsCurrent: bool)
+        (weaponBones: IReadOnlyDictionary<string, int> option): SlotGeometry =
 
         let customizations = CharacterState.character.GetCharacterCustomizations
         let weapon = ModelLoader.isWeapon slot
-        if weapon && not (ModelLoader.weaponModelExists item) then Geometry [] else
+        if weapon && (weaponBones.IsNone || not (ModelLoader.weaponModelExists item)) then Geometry [] else
         let variantMask =
             try
                 if weapon then
@@ -523,25 +534,12 @@ module GetGeometry =
 
         let scales = currentScales ()
         
-        let rigid =
-            if not weapon then None else
-            let attachSlot = if slot = GearItemSlot.OffHand then 1 else 0
-            match WeaponAttach.placement race item.ModelInfo.PrimaryID attachSlot WeaponAttach.stowed with
-            | Some (bone, local) ->
-                match paletteIndex boneLookup bone with
-                | Some index when index < boneWorlds.Length ->
-                    Some (local * boneWorlds[index] * Matrix4x4.CreateScale scales.Height, index)
-                | _ ->
-                    Log.Warning("{Index} hangs from a bone this skeleton does not have, skipping.", item.Name)
-                    None
-            | None -> None
-        
         let drawable () =
             [ for mesh in model.MeshGroups do
                 let matPath, verts, inds =
-                    match rigid with
-                    | Some (placement, bone) -> getRigidVertices mesh placement bone
-                    | None -> getRawVertices mesh boneLookup boneWorlds scales customizations
+                    match weaponBones with
+                    | Some bones when weapon -> getWeaponVertices mesh bones
+                    | _ -> getRawVertices mesh boneLookup boneWorlds scales customizations
                 let mtrl = ResolveMaterial.resolveMtrl model race tribe customizations.Face.FurPattern matPath item |> Async.RunSynchronously
                 let materialData =
                     if isNull mtrl then None
@@ -574,13 +572,12 @@ module GetGeometry =
                     }
                     yield (meshData, material, mtrl)
                 | None when isNull mtrl ->
-                    Log.Warning("[Render] Skipping mesh: {Item} has no material file at the laoded path.", item.Name)
+                    Log.Warning("[Render] Skipping mesh: {Item} has no material file at the loaded path.", item.Name)
                 | None ->
                     Log.Warning("[Render] Skipping mesh: no live path for {Pack} material {Path}", mtrl.ShaderPack, matPath)
             ]
-        if weapon && rigid.IsNone then
-             Geometry []
-        elif not missing.IsEmpty && not skeletonIsCurrent then
+
+        if not missing.IsEmpty && not skeletonIsCurrent then
             SkeletonLacks missing
         else
             if not missing.IsEmpty then

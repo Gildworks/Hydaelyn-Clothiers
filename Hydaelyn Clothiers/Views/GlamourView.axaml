@@ -5,6 +5,7 @@
 			 xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
              xmlns:slot="clr-namespace:Hydaelyn_Clothiers.Services.EquipSlot;assembly=Hydaelyn Clothiers.Core"
              xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers.Core"
+             xmlns:svc="clr-namespace:Hydaelyn_Clothiers.Services;assembly=Hydaelyn Clothiers.Core"
 			 xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:convert="clr-namespace:Hydaelyn_Clothiers.Converters;assembly=Hydaelyn Clothiers.Core"
              xmlns:stain="clr-namespace:Hydaelyn_Clothiers.Services.Stains;assembly=Hydaelyn Clothiers.Core"
@@ -357,10 +358,10 @@
 				<ScrollViewer Grid.Column="0" Classes="hc-list" Background="{DynamicResource HcPanel}">
 					<StackPanel Margin="12">
 						<TextBlock Classes="hc-section" Text="EQUIPMENT" Margin="0, 4, 0, 8" />
-						<TextBlock Classes="hc-slot-label" Text="WEAPONS" Margin="2, 0, 0, 5" />
+						<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.WeaponsHeading}" Margin="2, 0, 0, 5" />
 						<ItemsControl ItemsSource="{Binding WeaponSlots}" ItemTemplate="{StaticResource SlotRow}" />
 						
-						<TextBlock Classes="hc-slot-label" Text="ARMOR" Margin="2, 12, 0, 5" />
+						<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.ArmorHeading}" Margin="2, 12, 0, 5" />
 						<ItemsControl ItemsSource="{Binding ArmorSlots}" ItemTemplate="{StaticResource SlotRow}" />
 					</StackPanel>
 				</ScrollViewer>
@@ -379,7 +380,7 @@
 				<!-- Right Pane -->
 				<ScrollViewer Grid.Column="4" Classes="hc-list" Background="{DynamicResource HcPanel}">
 					<StackPanel Margin="12">
-						<TextBlock Classes="hc-section" Text="ACCESSORIES" Margin="0, 4, 0, 8" />
+						<TextBlock Classes="hc-section" Text="{x:Static svc:GameTerm.AccessoriesHeading}" Margin="0, 4, 0, 8" />
 						<ItemsControl ItemsSource="{Binding AccessorySlots}" ItemTemplate="{StaticResource SlotRow}" />
 						
 						<!-- Dye Section -->
@@ -474,13 +475,13 @@
 						<TextBlock Classes="hc-section" Text="EQUIPPED" Margin="2, 4, 2, 0" />
 						<TextBlock Classes="hc-hint" Text="Select a slot to begin browsing" Margin="2, 0, 2, 2" />
 						
-						<TextBlock Classes="hc-slot-label" Text="WEAPONS" Margin="2, 6, 2, 3" />
+						<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.WeaponsHeading}" Margin="2, 6, 2, 3" />
 						<ItemsControl ItemsSource="{Binding WeaponSlots}" ItemTemplate="{StaticResource CompactSlotRow}" />
 					
-						<TextBlock Classes="hc-slot-label" Text="ARMOR" Margin="2, 10, 2, 3" />
+						<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.ArmorHeading}" Margin="2, 10, 2, 3" />
 						<ItemsControl ItemsSource="{Binding ArmorSlots}" ItemTemplate="{StaticResource CompactSlotRow}" />
 						
-						<TextBlock Classes="hc-slot-label" Text="ACCESSORIES" Margin="2, 10, 2, 3" />
+						<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.AccessoriesHeading}" Margin="2, 10, 2, 3" />
 						<ItemsControl ItemsSource="{Binding AccessorySlots}" ItemTemplate="{StaticResource CompactSlotRow}" />
 					</StackPanel>
 				</ScrollViewer>

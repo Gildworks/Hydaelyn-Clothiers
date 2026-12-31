@@ -10,13 +10,13 @@ type JobViewModel(job: Job, icons: IIconService, crafterLevels: Map<string, int>
     
     let mutable _isSelected = false
     let mutable _classLevel =
-        crafterLevels |> Map.tryFind (Job.ToDisplayName job) |> Option.defaultValue 1
+        crafterLevels |> Map.tryFind (Jobs.englishName job) |> Option.defaultValue 1
 
     let colorIcon = icons.JobIcon job |> Option.toObj
     let greyscaleIcon = icons.JobIconInactive job |> Option.toObj
     
     member _.JobType  = job
-    member _.JobName = Job.ToDisplayName job
+    member _.JobName = Jobs.displayName job
     member _.ColorIcon = colorIcon
     member _.GreyscaleIcon = greyscaleIcon
     member this.IsSelected
@@ -31,7 +31,7 @@ type RoleViewModel(role: Role, jobs: JobViewModel seq) =
     inherit ViewModelBase()
     let jobs = ObservableCollection<JobViewModel>(jobs)
     member _.Role                               = role
-    member _.RoleName                          = Role.ToDisplayName role
+    member _.RoleName                          = Jobs.roleName role
     member _.Jobs      = jobs
     
     

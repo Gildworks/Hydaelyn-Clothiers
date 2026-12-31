@@ -1,5 +1,6 @@
 ﻿module GearItemService
 
+open System
 open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.Services.EquipSlot
 
@@ -84,7 +85,7 @@ type EquipRestriction =
 type CraftingInfo =
     {
         RecipeId                    : int
-        Job                         : string
+        Job                         : Job
         RecipeLevel                 : int
         RecipeStars                 : int
         MasterBook                  : MasterBookItem
@@ -190,13 +191,15 @@ let categoriesFor (slot: GearItemSlot) : Set<int> =
 let slotsOccupiedBy (item: GearItem) : Set<GearItemSlot> = (categoryOf item.EquipSlot).Occupies
 let slotsBlockedBy (item: GearItem) : Set<GearItemSlot> = (categoryOf item.EquipSlot).Blocks
 let bringsOffHand (item: GearItem) = Set.contains OffHand (slotsBlockedBy item)
+let private isHalf (half: string) (item: GearItem) : bool = item.Item.Name.EndsWith $" - {half}"
+let isMainHandHalf (item: GearItem) : bool = isHalf FrameworkTerm.MainHand item
 let belongsIn (slot: GearItemSlot) (item: GearItem) : bool =
     let fits = Set.contains slot (slotsOccupiedBy item)
-    let named (text: string) = item.Item.Name.Contains text
     match slot with
-    | MainHand | OffHand -> fits && not (named " - Off Hand")
-    | FingerL -> fits && named "Left"
-    | FingerR -> fits && named "Right"
+    | MainHand | OffHand -> fits && not (isHalf FrameworkTerm.OffHand item)
+    | FingerL -> fits && isHalf FrameworkTerm.Left item
+    | FingerR -> fits && isHalf FrameworkTerm.Right item
+    | _ -> fits
 
 //Variant models (Same model, different textures)
 let private modelKey (item: GearItem) =
@@ -309,9 +312,8 @@ let GetEquipment() : Async<GearItem list> =
                     let craftRecipe =
                         match Map.tryFind gear.ExdID recipeLUT with
                         | Some lookupRow ->
-                            let columnsToJobs = [ (0, "Carpenter"); (1, "Blacksmith"); (2, "Armorer"); (3, "Goldsmith"); (4, "Leatherworker"); (5, "Weaver"); (6, "Alchemist"); (7, "Culinarian") ]
-                            columnsToJobs
-                            |> List.choose (fun (colIndex, jobName) ->
+                            List.indexed Jobs.crafters
+                            |> List.choose (fun (colIndex, job) ->
                                 let recipeId = lookupRow.GetColumn(colIndex) :?> uint16 |> int
                                 if recipeId > 0 then
                                     match Map.tryFind recipeId recipe with
@@ -323,7 +325,7 @@ let GetEquipment() : Async<GearItem list> =
                                             | Some bookRow ->
                                                 { Book = enum<MasterBook> (recipeRow.GetColumn(34) :?> uint16 |> int); DisplayName = bookRow.GetColumn(1) :?> string }
                                             | None ->
-                                                { Book = MasterBook.noBook; DisplayName = "" }
+                                                { Book = MasterBook.noBook; DisplayName = String.Empty }
 
                                         let requiredLevel, recipeStars =
                                             match Map.tryFind recipeLevelTableId recipeLvl with
@@ -332,7 +334,7 @@ let GetEquipment() : Async<GearItem list> =
                                             | None -> 0, 0
                                         Some {
                                             RecipeId = recipeId;
-                                            Job = jobName;
+                                            Job = job;
                                             RecipeLevel = requiredLevel;
                                             RecipeStars = recipeStars;
                                             MasterBook = masterBook

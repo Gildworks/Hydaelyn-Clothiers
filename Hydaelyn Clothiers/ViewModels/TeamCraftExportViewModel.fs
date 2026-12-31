@@ -2,6 +2,8 @@
 
 open GearItemService
 
+open Hydaelyn_Clothiers.Services
+
 open Serilog
 
 open System
@@ -22,7 +24,7 @@ module RecipeOption =
         let book =
             if recipe.MasterBook.Book = MasterBook.noBook then ""
             else $" ({recipe.MasterBook.DisplayName})"
-        $"{recipe.Job}, Level {recipe.RecipeLevel}{stars}{book}"
+        $"{Jobs.displayName recipe.Job}, Level {recipe.RecipeLevel}{stars}{book}"
         
     let ofRecipe (recipe: CraftingInfo option) =
         match recipe with

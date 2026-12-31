@@ -5,6 +5,7 @@
 			 xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
 			 xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers.Core"
 			 xmlns:convert="clr-namespace:Hydaelyn_Clothiers.Converters;assembly=Hydaelyn Clothiers.Core"
+             xmlns:svc="clr-namespace:Hydaelyn_Clothiers.Services;assembly=Hydaelyn Clothiers.Core"
              xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
              x:Class="Hydaelyn_Clothiers.Views.CharacterView"
@@ -34,7 +35,7 @@
 			<StackPanel Margin="14" Spacing="16">
 				
 				<StackPanel Spacing="6">
-					<TextBlock Classes="hc-section" Text="RACE" />
+					<TextBlock Classes="hc-section" Text="{x:Static svc:GameTerm.RaceHeading}" />
 					<ListBox Classes="hc-pill-list" ItemsSource="{Binding RaceOptions}" SelectedItem="{Binding SelectedRace, Mode=TwoWay}">
 						<ListBox.ItemsPanel>
 							<ItemsPanelTemplate>
@@ -45,7 +46,7 @@
 				</StackPanel>
 				
 				<StackPanel Spacing="6">
-					<TextBlock Classes="hc-section" Text="TRIBE" />
+					<TextBlock Classes="hc-section" Text="{x:Static svc:GameTerm.ClanHeading}" />
 					<ListBox Classes="hc-pill-list" ItemsSource="{Binding TribeOptions}" SelectedItem="{Binding SelectedTribe, Mode=TwoWay}">
 						<ListBox.ItemsPanel>
 							<ItemsPanelTemplate>
@@ -56,7 +57,7 @@
 				</StackPanel>
 				
 				<StackPanel Spacing="6">
-					<TextBlock Classes="hc-section" Text="GENDER EXPRESSION" />
+					<TextBlock Classes="hc-section" Text="{x:Static svc:GameTerm.GenderHeading}" />
 					<Border Classes="hc-seg-group" HorizontalAlignment="Stretch">
 						<Grid ColumnDefinitions="*, *">
 							<render:CommandToggle Classes="hc-seg" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
@@ -83,7 +84,7 @@
 				
 				<!-- The different Attribute sections -->
 				<StackPanel Spacing="2">
-					<TextBlock Classes="hc-section" Text="APPEARANCE" />
+					<TextBlock Classes="hc-section" Text="{x:Static svc:GameTerm.AppearanceHeading}" />
 					
 					<!-- Body -->
 					<RadioButton Classes="hc-feature" GroupName="Feature"
@@ -195,7 +196,7 @@
 				<Grid Grid.Row="0" RowDefinitions="Auto, Auto, *">
 					<!-- Adding another stack panel because Hrothgar also get the fur pattern -->
 					<StackPanel Grid.Row="0" Classes="hc-field" Margin="0 0 0 12" IsVisible="{Binding HasFurPattern}">
-						<TextBlock Classes="hc-slot-label" Text="FUR PATTERN" />
+						<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.FurPatternHeading}" />
 						<ListBox Classes="hc-icon-grid" ItemsSource="{Binding FurPatterns}" SelectedIndex="{Binding SelectedFurPatternIndex, Mode=TwoWay}">
 							<ListBox.ItemsPanel>
 								<ItemsPanelTemplate>
@@ -215,7 +216,7 @@
 						</ListBox>
 					</StackPanel>
 					
-					<TextBlock Grid.Row="1" Classes="hc-slot-label" Text="HAIRSTYLE" Margin="0 0 0 5" />
+					<TextBlock Grid.Row="1" Classes="hc-slot-label" Text="{x:Static svc:GameTerm.HairstyleHeading}" Margin="0 0 0 5" />
 					<ListBox Grid.Row="2" Classes="hc-list hc-icon-grid" 
 					         ItemsSource="{Binding HairOptions}" SelectedItem="{Binding SelectedHair, Mode=TwoWay}">
 						<ListBox.ItemsPanel>
@@ -242,7 +243,8 @@
 				
 				<Grid Grid.Row="2" ColumnDefinitions="*, *" RowDefinitions="*, Auto" ColumnSpacing="12" RowSpacing="8">
 					<Grid Grid.Row="0" Grid.Column="0" RowDefinitions="Auto, *">
-						<TextBlock Grid.Row="0" Margin="0 0 0 5" Classes="hc-slot-label" Text="HIGHLIGHT" IsVisible="{Binding ApplyHighlights}" />
+						<TextBlock Grid.Row="0" Margin="0 0 0 5" Classes="hc-slot-label" 
+						           Text="{x:Static svc:GameTerm.HighlightColorHeading}" IsVisible="{Binding ApplyHighlights}" />
 						<ListBox Grid.Row="1" Classes="color-palette" IsVisible="{Binding ApplyHighlights}"
 						         ItemsSource="{Binding HighlightSwatches}" SelectedIndex="{Binding SelectedHighlightIndex, Mode=TwoWay}">
 							<ListBox.ItemsPanel>
@@ -281,7 +283,8 @@
 							</ListBox.ItemTemplate>
 						</ListBox>
 					</Grid>
-					<CheckBox Grid.Row="1" Grid.Column="1" Content="Highlights" HorizontalAlignment="Left" IsChecked="{Binding ApplyHighlights, Mode=TwoWay}" />
+					<CheckBox Grid.Row="1" Grid.Column="1" Content="{x:Static svc:GameTerm.Highlights}" HorizontalAlignment="Left" 
+					          IsChecked="{Binding ApplyHighlights, Mode=TwoWay}" />
 				</Grid>
 			</Grid>
 			
@@ -291,11 +294,11 @@
 					<!-- Body -->
 					<StackPanel Spacing="12" IsVisible="{Binding ShowBody}">
 						<StackPanel Classes="hc-field">
-							<TextBlock Classes="hc-slot-label" Text="HEIGHT"/>
+							<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.HeightHeading}"/>
 							<Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Height, Mode=TwoWay}" />
 						</StackPanel>
 						<StackPanel Classes="hc-field" IsVisible="{Binding HasBustSlider}">
-							<TextBlock Classes="hc-slot-label" Text="BUST" />
+							<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.BustSizeHeading}" />
 							<Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Bust, Mode=TwoWay}" />
 						</StackPanel>
 						
@@ -433,7 +436,7 @@
 					<StackPanel Spacing="12" IsVisible="{Binding ShowSkin}">
 						<Grid ColumnDefinitions="*, *" ColumnSpacing="12">
 							<StackPanel Grid.Column="1" Classes="hc-field">
-								<TextBlock Classes="hc-slot-label" Text="SKIN TONE" />
+								<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.SkinColorHeading}" />
 								<ListBox Classes="color-palette" ItemsSource="{Binding SkinSwatches}" SelectedIndex="{Binding SelectedSkinIndex, Mode=TwoWay}">
 									<ListBox.ItemsPanel>
 										<ItemsPanelTemplate>
@@ -455,7 +458,7 @@
 						</Grid>
 
 						<StackPanel Classes="hc-field" IsVisible="{Binding HasMuscleSlider}">
-							<TextBlock Classes="hc-slot-label" Text="MUSCLE DEFINITION" />
+							<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.MuscleToneHeading}" />
 							<Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding MuscleTone, Mode=TwoWay}" />
 						</StackPanel>
 					</StackPanel>
@@ -469,7 +472,7 @@
 					<!-- Face -->
 					<StackPanel Spacing="12" IsVisible="{Binding ShowFace}">
 						<StackPanel Classes="hc-field">
-							<TextBlock Classes="hc-slot-label" Text="FACE" />
+							<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.FaceHeading}" />
 							<ListBox Classes="hc-list hc-icon-grid" ItemsSource="{Binding FaceOptions}" SelectedItem="{Binding SelectedFace, Mode=TwoWay}">
 								<ListBox.ItemsPanel>
 									<ItemsPanelTemplate>
@@ -544,11 +547,11 @@
 						
 						<Grid ColumnDefinitions="*, *" ColumnSpacing="12" IsVisible="{Binding HasLipColor}">
 							<StackPanel Grid.Column="1" Classes="hc-field">
-								<TextBlock Classes="hc-slot-label" Text="LIP COLOR" />
+								<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.LipColorHeading}" />
 								<StackPanel Orientation="Horizontal" Spacing="10" Margin="0, 0, 0, 4">
-									<RadioButton Content="Dark" GroupName="LipIntensity" IsChecked="{Binding IsLipDark, Mode=TwoWay}" />
-									<RadioButton Content="Light" GroupName="LipIntensity" IsChecked="{Binding IsLipLight, Mode=TwoWay}" />
-									<RadioButton Content="None" GroupName="LipIntensity" IsChecked="{Binding IsLipNone, Mode=TwoWay}" />
+									<RadioButton Content="{x:Static svc:GameTerm.DarkColor}" GroupName="LipIntensity" IsChecked="{Binding IsLipDark, Mode=TwoWay}" />
+									<RadioButton Content="{x:Static svc:GameTerm.LightColor}" GroupName="LipIntensity" IsChecked="{Binding IsLipLight, Mode=TwoWay}" />
+									<RadioButton Content="{x:Static svc:GameTerm.NoLipColor}" GroupName="LipIntensity" IsChecked="{Binding IsLipNone, Mode=TwoWay}" />
 								</StackPanel>
 								<ListBox Classes="color-palette" ItemsSource="{Binding LipSwatches}" SelectedIndex="{Binding SelectedLipIndex, Mode=TwoWay}">
 									<ListBox.ItemsPanel>
@@ -602,7 +605,7 @@
 						</ItemsControl>
 						<Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto" ColumnSpacing="12" RowSpacing="8">
 							<StackPanel Grid.Row="0" Grid.Column="0" Classes="hc-field">
-								<TextBlock Classes="hc-slot-label" Text="ODD EYE COLOR" IsVisible="{Binding Heterochromia}" />
+								<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.OddEyesHeading}" IsVisible="{Binding Heterochromia}" />
 								<Panel IsVisible="{Binding Heterochromia}">
 								<ListBox Classes="color-palette" ItemsSource="{Binding OddEyeSwatches}" SelectedIndex="{Binding SelectedOddEyeIndex, Mode=TwoWay}">
 									<ListBox.ItemsPanel>
@@ -623,7 +626,7 @@
 								</Panel>
 							</StackPanel>
 							<StackPanel Grid.Row="0" Grid.Column="1" Classes="hc-field">
-								<TextBlock Classes="hc-slot-label" Text="EYE COLOR" />
+								<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.EyeColorHeading}" />
 								<ListBox Classes="color-palette" ItemsSource="{Binding EyeSwatches}" SelectedIndex="{Binding SelectedEyeIndex, Mode=TwoWay}">
 									<ListBox.ItemsPanel>
 										<ItemsPanelTemplate>
@@ -641,14 +644,15 @@
 									</ListBox.ItemTemplate>
 								</ListBox>
 							</StackPanel>
-							<CheckBox Grid.Row="1" Grid.Column="1" Content="Odd eyes" HorizontalAlignment="Left" IsChecked="{Binding Heterochromia, Mode=TwoWay}" />
+							<CheckBox Grid.Row="1" Grid.Column="1" Content="{x:Static svc:GameTerm.OddEyes}" HorizontalAlignment="Left" 
+							          IsChecked="{Binding Heterochromia, Mode=TwoWay}" />
 						</Grid>
 					</StackPanel>
 					
 					<!-- Face Paint -->
 					<StackPanel Spacing="12" IsVisible="{Binding ShowFacePaint}">
 						<StackPanel Classes="hc-field" IsVisible="{Binding HasFacePaint}">
-							<TextBlock Classes="hc-slot-label" Text="FACE PAINT" />
+							<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.FacePaintHeading}" />
 							<ListBox Classes="hc-list hc-icon-grid" ItemsSource="{Binding FacePaints}" SelectedIndex="{Binding SelectedFacePaintIndex, Mode=TwoWay}">
 								<ListBox.ItemsPanel>
 									<ItemsPanelTemplate>
@@ -666,15 +670,16 @@
 									</DataTemplate>
 								</ListBox.ItemTemplate>
 							</ListBox>
-							<CheckBox Content="Flip" Margin="0, 4, 0, 0" IsChecked="{Binding FacePaintFlipped, Mode=TwoWay}" />
+							<CheckBox Content="{x:Static svc:GameTerm.FacePaintReversed}" Margin="0, 4, 0, 0" 
+							          IsChecked="{Binding FacePaintFlipped, Mode=TwoWay}" />
 						</StackPanel>
 
 						<Grid ColumnDefinitions="*, *" ColumnSpacing="12" IsVisible="{Binding HasFacePaint}">
 							<StackPanel Grid.Column="1" Classes="hc-field">
-								<TextBlock Classes="hc-slot-label" Text="FACE PAINT COLOR" />
+								<TextBlock Classes="hc-slot-label" Text="{x:Static svc:GameTerm.FacePaintColorHeading}" />
 								<StackPanel Orientation="Horizontal" Spacing="10" Margin="0, 0, 0, 4">
-									<RadioButton Content="Dark" GroupName="FacePaintTone" IsChecked="{Binding IsFacePaintDark, Mode=TwoWay}" />
-									<RadioButton Content="Light" GroupName="FacePaintTone" IsChecked="{Binding IsFacePaintLight, Mode=TwoWay}" />
+									<RadioButton Content="{x:Static svc:GameTerm.DarkColor}" GroupName="FacePaintTone" IsChecked="{Binding IsFacePaintDark, Mode=TwoWay}" />
+									<RadioButton Content="{x:Static svc:GameTerm.LightColor}" GroupName="FacePaintTone" IsChecked="{Binding IsFacePaintLight, Mode=TwoWay}" />
 								</StackPanel>
 								<ListBox Classes="color-palette" ItemsSource="{Binding FacePaintSwatches}" SelectedIndex="{Binding SelectedFacePaintColorIndex, Mode=TwoWay}">
 									<ListBox.ItemsPanel>

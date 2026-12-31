@@ -1,6 +1,5 @@
 ﻿namespace Hydaelyn_Clothiers.Services
 
-open System.Collections.Generic
 open Serilog
 
 open System
@@ -22,8 +21,7 @@ module CrafterData =
             Books       :MasterBookInfo list
             LevelCap    : int
         }
-        
-    let crafters : Job list = [ CRP; BSM; ARM; GSM; LTW; WVR; ALC; CUL; ]
+
     let private fallbackLevelCap = 100
     
     let private load () : Async<Data> =
@@ -48,8 +46,8 @@ module CrafterData =
                     |> Seq.choose (fun recipe ->
                         let book = Convert.ToInt32(recipe.GetColumn 34)
                         let craftType = Convert.ToInt32(recipe.GetColumn 1)
-                        if book > 0 && craftType >= 0 && craftType < crafters.Length then
-                            Some (book, crafters.[craftType])
+                        if book > 0 && craftType >= 0 && craftType < Jobs.crafters.Length then
+                            Some (book, Jobs.crafters[craftType])
                         else None
                     )
                     |> Seq.distinctBy fst

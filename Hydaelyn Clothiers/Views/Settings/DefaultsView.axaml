@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
              xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers.Core"
+             xmlns:svc="clr-namespace:Hydaelyn_Clothiers.Services;assembly=Hydaelyn Clothiers.Core"
              xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              x:Class="Hydaelyn_Clothiers.Views.DefaultsView"
              x:DataType="vm:DefaultsViewModel">
@@ -14,7 +15,7 @@
 		<Grid ColumnDefinitions="*, 18, *, 18, Auto" MaxWidth="820" HorizontalAlignment="Left" IsEnabled="{Binding IsEditable}">
 			
 			<StackPanel Grid.Column="0" Spacing="6">
-				<TextBlock Classes="hc-section" Text="RACE" />
+				<TextBlock Classes="hc-section" Text="{x:Static svc:GameTerm.RaceHeading}" />
 				<ListBox Classes="hc-pill-list" ItemsSource="{Binding RaceOptions}" SelectedItem="{Binding SelectedRace, Mode=TwoWay}">
 					<ListBox.ItemsPanel>
 						<ItemsPanelTemplate>
@@ -25,7 +26,7 @@
 			</StackPanel>
 
 			<StackPanel Grid.Column="2" Spacing="6">
-				<TextBlock Classes="hc-section" Text="CLAN" />
+				<TextBlock Classes="hc-section" Text="{x:Static svc:GameTerm.ClanHeading}" />
 				<ListBox Classes="hc-pill-list" ItemsSource="{Binding TribeOptions}" SelectedItem="{Binding SelectedTribe, Mode=TwoWay}">
 					<ListBox.ItemsPanel>
 						<ItemsPanelTemplate>
@@ -36,7 +37,7 @@
 			</StackPanel>
 
 			<StackPanel Grid.Column="4" Spacing="6" MinWidth="220">
-				<TextBlock Classes="hc-section" Text="GENDER" />
+				<TextBlock Classes="hc-section" Text="{x:Static svc:GameTerm.GenderHeading}" />
 				<Border Classes="hc-seg-group" HorizontalAlignment="Stretch">
 					<Grid ColumnDefinitions="*, *">
 						<render:CommandToggle Classes="hc-seg" HorizontalAlignment="Stretch" 

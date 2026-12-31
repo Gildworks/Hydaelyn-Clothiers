@@ -5,7 +5,6 @@ open Avalonia.Media
 
 open GearFilterService
 open GearItemService
-open Constants
 
 open Hydaelyn_Clothiers
 open Hydaelyn_Clothiers.Services

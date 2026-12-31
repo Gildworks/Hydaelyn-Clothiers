@@ -2,6 +2,7 @@
 
 open ConfigService
 
+open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.Services.CharacterItem
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.Services.CharacterService.CharacterService
@@ -64,7 +65,7 @@ type CharacterDocument =
 let private CurrentVersion = 1
 [<Literal>]
 let private LimbalRingBits = 0b1100000
-let private fallbackIdentity : DefaultIdentity =
+let fallbackIdentity : DefaultIdentity =
     { Race = XivBaseRace.Hyur; Tribe = XivSubRace.Hyur_Midlander; Gender = XivGender.Male }
 
 let ofIdentity (identity: DefaultIdentity) : CharacterDocument =
@@ -115,8 +116,12 @@ let ofIdentity (identity: DefaultIdentity) : CharacterDocument =
 let identityOf (document: CharacterDocument) : DefaultIdentity =
     { Race = document.Race; Tribe = document.Tribe; Gender = document.Gender }
     
-let describe (document: CharacterDocument) : string =
-    $"{CharacterOptions.raceDisplayName document.Race} ({CharacterOptions.genderDisplayName document.Gender}, {CharacterOptions.tribeDisplayName document.Tribe})"
+let describeIdentity (identity: DefaultIdentity) : string =
+    let race = GameTerm.RaceName(identity.Race, identity.Gender)
+    let clan = GameTerm.ClanName(identity.Tribe, identity.Gender)
+    $"{race}, {clan}, {CharacterOptions.genderDisplayName identity.Gender}"
+    
+let describe (document: CharacterDocument) : string = describeIdentity (identityOf document)
     
 //Current character in the app as a document
 let capture () : CharacterDocument =

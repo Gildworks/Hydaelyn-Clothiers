@@ -98,7 +98,7 @@ type CrafterLevelViewModel(job: Job, icon: IImage, level: int, cap: int, onChang
     let mutable level = max 1 (min cap level)
     
     member _.Job = job
-    member _.Name = Job.ToDisplayName job
+    member _.Name = Jobs.displayName job
     member _.Icon = icon
     member _.MaxLevel = cap
     member this.Level
@@ -127,7 +127,7 @@ type MasterBookViewModel(info: CrafterData.MasterBookInfo, owned: bool, onChange
 type CrafterBooksViewModel(job: Job, icon: IImage, books: MasterBookViewModel list) =
     inherit ViewModelBase()
     
-    member _.Name = Job.ToDisplayName job
+    member _.Name = Jobs.displayName job
     member _.Icon = icon
     member _.Books = books
     member _.SelectAllCommand : ICommand =
@@ -153,9 +153,9 @@ type CrafterProfileViewModel(readProfile: unit -> CrafterProfile option, icons: 
         profile <- readProfile ()
         let savedLevels = profile |> Option.map (fun p -> p.CrafterLevels) |> Option.defaultValue Map.empty
         let savedBooks = profile |> Option.map (fun p -> p.MasterBooks) |> Option.defaultValue Set.empty
-        for job in CrafterData.crafters do
+        for job in Jobs.crafters do
             let icon = icons.JobIcon job |> Option.toObj
-            let level = savedLevels |> Map.tryFind (Job.ToDisplayName job) |> Option.defaultValue 1
+            let level = savedLevels |> Map.tryFind (Jobs.englishName job) |> Option.defaultValue 1
             levels.Add(CrafterLevelViewModel(job, icon, level, data.LevelCap, markModified))
             let books =
                 CrafterData.booksFor job data
@@ -178,12 +178,12 @@ type CrafterProfileViewModel(readProfile: unit -> CrafterProfile option, icons: 
         if not loaded then readProfile ()
         elif not modified then profile
         else
-            let shown = crafters |> Seq.collect (fun c -> c.Books) |> Seq.map (fun b -> b.Id) |> Set.ofSeq
+            let shown = crafters |> Seq.collect _.Books |> Seq.map _.Id |> Set.ofSeq
             let owned =
                 crafters
-                |> Seq.collect (fun c -> c.Books)
-                |> Seq.filter (fun b -> b.IsOwned)
-                |> Seq.map (fun b -> b.Id)
+                |> Seq.collect _.Books
+                |> Seq.filter _.IsOwned
+                |> Seq.map _.Id
                 |> Set.ofSeq
             let kept =
                 profile
@@ -191,7 +191,7 @@ type CrafterProfileViewModel(readProfile: unit -> CrafterProfile option, icons: 
                 |> Option.defaultValue Set.empty
             Some
                 {
-                    CrafterLevels = levels |> Seq.map (fun l -> Job.ToDisplayName l.Job, l.Level) |> Map.ofSeq
+                    CrafterLevels = levels |> Seq.map (fun l -> Jobs.englishName l.Job, l.Level) |> Map.ofSeq
                     MasterBooks = Set.union owned kept
                 }
 

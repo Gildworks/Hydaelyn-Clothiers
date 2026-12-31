@@ -30,6 +30,14 @@ module WeaponAttach =
             Points  : AttachPoint[][]
         }
         
+    type Placement =
+        {
+            Bone    : string
+            Scale   : float32
+            Turn    : Matrix4x4
+            Offset  : Vector3
+        }
+        
     let private u16 (d: byte[]) (o: int) = int (BitConverter.ToUInt16(d, o))
     let private u32 (d: byte[]) (o: int) = BitConverter.ToUInt32(d, o)
     let private f32 (d: byte[]) (o: int) = BitConverter.ToSingle(d ,o)
@@ -92,29 +100,35 @@ module WeaponAttach =
         elif bone.EndsWith "_r" then bone.Substring(0, bone.Length - 1) + "l"
         else bone
         
-    let placement (race: XivRace) (modelId: int) (slot: int) (state: int) : (string * Matrix4x4) option =
+    let placement (race: XivRace) (modelId: int) (slot: int) (state: int) : Placement option =
         match kindOf kinds.Value modelId, offsetsFor race with
         | Some kind, Some offsets ->
             match Map.tryFind kind offsets.Index with
+            | Some row when state < offsets.Points[row].Length && abs offsets.Points[row].[state].Scale < 1.1920929e-7f ->
+                Log.Debug("Weapon {Id} is hidden in state {State}", modelId, state)
+                None
             | Some row when state < offsets.Points[row].Length ->
-                let p = offsets.Points[row][state]
+                let p = offsets.Points[row].[state]
                 let mirror = offsets.Handed[row] <> (slot = 1)
                 let rotation, offset =
-                    if mirror then Vector3(-p.Rotation.X, -p.Rotation.Y, p.Rotation.Z), Vector3(p.Offset.X, p.Offset.Y, -p.Offset.Z)
-                    else p.Rotation, p.Offset
-                let scale = if abs p.Scale < 1.1920929e-7f then 1.0f else p.Scale
+                    if mirror then
+                        Vector3(-p.Rotation.X, -p.Rotation.Y, p.Rotation.Z), Vector3(p.Offset.X, p.Offset.Y, -p.Offset.Z)
+                    else
+                        p.Rotation, p.Offset
                 let about (axis: Vector3) (angle: float32) = Quaternion.CreateFromAxisAngle(axis, angle)
                 let turn = about Vector3.UnitZ rotation.Z * about Vector3.UnitY rotation.Y * about Vector3.UnitX rotation.X
-                Some (
-                    (if mirror then mirrored p.Bone else p.Bone),
-                    Matrix4x4.CreateScale scale * Matrix4x4.CreateFromQuaternion turn * Matrix4x4.CreateTranslation offset
-                )
+                Some {
+                    Bone = if mirror then mirrored p.Bone else p.Bone
+                    Scale = p.Scale
+                    Turn = Matrix4x4.CreateFromQuaternion turn
+                    Offset = offset
+                }
             | _ ->
-                Log.Warning("Weapon attach data loaded incorrectly, perhaps a data update, mods, or corrupted files?")
+                Log.Warning("Weapon {Id} is a kind ({Kind:X8}) the attach offsets have no state {State} for", modelId, kind, state)
                 None
         | None, _ ->
-            Log.Warning("Weapon had no attach kind, how?")
+            Log.Warning("Weapon {Id} has no kind in attach.wtd", modelId)
             None
         | _, None ->
-            Log.Warning("Race had no attach offsets in its entire tree, something is broken.")
+            Log.Warning("No attach offsets for {Race} or any race in its tree.", race)
             None

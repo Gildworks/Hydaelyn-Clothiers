@@ -113,7 +113,8 @@ type FirstRunViewModel(initState: InitializationState, navigator: INavigator, ic
             let source = (path.ToLowerInvariant(), game.SelectedLanguage)
             if loadedFrom = Some source then showStep CrafterStep
             else
-                setBusy true ""
+                setBusy true String.Empty
+                GameInstall.applyUICulture (Some game.SelectedLanguage)
                 async {
                     let! outcome = GameInstall.initialize path (Some game.SelectedLanguage)
                     AppWindows.onUi (fun () ->
@@ -178,7 +179,7 @@ type FirstRunViewModel(initState: InitializationState, navigator: INavigator, ic
         | GameStep -> "Set the install location for your game install and the language you play in."
         | CrafterStep -> "With a Crafter Profile set, you can filter craftable items to only include what your character can actually craft, Control and Craftsmanship notwithstanding. Optional"
         | PatreonStep -> "Connect your Patreon account for member benefits!"
-        | _ -> "Here you can set a default character race to load. Optional, defaults to Hyur Midlander male"
+        | _ -> $"Here you can set a default character race to load. Optional, defaults to {CharacterDocument.describeIdentity CharacterDocument.fallbackIdentity}."
     member _.CurrentSection : obj =
         match step with
         | GameStep -> box game

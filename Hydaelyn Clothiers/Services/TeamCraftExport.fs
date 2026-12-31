@@ -39,8 +39,7 @@ let private recipesFor
         (itemId: int) : CraftingInfo list =
     match lookup.TryGetValue itemId with
     | true, row ->
-        CrafterData.crafters
-        |> List.mapi (fun craftType job -> craftType, job)
+        List.indexed Jobs.crafters
         |> List.choose (fun (craftType, job) ->
             let recipeId = Convert.ToInt32(row.GetColumn craftType)
             match recipes.TryGetValue recipeId with
@@ -53,8 +52,8 @@ let private recipesFor
                 let book =
                     match books.TryGetValue bookId with
                     | true, b when bookId > 0 -> { Book = enum<MasterBook> bookId; DisplayName = string (b.GetColumn 1) }
-                    | _ -> { Book = MasterBook.noBook; DisplayName = "" }
-                Some { RecipeId = recipeId; Job = Job.ToDisplayName job; RecipeLevel = level; RecipeStars = stars; MasterBook = book }
+                    | _ -> { Book = MasterBook.noBook; DisplayName = String.Empty }
+                Some { RecipeId = recipeId; Job = job; RecipeLevel = level; RecipeStars = stars; MasterBook = book }
             | _ -> None
         )
     | _ -> []

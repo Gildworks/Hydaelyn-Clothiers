@@ -14,7 +14,7 @@ open xivModdingFramework.General.Enums
 
 let canCraft (profile: CrafterProfile) (recipe: CraftingInfo) : bool =
     let levelOk =
-        match Map.tryFind recipe.Job profile.CrafterLevels with
+        match Map.tryFind (Jobs.englishName recipe.Job) profile.CrafterLevels with
         | Some level -> level >= recipe.RecipeLevel
         | None -> false
     let book = int recipe.MasterBook.Book
@@ -26,7 +26,7 @@ let FilterGear  (allGear: GearItem list)
                 (filterJobs: Set<Job>) 
                 (characterLevel: int) (itemLevel: int) : GearItem List =
     // Load the user's config file in case they want to apply the Crafter Profile
-    let cfg = ConfigService.Current()
+    let cfg = Current()
 
     let filteredList =
         allGear
@@ -202,7 +202,7 @@ let GetDefaultItem (gearList: GearItem list) (gearSlot: GearItemSlot) =
     match Map.tryFind gearSlot defaultItemIds with
     | None -> None
     | Some itemId ->
-        let slotCategories = GearItemService.categoriesFor gearSlot
+        let slotCategories = categoriesFor gearSlot
         match gearList |> List.filter(fun i -> i.Item.ExdID = itemId && Set.contains i.EquipSlot slotCategories) with
         | item :: _ -> Some item
         | [] ->

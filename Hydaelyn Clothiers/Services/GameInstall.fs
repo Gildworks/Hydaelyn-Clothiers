@@ -1,5 +1,7 @@
 ﻿module GameInstall
 
+open Hydaelyn_Clothiers.Services
+
 open System
 open System.Globalization
 open System.IO
@@ -87,6 +89,7 @@ let initialize (sqpackPath: string) (language: string option) : Async<Result<uni
             XivCache.FrameworkSettings.ReadOnlyModList <- true
             let info = GameInfo(DirectoryInfo sqpackPath, stringToXivLanguage language)
             do! XivCache.SetGameInfo(info) |> Async.AwaitTask
+            do! GameTerm.Load()
             return Ok ()
         with ex ->
             return Error ex.Message

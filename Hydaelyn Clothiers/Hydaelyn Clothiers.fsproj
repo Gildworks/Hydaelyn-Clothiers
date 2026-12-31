@@ -23,6 +23,7 @@
     <Compile Include="Services\ErrorState.fs" />
     <Compile Include="Services\Constants.fs" />
     <Compile Include="Services\Converters.fs" />
+    <Compile Include="Services\GameTerms.fs" />
     <Compile Include="Services\GameInstall.fs" />
     <Compile Include="Services\JobsService.fs" />
     <Compile Include="Services\IconService.fs" />
@@ -45,6 +46,7 @@
     <Compile Include="Services\Models\FaceParts.fs" />
     <Compile Include="Services\Models\ModelLoader.fs" />
     <Compile Include="Services\Models\WeaponAttach.fs" />
+    <Compile Include="Services\Models\WeaponPairs.fs" />
     <Compile Include="Services\Models\GetGeometry.fs" />
     <Compile Include="Services\Animation\TmbFormat.fs" />
     <Compile Include="Services\Animation\AnimationSources.fs" />
