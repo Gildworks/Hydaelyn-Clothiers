@@ -11,6 +11,7 @@
     <Compile Include="Services\ConfigService.fs" />
     <Compile Include="Services\UiPreferences.fs" />
     <Compile Include="Services\RecentFiles.fs" />
+    <Compile Include="Services\Favorites.fs" />
     <Compile Include="Services\ThemeService.fs" />
     <Compile Include="Services\AsyncCache.fs" />
     <Compile Include="Services\EventService.fs" />
