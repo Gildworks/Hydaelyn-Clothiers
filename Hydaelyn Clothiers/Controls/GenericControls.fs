@@ -6,6 +6,7 @@ open Avalonia.Controls.Primitives
 open Avalonia.Input
 open Avalonia.VisualTree
 
+//Command Toggle - It's just a slightly differently styled Toggle Button
 type CommandToggle() =
     inherit ToggleButton()
     
@@ -15,6 +16,7 @@ type CommandToggle() =
     override _.Toggle() = ()
     
     
+//Navigable Uniform Grid - Uniform Grid that can be navigated using the Arrow Keys
 type NavigableUniformGrid() =
     inherit UniformGrid()
     
@@ -69,3 +71,16 @@ type NavigableUniformGrid() =
                     else 0
                 let child (index: int) : IInputElement | null = children[index]
                 if target < 0 || target = current then null else child target
+
+
+//Flow Grid - What if the Uniform Grid (And Navigable Uniform Grid) responded to width changes by adjusting the number of columns rather than the column width?
+type FlowGrid() =
+    inherit NavigableUniformGrid()
+    
+    member val CellWidth = 130.0 with get, set
+    
+    override this.MeasureOverride (availableSize: Size): Size =
+        if not (System.Double.IsInfinity availableSize.Width) then
+            let columns = max 1 (int (availableSize.Width/this.CellWidth))
+            if this.Columns <> columns then this.Columns <- columns
+        base.MeasureOverride availableSize
