@@ -42,7 +42,7 @@ type GlamourView () as this =
                 | :? GlamourViewModel as vm ->
                     let positions = Dictionary<string, Vector>()
                     let shown = ref vm.ActiveSlotLabel
-                    (vm :> INotifyPropertyChanged).PropertyChanged.Add(fun e ->
+                    let scrollMemory = (vm :> INotifyPropertyChanged).PropertyChanged.Subscribe(fun e ->
                         if e.PropertyName = nameof vm.ActiveSlotLabel && vm.ActiveSlotLabel <> shown.Value then
                             match wardrobe.FindDescendantOfType<ScrollViewer>() with
                             | null -> ()
@@ -56,6 +56,7 @@ type GlamourView () as this =
                                 
                             shown.Value <- vm.ActiveSlotLabel
                     )
+                    this.Unloaded.Add(fun _ -> scrollMemory.Dispose())
                 | _ -> ()
                 wardrobe.AddHandler(
                     InputElement.KeyDownEvent,

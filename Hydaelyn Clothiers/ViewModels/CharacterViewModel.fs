@@ -53,6 +53,18 @@ type FaceOption() =
         changed.Trigger(this, ComponentModel.PropertyChangedEventArgs(name))
         
         
+type PaneTab(name: string) =
+    inherit FaceOption()
+    let mutable isSelected : bool = false
+    member _.Name = name
+    member this.IsSelected
+        with get () = isSelected
+        and set (v: bool) =
+            if v <> isSelected then
+                isSelected <- v
+                this.Notify "IsSelected"
+        
+        
 type FeatureToggle(bit: int, iconId: int, isOn: int -> bool, setOn: int -> bool -> unit) =
     inherit FaceOption()
     member _.Number = bit + 1

@@ -61,10 +61,11 @@ type App() =
     // Set up the base navigator
     let nav = Navigator(obj()) :> INavigator
     let icons = IconService() :> IIconService
+    let editors : Editors = Editors(icons)
     let homeVm : obj =
         match tryFFInit with
-        | InitializationState.ValidConfig _ -> HomeViewModel(tryFFInit, nav, icons)
-        | _ -> FirstRunViewModel(tryFFInit, nav, icons)
+        | InitializationState.ValidConfig _ -> HomeViewModel(tryFFInit, nav, editors)
+        | _ -> FirstRunViewModel(tryFFInit, nav, icons, editors)
 
     override this.Initialize() =
             AvaloniaXamlLoader.Load(this)
@@ -78,12 +79,12 @@ type App() =
         match this.ApplicationLifetime with
         | :? IClassicDesktopStyleApplicationLifetime as desktopLifetime ->   
             nav.Navigate(homeVm)
-            let window = MainWindow(DataContext = MainViewModel(tryFFInit, nav, icons))
+            let window = MainWindow(DataContext = MainViewModel(tryFFInit, nav, icons, editors))
             //Check for updates once the window is open
             window.Opened.Add(fun _ -> Async.Start(UpdateService.checkForUpdates ()))
             desktopLifetime.MainWindow <- window
         | :? ISingleViewApplicationLifetime as singleViewLifetime ->
-            singleViewLifetime.MainView <- MainView(DataContext = MainViewModel(tryFFInit, nav, icons))
+            singleViewLifetime.MainView <- MainView(DataContext = MainViewModel(tryFFInit, nav, icons, editors))
         | _ -> ()
 
         base.OnFrameworkInitializationCompleted()

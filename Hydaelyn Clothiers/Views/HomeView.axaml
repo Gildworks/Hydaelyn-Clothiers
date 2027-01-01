@@ -40,14 +40,14 @@
 				<StackPanel Grid.Row="1" Spacing="6" Margin="14, 0">
 					<TextBlock Classes="hc-section" Text="CREATE" Margin="6, 0, 0, 4" />
 
-					<Button Classes="hc-cmd accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding NewCharacterCommand}">
+					<Button Classes="hc-cmd accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{ReflectionBinding NewCharacterCommand}">
 						<StackPanel Orientation="Horizontal" Spacing="9">
 							<mi:MaterialIcon Kind="AccountPlusOutline" Width="16" Height="16" />
 							<TextBlock Text="New Character" />
 						</StackPanel>
 					</Button>
 
-					<Button Classes="hc-cmd" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding NewGlamourCommand}">
+					<Button Classes="hc-cmd" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{ReflectionBinding NewGlamourCommand}">
 						<StackPanel Orientation="Horizontal" Spacing="9">
 							<mi:MaterialIcon Kind="Hanger" Width="16" Height="16" />
 							<TextBlock Text="New Glamour" />
@@ -56,7 +56,7 @@
 
 					<TextBlock Classes="hc-section" Text="OPEN" Margin="6, 14, 0, 4" />
 
-					<Button Classes="hc-cmd" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding OpenGlamourCommand}">
+					<Button Classes="hc-cmd" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{ReflectionBinding OpenGlamourCommand}">
 						<StackPanel Orientation="Horizontal" Spacing="9">
 							<mi:MaterialIcon Kind="FolderOutline" Width="16" Height="16" />
 							<TextBlock Text="Open Glamour" />
@@ -94,12 +94,12 @@
 					<ItemsControl ItemsSource="{Binding CharacterSlots}">
 						<ItemsControl.ItemsPanel>
 							<ItemsPanelTemplate>
-								<StackPanel Orientation="Horizontal" Spacing="14" />
+								<WrapPanel ItemSpacing="14" LineSpacing="14" />
 							</ItemsPanelTemplate>
 						</ItemsControl.ItemsPanel>
 						<ItemsControl.ItemTemplate>
 							<DataTemplate DataType="vm:CharacterSlotViewModel">
-								<Button Classes="hc-card" Width="176" Padding="10" IsEnabled="{Binding IsFilled}" Command="{Binding SelectCommand}"
+								<Button Classes="hc-card" Width="176" Padding="10" IsEnabled="{Binding IsFilled}" Command="{ReflectionBinding SelectCommand}"
 										ToolTip.Tip="Set this plate as the default character" HorizontalContentAlignment="Stretch">
 									<StackPanel Spacing="9">
 										<Panel>
@@ -131,12 +131,12 @@
 					<ItemsControl ItemsSource="{Binding RecentFiles}" IsVisible="{Binding HasRecentFiles}">
 						<ItemsControl.ItemsPanel>
 							<ItemsPanelTemplate>
-								<StackPanel Orientation="Horizontal" Spacing="14" />
+								<WrapPanel ItemSpacing="14" LineSpacing="14" />
 							</ItemsPanelTemplate>
 						</ItemsControl.ItemsPanel>
 						<ItemsControl.ItemTemplate>
 							<DataTemplate DataType="vm:RecentFileViewModel">
-								<Button Classes="hc-card" Width="176" Padding="10" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Path}" HorizontalContentAlignment="Stretch">
+								<Button Classes="hc-card" Width="176" Padding="10" Command="{ReflectionBinding OpenCommand}" ToolTip.Tip="{Binding Path}" HorizontalContentAlignment="Stretch">
 									<StackPanel Spacing="9">
 										<Border Theme="{StaticResource HcPreviewSlot}">
 											<mi:MaterialIcon Kind="Hanger" Width="38" Height="38" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource HcLineStrong}" />
@@ -163,7 +163,7 @@
 					<ItemsControl ItemsSource="{Binding FeaturedPlaceholders}">
 						<ItemsControl.ItemsPanel>
 							<ItemsPanelTemplate>
-								<StackPanel Orientation="Horizontal" Spacing="14" />
+								<WrapPanel ItemSpacing="14" LineSpacing="14" />
 							</ItemsPanelTemplate>
 						</ItemsControl.ItemsPanel>
 						<ItemsControl.ItemTemplate>

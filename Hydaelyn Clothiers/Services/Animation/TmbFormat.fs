@@ -90,11 +90,11 @@ module TmbFormat =
             while closed = 0 && peek () = 0xE do
                 at <- at + 1
                 let right = compared ()
-                left <- if left <> 0 || right <> 0 then 1 else 0
+                left <- if left <> 0 && right <> 0 then 1 else 0
             left
         and compared () =
             let mutable left = value ()
-            while closed = 0 && peek () >= 0x8 && peek () <= 0x0 do
+            while closed = 0 && peek () >= 0x8 && peek () <= 0xD do
                 let operation = peek ()
                 at <- at + 1
                 let right = value ()

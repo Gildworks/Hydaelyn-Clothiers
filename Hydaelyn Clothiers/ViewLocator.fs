@@ -2,8 +2,10 @@
 
 open Avalonia.Controls
 open Avalonia.Controls.Templates
+
 open Hydaelyn_Clothiers.ViewModels
 open Hydaelyn_Clothiers.Views
+
 open Serilog
 
 type ViewLocator() =
@@ -16,6 +18,8 @@ type ViewLocator() =
             | :? HomeViewModel -> HomeView()
             | :? CharacterViewModel -> CharacterView()
             | :? GlamourViewModel -> GlamourView()
+            | :? FilterPaneViewModel -> FilterPaneView()
+            | :? AnimationPaneViewModel -> AnimationPaneView()
             | :? AppCommandsViewModel -> AppCommandsView()
             | :? SettingsViewModel -> SettingsView()
             | :? GameSettingsViewModel -> GameSettingsView()

@@ -76,7 +76,7 @@ module WeaponAttach =
         
     let private read (path: string) : byte[] option =
         try
-            Some (Dat.ReadFile(path, true) |> Async.AwaitTask |> Async.RunSynchronously)
+            Some (Dat.ReadFile(path, false) |> Async.AwaitTask |> Async.RunSynchronously)
         with ex ->
             Log.Debug("Path didn't exist: {Message}", ex.Message)
             None

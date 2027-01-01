@@ -28,7 +28,14 @@
 		<mi:MaterialIconStyles />
 	</UserControl.Styles>
 
-	<Grid ColumnDefinitions="300, 5, *, 5, 732">
+	<Grid x:Name="Columns">
+		<Grid.ColumnDefinitions>
+			<ColumnDefinition Width="308" MinWidth="248" MaxWidth="{Binding #Columns.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=0.25}" />
+			<ColumnDefinition Width="5" />
+			<ColumnDefinition Width="*" />
+			<ColumnDefinition Width="5" />
+			<ColumnDefinition Width="732" MaxWidth="{Binding #Columns.Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=0.45}" />
+		</Grid.ColumnDefinitions>
 		
 		<!-- Left Pane -->
 		<ScrollViewer Grid.Column="0" Classes="hc-list" Background="{DynamicResource HcPanel}">
@@ -61,7 +68,7 @@
 					<Border Classes="hc-seg-group" HorizontalAlignment="Stretch">
 						<Grid ColumnDefinitions="*, *">
 							<render:CommandToggle Classes="hc-seg" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-							                      Command="{Binding SetGenderCommand}" CommandParameter="Male"
+							                      Command="{ReflectionBinding SetGenderCommand}" CommandParameter="Male"
 							                      IsChecked="{Binding IsMasculine, Mode=OneWay}">
 								<StackPanel Orientation="Horizontal" Spacing="6">
 									<mi:MaterialIcon Kind="GenderMale" Width="14" Height="14" />
@@ -69,7 +76,7 @@
 								</StackPanel>
 							</render:CommandToggle>
 							<render:CommandToggle Grid.Column="1" Classes="hc-seg" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-							                      Command="{Binding SetGenderCommand}" CommandParameter="Female"
+							                      Command="{ReflectionBinding SetGenderCommand}" CommandParameter="Female"
 							                      IsChecked="{Binding IsFeminine, Mode=OneWay}">
 								<StackPanel Orientation="Horizontal" Spacing="6">
 									<mi:MaterialIcon Kind="GenderFemale" Width="14" Height="14" />
@@ -89,7 +96,7 @@
 					<!-- Body -->
 					<RadioButton Classes="hc-feature" GroupName="Feature"
 					             IsChecked="{Binding ShowBody, Mode=OneWay}"
-					             Command="{Binding SelectFeatureCommand}" CommandParameter="Body">
+					             Command="{ReflectionBinding SelectFeatureCommand}" CommandParameter="Body">
 						<StackPanel Orientation="Horizontal" Spacing="9">
 							<Border Classes="hc-feature-badge">
 								<mi:MaterialIcon Kind="HumanMaleHeight" Width="15" Height="15" />
@@ -101,7 +108,7 @@
 					<!-- Skin -->
 					<RadioButton Classes="hc-feature" GroupName="Feature"
 					             IsChecked="{Binding ShowSkin, Mode=OneWay}"
-					             Command="{Binding SelectFeatureCommand}" CommandParameter="Skin">
+					             Command="{ReflectionBinding SelectFeatureCommand}" CommandParameter="Skin">
 						<StackPanel Orientation="Horizontal" Spacing="9">
 							<Border Classes="hc-feature-badge">
 								<mi:MaterialIcon Kind="Palette" Width="15" Height="15" />
@@ -113,7 +120,7 @@
 					<!-- Hair -->
 					<RadioButton Classes="hc-feature" GroupName="Feature"
 					             IsChecked="{Binding ShowHair, Mode=OneWay}"
-					             Command="{Binding SelectFeatureCommand}" CommandParameter="Hair">
+					             Command="{ReflectionBinding SelectFeatureCommand}" CommandParameter="Hair">
 						<StackPanel Orientation="Horizontal" Spacing="9">
 							<Border Classes="hc-feature-badge">
 								<mi:MaterialIcon Kind="ContentCut" Width="15" Height="15" />
@@ -125,7 +132,7 @@
 					<!-- Face -->
 					<RadioButton Classes="hc-feature" GroupName="Feature"
 					             IsChecked="{Binding ShowFace, Mode=OneWay}"
-					             Command="{Binding SelectFeatureCommand}" CommandParameter="Face">
+					             Command="{ReflectionBinding SelectFeatureCommand}" CommandParameter="Face">
 						<StackPanel Orientation="Horizontal" Spacing="9">
 							<Border Classes="hc-feature-badge">
 								<mi:MaterialIcon Kind="EmoticonHappyOutline" Width="15" Height="15" />
@@ -137,7 +144,7 @@
 					<!-- Eyes-->
 					<RadioButton Classes="hc-feature" GroupName="Feature"
 					             IsChecked="{Binding ShowEyes, Mode=OneWay}"
-					             Command="{Binding SelectFeatureCommand}" CommandParameter="Eyes">
+					             Command="{ReflectionBinding SelectFeatureCommand}" CommandParameter="Eyes">
 						<StackPanel Orientation="Horizontal" Spacing="9">
 							<Border Classes="hc-feature-badge">
 								<mi:MaterialIcon Kind="EyeOutline" Width="15" Height="15" />
@@ -149,7 +156,7 @@
 					<!-- Face Paint -->
 					<RadioButton Classes="hc-feature" GroupName="Feature"
 					             IsChecked="{Binding ShowFacePaint, Mode=OneWay}"
-					             Command="{Binding SelectFeatureCommand}" CommandParameter="FacePaint">
+					             Command="{ReflectionBinding SelectFeatureCommand}" CommandParameter="FacePaint">
 						<StackPanel Orientation="Horizontal" Spacing="9">
 							<Border Classes="hc-feature-badge">
 								<mi:MaterialIcon Kind="Brush" Width="15" Height="15" />

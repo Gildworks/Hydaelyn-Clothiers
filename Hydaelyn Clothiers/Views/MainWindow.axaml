@@ -9,16 +9,17 @@
         x:DataType="vm:MainViewModel"
         Icon="/Assets/elemental.ico"
         Title="Hydaelyn Clothiers"
+        MinWidth="960" MinHeight="600"
         Background="{DynamicResource HcWindow}"
         WindowDecorationsTheme="{StaticResource HcWindowChrome}"
         Padding="{Binding $self.WindowDecorationMargin}">
         <Window.KeyBindings>
-                <KeyBinding Gesture="Ctrl+N" Command="{Binding Commands.NewCommand}" />
-                <KeyBinding Gesture="Ctrl+O" Command="{Binding Commands.OpenCommand}" />
-                <KeyBinding Gesture="Ctrl+S" Command="{Binding Commands.SaveCommand}" />
-                <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding Commands.SaveAsCommand}" />
-                <KeyBinding Gesture="Ctrl+I" Command="{Binding Commands.SaveIncrementalCommand}" />
-                <KeyBinding Gesture="Ctrl+E" Command="{Binding Commands.TeamCraftExportCommand}" />
+                <KeyBinding Gesture="Ctrl+N" Command="{ReflectionBinding Commands.NewCommand}" />
+                <KeyBinding Gesture="Ctrl+O" Command="{ReflectionBinding Commands.OpenCommand}" />
+                <KeyBinding Gesture="Ctrl+S" Command="{ReflectionBinding Commands.SaveCommand}" />
+                <KeyBinding Gesture="Ctrl+Shift+S" Command="{ReflectionBinding Commands.SaveAsCommand}" />
+                <KeyBinding Gesture="Ctrl+I" Command="{ReflectionBinding Commands.SaveIncrementalCommand}" />
+                <KeyBinding Gesture="Ctrl+E" Command="{ReflectionBinding Commands.TeamCraftExportCommand}" />
         </Window.KeyBindings>
         <views:MainView />
 </Window>

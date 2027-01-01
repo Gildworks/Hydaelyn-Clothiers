@@ -44,15 +44,15 @@
 			<StackPanel Spacing="10">
 				<TextBlock Classes="hc-error" Text="{Binding Message}" IsVisible="{Binding HasMessage}" />
 				<Grid ColumnDefinitions="Auto, *, Auto">
-					<Button Grid.Column="0" Classes="hc-cmd" Content="Close" IsCancel="True" Command="{Binding CloseCommand}" />
+					<Button Grid.Column="0" Classes="hc-cmd" Content="Close" IsCancel="True" Command="{ReflectionBinding CloseCommand}" />
 					<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-						<Button Classes="hc-cmd" Command="{Binding OpenDesktopCommand}" IsEnabled="{Binding CanExport}">
+						<Button Classes="hc-cmd" Command="{ReflectionBinding OpenDesktopCommand}" IsEnabled="{Binding CanExport}">
 							<StackPanel Orientation="Horizontal" Spacing="6">
 								<mi:MaterialIcon Kind="Monitor" Width="15" Height="15" />
 								<TextBlock Text="TeamCraft Desktop" />
 							</StackPanel>
 						</Button>
-						<Button Classes="hc-cmd accent" Command="{Binding OpenWebCommand}" IsEnabled="{Binding CanExport}">
+						<Button Classes="hc-cmd accent" Command="{ReflectionBinding OpenWebCommand}" IsEnabled="{Binding CanExport}">
 							<StackPanel Orientation="Horizontal" Spacing="6">
 								<mi:MaterialIcon Kind="OpenInNew" Width="15" Height="15" />
 								<TextBlock Text="TeamCraft Web" />

@@ -1,0 +1,70 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             x:Class="Hydaelyn_Clothiers.Views.FilterPaneView"
+             x:DataType="vm:FilterPaneViewModel">
+    <ScrollViewer Classes="hc-list">
+        <StackPanel Margin="14" Spacing="16">
+            <Grid ColumnDefinitions="*, Auto">
+                <TextBlock Grid.Column="0" Classes="hc-section" Text="FILTERS" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="hc-mono" VerticalAlignment="Center"
+                           Foreground="{DynamicResource ResourceKey=HcAccentText}"
+                           Text="{Binding ActiveFilterLabel}" />
+            </Grid>
+            
+            <StackPanel Spacing="6">
+                <TextBlock Classes="hc-slot-label" Text="CLASS / JOB" />
+                <ItemsControl ItemsSource="{Binding Jobs.Roles}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:RoleViewModel">
+                            <StackPanel>
+                                <TextBlock Classes="hc-role-header" Text="{Binding RoleName}" />
+                                <ItemsControl ItemsSource="{Binding Jobs}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="vm:JobViewModel">
+                                            <ToggleButton Classes="job-icon-button" ToolTip.Tip="{Binding JobName}"
+                                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                          Padding="0" Margin="2"
+                                                          Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
+                                                <Grid Width="34" Height="34">
+                                                    <Image Name="GreyscaleImage" Source="{Binding GreyscaleIcon}" Stretch="UniformToFill" />
+                                                    <Image Name="ColorImage" Source="{Binding ColorIcon}" Stretch="UniformToFill" />
+                                                </Grid>
+                                            </ToggleButton>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+            
+            <StackPanel Spacing="4">
+                <TextBlock Classes="hc-slot-label" Text="LEVEL" />
+                <Grid ColumnDefinitions="*, Auto">
+                    <TextBlock Grid.Column="0" Classes="hc-muted" FontSize="11.5" Text="Character Level" />
+                    <TextBlock Grid.Column="1" Classes="hc-mono" Text="{Binding CharacterLevel, StringFormat={}{0:0}}" />
+                </Grid>
+                <Slider Minimum="1" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding CharacterLevel, Mode=TwoWay}" />
+                <Grid ColumnDefinitions="*, Auto">
+                    <TextBlock Grid.Column="0" Classes="hc-muted" FontSize="11.5" Text="Item Level" />
+                    <TextBlock Grid.Column="1" Classes="hc-mono" Text="{Binding ItemLevel, StringFormat={}{0:0}}" />
+                </Grid>
+                <Slider Minimum="1" Maximum="{Binding HighestItemLevel}" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding ItemLevel, Mode=TwoWay}" />
+            </StackPanel>
+            
+            <StackPanel Spacing="6">
+                <TextBlock Classes="hc-slot-label" Text="OTHER" />
+                <CheckBox Content="Apply race and gender restrictions" IsChecked="{Binding EnforceRestricts, Mode=TwoWay}" />
+                <CheckBox Content="Craftable Only" IsChecked="{Binding OnlyCrafted, Mode=TwoWay}" />
+                <CheckBox Content="Apply Crafter Profile" IsChecked="{Binding ApplyCrafterProfile, Mode=TwoWay}" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

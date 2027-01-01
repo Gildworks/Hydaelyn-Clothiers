@@ -4,335 +4,332 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
 			 xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers.Core"
-             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
-             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+			 xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+			 xmlns:convert="clr-namespace:Hydaelyn_Clothiers.Converters;assembly=Hydaelyn Clothiers.Core"
+             mc:Ignorable="d" d:DesignWidth="1600" d:DesignHeight="900"
              x:Class="Hydaelyn_Clothiers.Views.MainView"
              x:DataType="vm:MainViewModel"
-             Background="{DynamicResource HcWindow}">
-    <Design.DataContext>
-        <vm:MainViewModel />
-    </Design.DataContext>
+			 Background="{DynamicResource HcWindow}">
+
+	<UserControl.Resources>
+		<convert:RatioConverter x:Key="Ratio" />
+	</UserControl.Resources>
+
+	<UserControl.Styles>
+		<Style Selector="Border.hc-status">
+			<Setter Property="Width" Value="160" />
+		</Style>
+		<ContainerQuery Name="bar" Query="max-width:1390">
+			<Style Selector="TextBlock.hc-label-rare">
+				<Setter Property="IsVisible" Value="False" />
+			</Style>
+		</ContainerQuery>
+		<ContainerQuery Name="bar" Query="max-width:1180">
+			<Style Selector="TextBlock.hc-label">
+				<Setter Property="IsVisible" Value="False" />
+			</Style>
+		</ContainerQuery>
+		<ContainerQuery Name="stage" Query="max-width:600">
+			<Style Selector="Border.hc-legend">
+				<Setter Property="IsVisible" Value="False" />
+			</Style>
+		</ContainerQuery>
+		<ContainerQuery Name="stage" Query="max-width:300">
+			<Style Selector="Border.hc-status">
+				<Setter Property="Width" Value="NaN" />
+			</Style>
+			<Style Selector="Border.hc-status TextBlock">
+				<Setter Property="IsVisible" Value="False" />
+			</Style>
+		</ContainerQuery>
+	</UserControl.Styles>
 
 	<Grid RowDefinitions="Auto, *, Auto">
-		<!-- Top Bar -->
-		<Border Grid.Row="0" Height="54"
-		        Background="{DynamicResource HcPanel}"
-		        BorderBrush="{DynamicResource HcLine}" BorderThickness="0, 0, 0, 1">
-			<Grid ColumnDefinitions="Auto, * Auto" Margin="12, 0" VerticalAlignment="Center">
-				<!-- File Operations -->
-				<StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" IsEnabled="{Binding IsNavigationEnabled}">
-					<Button Classes="hc-ghost" Command="{Binding ReturnHomeCommand}" ToolTip.Tip="Home">
+		<Border Grid.Row="0" Height="54" Container.Name="bar" Container.Sizing="Width"
+				Background="{DynamicResource HcPanel}"
+				BorderBrush="{DynamicResource HcLine}" BorderThickness="0, 0, 0, 1">
+			<Grid ColumnDefinitions="Auto, *, Auto" Margin="12, 0" VerticalAlignment="Center">
+
+				<StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center"
+							IsEnabled="{Binding IsNavigationEnabled}">
+					<Button Classes="hc-ghost" Command="{ReflectionBinding ReturnHomeCommand}" ToolTip.Tip="Home">
 						<mi:MaterialIcon Kind="Home" Width="17" Height="17" />
 					</Button>
-					<!-- New -->
-					<Button Classes="hc-cmd" Command="{Binding Commands.NewCommand}" ToolTip.Tip="Start New Glamour From Current Default">
+
+					<Button Classes="hc-cmd" Command="{ReflectionBinding Commands.NewCommand}"
+							ToolTip.Tip="Start a new glamour from the default character">
 						<StackPanel Orientation="Horizontal" Spacing="6">
 							<mi:MaterialIcon Kind="Plus" Width="15" Height="15" />
-							<TextBlock Text="New" />
+							<TextBlock Classes="hc-label" Text="New" />
 						</StackPanel>
 					</Button>
-					<!-- Open -->
-					<Button Classes="hc-cmd" Command="{Binding Commands.OpenCommand}" ToolTip.Tip="Open File">
+					<Button Classes="hc-cmd" Command="{ReflectionBinding Commands.OpenCommand}"
+							ToolTip.Tip="Open a .glamf file">
 						<StackPanel Orientation="Horizontal" Spacing="6">
 							<mi:MaterialIcon Kind="FolderOutline" Width="15" Height="15" />
-							<TextBlock Text="Open" />
+							<TextBlock Classes="hc-label" Text="Open" />
 						</StackPanel>
 					</Button>
-					<!-- Save Group -->
-					<SplitButton Classes="hc-split" Command="{Binding Commands.SaveCommand}" ToolTip.Tip="Save File">
+					
+					<SplitButton Classes="hc-split" Command="{ReflectionBinding Commands.SaveCommand}"
+								 ToolTip.Tip="Save this glamour">
 						<StackPanel Orientation="Horizontal" Spacing="6">
 							<mi:MaterialIcon Kind="ContentSave" Width="15" Height="15" />
-							<TextBlock Text="Save" />
+							<TextBlock Classes="hc-label" Text="Save" />
 						</StackPanel>
 						<SplitButton.Flyout>
 							<MenuFlyout Placement="BottomEdgeAlignedLeft">
-								<MenuItem Header="_Save" InputGesture="Ctrl+S" Command="{Binding Commands.SaveCommand}" />
-								<MenuItem Header="Save _As" InputGesture="Ctrl+Shift+S" Command="{Binding Commands.SaveAsCommand}" />
-								<MenuItem Header="Save _Incremental" InputGesture="Ctrl+I" Command="{Binding Commands.SaveIncrementalCommand}" />
+								<MenuItem Header="_Save" InputGesture="Ctrl+S"
+										  Command="{ReflectionBinding Commands.SaveCommand}" />
+								<MenuItem Header="Save _As..." InputGesture="Ctrl+Shift+S"
+										  Command="{ReflectionBinding Commands.SaveAsCommand}" />
+								<MenuItem Header="Save _Incremental" InputGesture="Ctrl+I"
+										  Command="{ReflectionBinding Commands.SaveIncrementalCommand}"
+										  ToolTip.Tip="The next numbered file beside this one" />
 							</MenuFlyout>
 						</SplitButton.Flyout>
 					</SplitButton>
-					<!-- Save Default Group-->
-					<SplitButton Classes="hc-split" Command="{Binding Commands.DefaultCharacterCommand}">
+					
+					<SplitButton Classes="hc-split" Command="{ReflectionBinding Commands.DefaultCharacterCommand}"
+								 ToolTip.Tip="Save this character as the default for new ones">
 						<StackPanel Orientation="Horizontal" Spacing="6">
 							<mi:MaterialIcon Kind="AccountStarOutline" Width="15" Height="15" />
-							<TextBlock Text="Save Default" />
+							<TextBlock Classes="hc-label-rare" Text="Save Default" />
 						</StackPanel>
 						<SplitButton.Flyout>
 							<MenuFlyout Placement="BottomEdgeAlignedLeft">
-								<MenuItem Header="Plate _1" Command="{Binding Commands.DefaultCharacterCommand}" CommandParameter="1" />
-								<MenuItem Header="Plate _2" Command="{Binding Commands.DefaultCharacterCommand}" CommandParameter="2" />
-								<MenuItem Header="Plate _3" Command="{Binding Commands.DefaultCharacterCommand}" CommandParameter="3" />
-								<MenuItem Header="Plate _4" Command="{Binding Commands.DefaultCharacterCommand}" CommandParameter="4" />
+								<MenuItem Header="Plate _1" Command="{ReflectionBinding Commands.DefaultCharacterCommand}" CommandParameter="1" />
+								<MenuItem Header="Plate _2" Command="{ReflectionBinding Commands.DefaultCharacterCommand}" CommandParameter="2" />
+								<MenuItem Header="Plate _3" Command="{ReflectionBinding Commands.DefaultCharacterCommand}" CommandParameter="3" />
+								<MenuItem Header="Plate _4" Command="{ReflectionBinding Commands.DefaultCharacterCommand}" CommandParameter="4" />
 							</MenuFlyout>
 						</SplitButton.Flyout>
 					</SplitButton>
-					
-					<!-- Export -->
-					<Button Classes="hc-cmd" Command="{Binding Commands.TeamCraftExportCommand}" ToolTip.Tip="Export to TeamCraft">
+
+					<Button Classes="hc-cmd" Command="{ReflectionBinding Commands.TeamCraftExportCommand}"
+							ToolTip.Tip="Build a TeamCraft shopping list from this glamour">
 						<StackPanel Orientation="Horizontal" Spacing="6">
 							<mi:MaterialIcon Kind="Export" Width="15" Height="15" />
-							<TextBlock Text="Export" />
+							<TextBlock Classes="hc-label-rare" Text="Export" />
 						</StackPanel>
 					</Button>
-					<!-- Share (Not yet implemented) -->
-					<Button Classes="hc-cmd" IsEnabled="False" ToolTip.Tip="Coming Soon">
+					<Button Classes="hc-cmd" IsEnabled="False" ToolTip.Tip="Not implemented yet">
 						<StackPanel Orientation="Horizontal" Spacing="6">
 							<mi:MaterialIcon Kind="ShareVariant" Width="15" Height="15" />
-							<TextBlock Text="Share" />
+							<TextBlock Classes="hc-label-rare" Text="Share" />
+							<mi:MaterialIcon Kind="ChevronDown" Width="13" Height="13" />
 						</StackPanel>
 					</Button>
-					
+
 					<Rectangle Classes="hc-divider" Width="1" Height="24" Margin="4, 0" />
-					
-					<!-- Undo/Redo (Not yet implemented) -->
-					<Button Classes="hc-ghost" IsEnabled="False" ToolTip.Tip="Undo (Coming Soon)">
+
+					<Button Classes="hc-ghost" IsEnabled="False" ToolTip.Tip="Undo (not implemented yet)">
 						<mi:MaterialIcon Kind="Undo" Width="16" Height="16" />
 					</Button>
-					<Button Classes="hc-ghost" IsEnabled="False" ToolTip.Tip="Redo (Coming Soon)">
+					<Button Classes="hc-ghost" IsEnabled="False" ToolTip.Tip="Redo (not implemented yet)">
 						<mi:MaterialIcon Kind="Redo" Width="16" Height="16" />
 					</Button>
-					
-					<Rectangle Classes="hc-divider" Width="1" Height="24" Margin="4, 0" />
-					
-					<!-- Animation Transport (Not yet implemented -->
-					<StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
-					            IsEnabled="{Binding AnimationBar.AnimationsAvailable}"
-					            ToolTip.Tip="Animations Coming Soon">
-						<!-- Animation List -->
-						<ComboBox Width="170" MaxDropDownHeight="420"
-						          ItemsSource="{Binding AnimationBar.EmoteList}"
-						          SelectedIndex="{Binding AnimationBar.SelectedEmote, Mode=TwoWay}"
-						          VerticalAlignment="Center" />
-						
-						<!-- Animation Variant Selectors -->
-						<StackPanel Orientation="Horizontal" Spacing="3">
-							<render:CommandToggle Classes="hc-chip" Content="1" IsEnabled="{Binding AnimationBar.Timeline0Enabled}"
-							              IsChecked="{Binding AnimationBar.Timeline0Selected, Mode=OneWay}"
-							              Command="{Binding AnimationBar.SelectTimelineCommand}" CommandParameter="0" />
-							<render:CommandToggle Classes="hc-chip" Content="2" IsEnabled="{Binding AnimationBar.Timeline1Enabled}"
-							              IsChecked="{Binding AnimationBar.Timeline1Selected, Mode=OneWay}"
-							              Command="{Binding AnimationBar.SelectTimelineCommand}" CommandParameter="1" />
-							<render:CommandToggle Classes="hc-chip" Content="3" IsEnabled="{Binding AnimationBar.Timeline2Enabled}"
-							              IsChecked="{Binding AnimationBar.Timeline2Selected, Mode=OneWay}"
-							              Command="{Binding AnimationBar.SelectTimelineCommand}" CommandParameter="2" />
-							<render:CommandToggle Classes="hc-chip" Content="4" IsEnabled="{Binding AnimationBar.Timeline3Enabled}"
-							              IsChecked="{Binding AnimationBar.Timeline3Selected, Mode=OneWay}"
-							              Command="{Binding AnimationBar.SelectTimelineCommand}" CommandParameter="3" />
-							<render:CommandToggle Classes="hc-chip" Content="5" IsEnabled="{Binding AnimationBar.Timeline4Enabled}"
-							              IsChecked="{Binding AnimationBar.Timeline4Selected, Mode=OneWay}"
-							              Command="{Binding AnimationBar.SelectTimelineCommand}" CommandParameter="4" />
-							<render:CommandToggle Classes="hc-chip" Content="6" IsEnabled="{Binding AnimationBar.Timeline5Enabled}"
-							              IsChecked="{Binding AnimationBar.Timeline5Selected, Mode=OneWay}"
-							              Command="{Binding AnimationBar.SelectTimelineCommand}" CommandParameter="5" />
-							<render:CommandToggle Classes="hc-chip" Content="7" IsEnabled="{Binding AnimationBar.Timeline6Enabled}"
-							              IsChecked="{Binding AnimationBar.Timeline6Selected, Mode=OneWay}"
-							              Command="{Binding AnimationBar.SelectTimelineCommand}" CommandParameter="6" />
-						</StackPanel>
-						
-						<!-- Transport -->
-						<StackPanel Orientation="Horizontal" Spacing="3">
-							<Button Classes="hc-ghost" Command="{Binding AnimationBar.FrameBackwardsCommand}"
-							        ToolTip.Tip="Frame Back">
-								<mi:MaterialIcon Kind="SkipPrevious" Width="16" Height="16" />
-							</Button>
-							<render:CommandToggle Classes="hc-rail" Width="34" Height="34" IsChecked="{Binding AnimationBar.IsAnimationPaused, Mode=TwoWay}"
-							              ToolTip.Tip="Pause/Resume">
-								<mi:MaterialIcon Kind="PlayPause" Width="16" Height="16" />
-							</render:CommandToggle>
-							<Button Classes="hc-ghost" Command="{Binding AnimationBar.FrameForwardCommand}"
-							        ToolTip.Tip="Frame Forward">
-								<mi:MaterialIcon Kind="SkipNext" Width="16" Height="16" />
-							</Button>
-						</StackPanel>
-						
-						<!-- Enable/Disable -->
-						<render:CommandToggle Classes="hc-rail" Width="34" Height="34" IsChecked="{Binding AnimationBar.AnimationsDisabled}"
-						              ToolTip.Tip="Disable Animations (A-Pose)">
-							<mi:MaterialIcon Kind="MovieOpenOffOutline" Width="16" Height="16" />
-						</render:CommandToggle>
-						<render:CommandToggle Classes="hc-rail" Width="34" Height="34" IsChecked="{Binding AnimationBar.PhysicsDisabled}"
-						              ToolTip.Tip="Disable Hair/Cloth Physics">
-							<mi:MaterialIcon Kind="WeatherWindy" Width="16" Height="16" />
-						</render:CommandToggle>
-					</StackPanel>
 				</StackPanel>
 				
-				<!-- Navigation, Density, Settings, and Theme Toggle -->
 				<StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-					<Border Classes="hc-seg-group" IsEnabled="{Binding IsNavigationEnabled}">
-						<StackPanel Orientation="Horizontal" Spacing="2">
-							<render:CommandToggle Classes="hc-seg" Content="Character" VerticalAlignment="Stretch"
-							              IsChecked="{Binding IsCharacterActive, Mode=OneWay}"
-							              Command="{Binding NavigateCharacterCommand}" />
-							<render:CommandToggle Classes="hc-seg" Content="Glamour" VerticalAlignment="Stretch"
-							              IsChecked="{Binding IsGlamourActive}"
-							              Command="{Binding NavigateGlamourCommand}" />
-						</StackPanel>
-					</Border>
-					
-					<Rectangle Classes="hc-divider" Width="1" Height="24" Margin="4, 0" />
-					
-					<TextBlock Classes="hc-section" Text="VIEW" VerticalAlignment="Center" Classes.hidden="{Binding !IsGlamourActive}">
-						<TextBlock.Styles>
-							<Style Selector="TextBlock.hidden">
-								<Setter Property="IsEnabled" Value="False" />
-								<Setter Property="IsHitTestVisible" Value="False" />
-								<Setter Property="IsTabStop" Value="False" />
-							</Style>
-						</TextBlock.Styles>
-					</TextBlock>
-					<Border Classes="hc-seg-group" Classes.hidden="{Binding !IsGlamourActive}">
-						<Border.Styles>
-							<Style Selector="Border.hidden">
-								<Setter Property="IsEnabled" Value="False" />
-								<Setter Property="IsHitTestVisible" Value="False" />
-								<Setter Property="IsTabStop" Value="False" />
-							</Style>
-						</Border.Styles>
-						
+					<Panel IsVisible="{Binding IsGlamourActive}">
+						<TextBlock Classes="hc-section hc-label-rare" Text="VIEW" VerticalAlignment="Center" />
+					</Panel>
+					<Border x:Name="DensitySwitch" Classes="hc-seg-group" IsVisible="{Binding IsGlamourActive}">
 						<StackPanel Orientation="Horizontal" Spacing="2">
 							<render:CommandToggle Classes="hc-seg" IsChecked="{Binding IsSimplifiedDensity, Mode=OneWay}"
-							              Command="{Binding SetDensityCommand}" CommandParameter="Simplified">
+										  Command="{ReflectionBinding SetDensityCommand}" CommandParameter="Simplified"
+										  ToolTip.Tip="Simplified: every slot with its own search and list">
 								<StackPanel Orientation="Horizontal" Spacing="6">
 									<mi:MaterialIcon Kind="ViewAgendaOutline" Width="14" Height="14" />
-									<TextBlock Text="Simplified" />
+									<TextBlock Classes="hc-label" Text="Simplified" />
 								</StackPanel>
 							</render:CommandToggle>
 							<render:CommandToggle Classes="hc-seg" IsChecked="{Binding IsAdvancedDensity, Mode=OneWay}"
-							              Command="{Binding SetDensityCommand}" CommandParameter="Advanced">
+										  Command="{ReflectionBinding SetDensityCommand}" CommandParameter="Advanced"
+										  ToolTip.Tip="Advanced: one slot at a time, on a wall of cards">
 								<StackPanel Orientation="Horizontal" Spacing="6">
 									<mi:MaterialIcon Kind="ViewGridOutline" Width="14" Height="14" />
-									<TextBlock Text="Advanced" />
+									<TextBlock Classes="hc-label" Text="Advanced" />
 								</StackPanel>
 							</render:CommandToggle>
 						</StackPanel>
 					</Border>
+
+					<Border Classes="hc-seg-group" IsEnabled="{Binding IsNavigationEnabled}">
+						<StackPanel Orientation="Horizontal" Spacing="2">
+							<render:CommandToggle Classes="hc-seg" Content="Character" VerticalAlignment="Stretch"
+										  IsChecked="{Binding IsCharacterActive, Mode=OneWay}"
+										  Command="{ReflectionBinding NavigateCharacterCommand}" />
+							<render:CommandToggle Classes="hc-seg" Content="Glamour" VerticalAlignment="Stretch"
+										  IsChecked="{Binding IsGlamourActive, Mode=OneWay}"
+										  Command="{ReflectionBinding NavigateGlamourCommand}" />
+						</StackPanel>
+					</Border>
 					
-					<Rectangle Classes="hc-divider" Width="1" Height="24" Margin="4, 0" />
-					
-					<ToggleButton Classes="hc-ghost" IsChecked="{Binding VisibilityToggle, Mode=TwoWay}" 
-					              IsEnabled="{Binding RenderVisible}" ToolTip.Tip="{Binding VisibilityTip}">
-						<mi:MaterialIcon Kind="Eye" Width="16" Height="16"></mi:MaterialIcon>
+					<ToggleButton Classes="hc-ghost" IsChecked="{Binding VisibilityToggle, Mode=TwoWay}"
+								  IsEnabled="{Binding RenderVisible}" ToolTip.Tip="{Binding VisibilityTip}">
+						<mi:MaterialIcon Kind="Eye" Width="16" Height="16" />
 					</ToggleButton>
-					
-					<Button x:Name="ThemeToggle"  Classes="hc-ghost" ToolTip.Tip="{Binding ThemeTooltip}">
+
+					<Button x:Name="ThemeToggle" Classes="hc-ghost"
+							ToolTip.Tip="{Binding ThemeTooltip}">
 						<mi:MaterialIcon Kind="ThemeLightDark" Width="16" Height="16" />
 					</Button>
 					
-					<Button Classes="hc-ghost" Command="{Binding Commands.OpenSettingsCommand}"
-					        IsEnabled="{Binding IsNavigationEnabled}" ToolTip.Tip="Settings">
+					<Button Classes="hc-ghost" Command="{ReflectionBinding Commands.OpenSettingsCommand}"
+							IsEnabled="{Binding IsNavigationEnabled}"
+							ToolTip.Tip="Settings">
 						<mi:MaterialIcon Kind="CogOutline" Width="16" Height="16" />
 					</Button>
 				</StackPanel>
 			</Grid>
 		</Border>
 		
-		
-		<!-- Content Area -->
-		<Grid Grid.Row="1" x:Name="ContentArea" Background="{DynamicResource HcCanvas}">
-			<render:VeldridControl Margin="{Binding RenderMargin}"
-			                       IsVisible="{Binding RenderVisible}"
-			                       HorizontalAlignment="Stretch"
-			                       VerticalAlignment="Stretch" />
+		<Grid Grid.Row="1" ColumnDefinitions="Auto, Auto, *">
 			
-			<!-- Render Stage Chrome -->
-			<Grid Margin="{Binding RenderMargin}" IsVisible="{Binding RenderVisible}">
-				<!-- Status Pill -->
-				<Border Classes="hc-glass" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14" Width="160" IsVisible="{Binding ChromeVisible}">
+		<Border Grid.Column="0" Width="54" IsVisible="{Binding Sidebar.IsRailVisible}"
+				Background="{DynamicResource HcPanel}"
+				BorderBrush="{DynamicResource HcLine}" BorderThickness="0, 0, 1, 0">
+			<DockPanel Margin="0, 12" LastChildFill="False">
+				<StackPanel x:Name="RailPanes" DockPanel.Dock="Top" Spacing="5" HorizontalAlignment="Center">
+					<render:CommandToggle x:Name="RailFilters" Classes="hc-rail" ToolTip.Tip="Filters"
+								  IsVisible="{Binding Sidebar.InGlamour}"
+								  IsChecked="{Binding Sidebar.IsFilterOpen, Mode=OneWay}"
+								  Command="{ReflectionBinding Sidebar.TogglePaneCommand}" CommandParameter="Filters">
+						<mi:MaterialIcon Kind="FilterVariant" Width="18" Height="18" />
+					</render:CommandToggle>
+					<render:CommandToggle x:Name="RailAnimation" Classes="hc-rail" ToolTip.Tip="Animation"
+								  IsChecked="{Binding Sidebar.IsAnimationOpen, Mode=OneWay}"
+								  Command="{ReflectionBinding Sidebar.TogglePaneCommand}" CommandParameter="Animations">
+						<mi:MaterialIcon Kind="HumanHandsup" Width="18" Height="18" />
+					</render:CommandToggle>
+				</StackPanel>
+			</DockPanel>
+		</Border>
+			
+		<Grid x:Name="SidePane" Grid.Column="1" IsVisible="{Binding Sidebar.IsPaneOpen}"
+			  Width="{Binding Sidebar.PaneWidth}"
+			  MaxWidth="{Binding $parent[Grid].Bounds.Width, Converter={StaticResource Ratio}, ConverterParameter=0.5}">
+			<Border Background="{DynamicResource HcPanel}"
+					BorderBrush="{DynamicResource HcLine}" BorderThickness="0, 0, 1, 0">
+				<ContentControl Content="{Binding Sidebar.ActivePane}"
+								HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+			</Border>
+			<Thumb x:Name="PaneEdge" Classes="hc-edge" HorizontalAlignment="Right" />
+		</Grid>
+
+		<Grid Grid.Column="2" x:Name="ContentArea" Background="{DynamicResource HcCanvas}">
+			<render:VeldridControl Margin="{Binding RenderMargin}"
+								   IsVisible="{Binding RenderVisible}"
+								   HorizontalAlignment="Stretch"
+								   VerticalAlignment="Stretch" />
+			
+			<Grid x:Name="Stage" Container.Name="stage" Container.Sizing="Width" Margin="{Binding RenderMargin}" IsVisible="{Binding RenderVisible}">
+				<Border Classes="hc-glass hc-status" HorizontalAlignment="Left" VerticalAlignment="Top"
+						Margin="14" IsVisible="{Binding ChromeVisible}">
 					<Grid ColumnDefinitions="Auto, *">
 						<Ellipse Grid.Column="0" Classes="hc-status-dot" Classes.busy="{Binding IsRenderBusy}"
-						         Width="7" Height="7" VerticalAlignment="Center" />
+								 Width="7" Height="7" VerticalAlignment="Center" />
 						<TextBlock Grid.Column="1" Classes="hc-mono" Text="{Binding StatusPillLabel}"
-						           HorizontalAlignment="Right" VerticalAlignment="Center" />
+								   HorizontalAlignment="Right" VerticalAlignment="Center" />
 					</Grid>
 				</Border>
 				
-				<!-- Camera Facing Label -->
 				<Border Classes="hc-glass" HorizontalAlignment="Right" VerticalAlignment="Top"
-				        Margin="14" Width="98" IsVisible="{Binding ChromeVisible}">
-					<TextBlock Classes="hc-mono" Text="{Binding FacingLabel}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+						Margin="14" Width="98" IsVisible="{Binding ChromeVisible}">
+					<TextBlock Classes="hc-mono" Text="{Binding FacingLabel}"
+							   HorizontalAlignment="Center" VerticalAlignment="Center" />
 				</Border>
 				
-				
-				<!-- Toolbar -->
-				<Border Classes="hc-glass" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0, 0, 14, 0" Padding="4" IsVisible="{Binding ChromeVisible}">
+				<Border Classes="hc-glass" HorizontalAlignment="Right" VerticalAlignment="Center"
+						Margin="0, 0, 14, 0" Padding="4" IsVisible="{Binding ChromeVisible}">
 					<StackPanel Orientation="Vertical" Spacing="3">
-						<!-- Orbit Tool -->
-						<render:CommandToggle x:Name="ToolOrbit" Classes="hc-rail" Width="34" Height="34" 
-						              IsChecked="{Binding IsOrbitTool, Mode=OneWay}" ToolTip.Tip="Orbit Tool">
+						<render:CommandToggle x:Name="ToolOrbit" Classes="hc-rail" Width="34" Height="34"
+									  IsChecked="{Binding IsOrbitTool, Mode=OneWay}"
+									  ToolTip.Tip="Orbit &#8212; click to assign the left button, right-click for the right">
 							<Panel>
 								<mi:MaterialIcon Kind="Orbit" Width="17" Height="17" />
-								<TextBlock Classes="hc-mono" Text="L" FontSize="8" 
-								           Foreground="{DynamicResource HcMouseL}" IsVisible="{Binding OrbitOnLeft}"
-								           HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-3, 0, 0, -3" />
+								<TextBlock Classes="hc-mono" Text="L" FontSize="8"
+										   Foreground="{DynamicResource HcMouseL}"
+										   IsVisible="{Binding OrbitOnLeft}"
+										   HorizontalAlignment="Left" VerticalAlignment="Bottom"
+										   Margin="-3, 0, 0, -3" />
 								<TextBlock Classes="hc-mono" Text="R" FontSize="8"
-								           Foreground="{DynamicResource HcMouseR}" IsVisible="{Binding OrbitOnRight}"
-								           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0, 0, -3, -3" />
+										   Foreground="{DynamicResource HcMouseR}"
+										   IsVisible="{Binding OrbitOnRight}"
+										   HorizontalAlignment="Right" VerticalAlignment="Bottom"
+										   Margin="0, 0, -3, -3" />
 							</Panel>
 						</render:CommandToggle>
-						
-						<!-- Pan Tool -->
-						<render:CommandToggle x:Name="ToolPan" Classes="hc-rail" Width="34" Height="34" 
-						              IsChecked="{Binding IsPanTool, Mode=OneWay}" ToolTip.Tip="Pan Tool">
+						<render:CommandToggle x:Name="ToolPan" Classes="hc-rail" Width="34" Height="34"
+									  IsChecked="{Binding IsPanTool, Mode=OneWay}"
+									  ToolTip.Tip="Pan &#8212; click to assign the left button, right-click for the right. Middle drag always pans.">
 							<Panel>
 								<mi:MaterialIcon Kind="CursorMove" Width="17" Height="17" />
-								<TextBlock Classes="hc-mono" Text="L" FontSize="8" 
-								           Foreground="{DynamicResource HcMouseL}" IsVisible="{Binding PanOnLeft}"
-								           HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-3, 0, 0, -3" />
+								<TextBlock Classes="hc-mono" Text="L" FontSize="8"
+										   Foreground="{DynamicResource HcMouseL}"
+										   IsVisible="{Binding PanOnLeft}"
+										   HorizontalAlignment="Left" VerticalAlignment="Bottom"
+										   Margin="-3, 0, 0, -3" />
 								<TextBlock Classes="hc-mono" Text="R" FontSize="8"
-								           Foreground="{DynamicResource HcMouseR}" IsVisible="{Binding PanOnRight}"
-								           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0, 0, -3, -3" />
+										   Foreground="{DynamicResource HcMouseR}"
+										   IsVisible="{Binding PanOnRight}"
+										   HorizontalAlignment="Right" VerticalAlignment="Bottom"
+										   Margin="0, 0, -3, -3" />
 							</Panel>
 						</render:CommandToggle>
-						
-						<!-- Zoom Tool -->
-						<render:CommandToggle x:Name="ToolZoom" Classes="hc-rail" Width="34" Height="34" 
-						              IsChecked="{Binding IsZoomTool, Mode=OneWay}" ToolTip.Tip="Zoom Tool">
+						<render:CommandToggle x:Name="ToolZoom" Classes="hc-rail" Width="34" Height="34"
+									  IsChecked="{Binding IsZoomTool, Mode=OneWay}"
+									  ToolTip.Tip="Zoom &#8212; click to assign the left button, right-click for the right. The wheel always zooms.">
 							<Panel>
 								<mi:MaterialIcon Kind="MagnifyPlusOutline" Width="17" Height="17" />
-								<TextBlock Classes="hc-mono" Text="L" FontSize="8" 
-								           Foreground="{DynamicResource HcMouseL}" IsVisible="{Binding ZoomOnLeft}"
-								           HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-3, 0, 0, -3" />
+								<TextBlock Classes="hc-mono" Text="L" FontSize="8"
+										   Foreground="{DynamicResource HcMouseL}"
+										   IsVisible="{Binding ZoomOnLeft}"
+										   HorizontalAlignment="Left" VerticalAlignment="Bottom"
+										   Margin="-3, 0, 0, -3" />
 								<TextBlock Classes="hc-mono" Text="R" FontSize="8"
-								           Foreground="{DynamicResource HcMouseR}" IsVisible="{Binding ZoomOnRight}"
-								           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0, 0, -3, -3" />
+										   Foreground="{DynamicResource HcMouseR}"
+										   IsVisible="{Binding ZoomOnRight}"
+										   HorizontalAlignment="Right" VerticalAlignment="Bottom"
+										   Margin="0, 0, -3, -3" />
 							</Panel>
 						</render:CommandToggle>
-						
+
 						<Rectangle Classes="hc-divider" Height="1" Margin="5, 2" />
-						
-						<!-- Framing Tools -->
-						<Button Classes="hc-ghost" Command="{Binding FrameCharacterCommand}" ToolTip.Tip="Center Character">
+
+						<Button Classes="hc-ghost" Command="{ReflectionBinding FrameCharacterCommand}"
+								ToolTip.Tip="Frame the character">
 							<mi:MaterialIcon Kind="ImageFilterCenterFocus" Width="17" Height="17" />
 						</Button>
-						<Button Classes="hc-ghost" Command="{Binding ResetViewCommand}" ToolTip.Tip="Reset View">
+						<Button Classes="hc-ghost" Command="{ReflectionBinding ResetViewCommand}"
+								ToolTip.Tip="Reset the view">
 							<mi:MaterialIcon Kind="Restore" Width="17" Height="17" />
 						</Button>
 						<render:CommandToggle Classes="hc-rail" Width="34" Height="34"
-						              IsChecked="{Binding IsTurntable, Mode=OneWay}"
-						              Command="{Binding ToggleTurntableCommand}" ToolTip.Tip="Turntable Mode">
+									  IsChecked="{Binding IsTurntable, Mode=OneWay}"
+									  Command="{ReflectionBinding ToggleTurntableCommand}" ToolTip.Tip="Turntable">
 							<mi:MaterialIcon Kind="RotateRight" Width="17" Height="17" />
 						</render:CommandToggle>
-						
+
 						<Rectangle Classes="hc-divider" Height="1" Margin="5, 2" />
-						
-						<!-- Lighting and Screenshot -->
+
 						<render:CommandToggle Classes="hc-rail" Width="34" Height="34"
-						              IsChecked="{Binding IsWorldLight, Mode=OneWay}"
-						              Command="{Binding ToggleLightModeCommand}"
-						              ToolTip.Tip="{Binding LightModeTooltip}">
+									  IsChecked="{Binding IsWorldLight, Mode=OneWay}"
+									  Command="{ReflectionBinding ToggleLightModeCommand}"
+									  ToolTip.Tip="{Binding LightModeTooltip}">
 							<mi:MaterialIcon Kind="LightbulbOutline" Width="17" Height="17" />
 						</render:CommandToggle>
-						<Button Classes="hc-ghost" IsEnabled="False" ToolTip.Tip="Export Image (Coming Soon)">
-							<mi:MaterialIcon Kind="Wallpaper" Width="17" Height="17"></mi:MaterialIcon>
+						<Button Classes="hc-ghost" IsEnabled="False"
+								ToolTip.Tip="Background (not implemented yet)">
+							<mi:MaterialIcon Kind="Wallpaper" Width="17" Height="17" />
 						</Button>
 					</StackPanel>
 				</Border>
 				
-				
-				<!-- 3D Axis Gizmo (Static for now) -->
-				<Canvas Width="46" Height="46" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16" IsHitTestVisible="False" IsVisible="{Binding ChromeVisible}">
+				<Canvas Width="46" Height="46" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+						Margin="16" IsHitTestVisible="False" IsVisible="{Binding ChromeVisible}">
 					<Line StartPoint="12,34" EndPoint="12,10" Stroke="{DynamicResource HcAxisY}" StrokeThickness="2" />
 					<Ellipse Canvas.Left="8.5" Canvas.Top="4.5" Width="7" Height="7" Fill="{DynamicResource HcAxisY}" />
 					<Line StartPoint="12,34" EndPoint="36,34" Stroke="{DynamicResource HcAxisX}" StrokeThickness="2" />
@@ -341,45 +338,55 @@
 					<Ellipse Canvas.Left="26.5" Canvas.Top="17.5" Width="7" Height="7" Fill="{DynamicResource HcAxisZ}" />
 				</Canvas>
 				
+				<Panel IsVisible="{Binding ChromeVisible}">
+					<Border x:Name="CameraLegend" Classes="hc-glass hc-legend" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+							Margin="0, 0, 0, 14">
+						<StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
+							<TextBlock Classes="hc-mono" Text="LMB " Foreground="{DynamicResource HcAccentText}" />
+							<TextBlock Classes="hc-mono" Text="{Binding CameraLegendLeft}" />
+							<TextBlock Classes="hc-mono" Text="  &#183;  RMB " Foreground="{DynamicResource HcAccentText}" />
+							<TextBlock Classes="hc-mono" Text="{Binding CameraLegendRight}" />
+							<TextBlock Classes="hc-mono" Text="  &#183;  MMB " Foreground="{DynamicResource HcAccentText}" />
+							<TextBlock Classes="hc-mono" Text="Pan" />
+							<TextBlock Classes="hc-mono" Text="  &#183;  Wheel " Foreground="{DynamicResource HcAccentText}" />
+							<TextBlock Classes="hc-mono" Text="Zoom" />
+						</StackPanel>
+					</Border>
+				</Panel>
 				
-				<!-- Tool Assignment Tip -->
-				<Border Classes="hc-glass" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0, 0, 0, 14" IsVisible="{Binding ChromeVisible}">
-					<StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
-						<TextBlock Classes="hc-mono" Text="LMB " Foreground="{DynamicResource HcAccentText}" />
-						<TextBlock Classes="hc-mono" Text="{Binding CameraLegendLeft}" />
-						<TextBlock Classes="hc-mono" Text=" &#183; RMB " Foreground="{DynamicResource HcAccentText}" />
-						<TextBlock Classes="hc-mono" Text="{Binding CameraLegendRight}" />
-						<TextBlock Classes="hc-mono" Text=" &#183; MMB " Foreground="{DynamicResource HcAccentText}" />
-						<TextBlock Classes="hc-mono" Text="Pan" />
-						<TextBlock Classes="hc-mono" Text=" &#183; Wheel " Foreground="{DynamicResource HcAccentText}" />
-						<TextBlock Classes="hc-mono" Text="Zoom" />
-					</StackPanel>
-				</Border>
-				
-				
-				<!-- Panic Button -->
-				<Border Classes="hc-glass" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14" IsVisible="{Binding ChromeVisible}">
-					<Button x:Name="RendererRecovery" Classes="hc-ghost" Width="26" Height="26" CornerRadius="8" ToolTip.Tip="Rebuild the character&#10;Ctrl+click: restart the renderer">
-						<mi:MaterialIcon Kind="HazardLights" Width="15" Height="15" />
-					</Button>
-				</Border>
+				<StackPanel Orientation="Horizontal" Spacing="8"
+							HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="14" IsVisible="{Binding ChromeVisible}">
+					<Border Classes="hc-glass" MinWidth="52">
+						<TextBlock Classes="hc-mono" Text="{Binding ZoomPercentText}"
+								   HorizontalAlignment="Center" VerticalAlignment="Center" />
+					</Border>
+					<Border Classes="hc-glass" Padding="0">
+						<Button x:Name="RendererRecovery" Classes="hc-ghost"
+								Width="26" Height="26" CornerRadius="8"
+								ToolTip.Tip="Rebuild the character&#10;Ctrl+click: restart the renderer">
+							<mi:MaterialIcon Kind="HazardLights" Width="15" Height="15" />
+						</Button>
+					</Border>
+				</StackPanel>
 			</Grid>
-			
-			
-			<!-- Actual Content Area Determined by the View -->
+
 			<ContentControl Content="{Binding CurrentViewModel}" />
 		</Grid>
+		</Grid>
 		
-		
-		<!-- Bottom Status Bar -->
-		<Border Grid.Row="2" Height="30" Background="{DynamicResource HcPanel}" BorderBrush="{DynamicResource HcLine}" BorderThickness="0, 1, 0, 0">
+		<Border Grid.Row="2" Height="30"
+				Background="{DynamicResource HcPanel}"
+				BorderBrush="{DynamicResource HcLine}" BorderThickness="0, 1, 0, 0">
 			<Grid ColumnDefinitions="*, Auto" Margin="12, 0" VerticalAlignment="Center">
-				<TextBlock Grid.Column="0" Classes="hc-mono" Text="{Binding StatusContext}" VerticalAlignment="Center" />
+				<TextBlock Grid.Column="0" Classes="hc-mono" Text="{Binding StatusContext}"
+						   VerticalAlignment="Center" />
 				<StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
 					<TextBlock Classes="hc-mono" Text="{Binding DocumentName}" VerticalAlignment="Center" />
-					<TextBlock Classes="hc-mono" Text="{Binding ThemeName}" Foreground="{DynamicResource HcAccentText}" VerticalAlignment="Center" />
+					<TextBlock Classes="hc-mono" Text="{Binding ThemeName}"
+							   Foreground="{DynamicResource HcAccentText}" VerticalAlignment="Center" />
 				</StackPanel>
 			</Grid>
 		</Border>
 	</Grid>
+
 </UserControl>

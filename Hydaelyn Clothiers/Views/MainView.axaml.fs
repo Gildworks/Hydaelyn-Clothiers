@@ -7,6 +7,8 @@ open Avalonia.Input
 open Avalonia.Interactivity
 open Avalonia.Markup.Xaml
 
+open Hydaelyn_Clothiers.ViewModels
+
 type MainView () as this = 
     inherit UserControl ()
 
@@ -54,6 +56,14 @@ type MainView () as this =
                         ctrlHeld.Value <- false
                     )
             clickOrCtrlClick "ThemeToggle" ThemeService.toggle ThemeService.followsSystem
+            
+            match this.FindControl<Thumb>("PaneEdge"), this.DataContext with
+            | null, _ -> ()
+            | edge, (:? MainViewModel as vm) ->
+                edge.DragDelta.Add(fun e -> vm.Sidebar.PaneWidth <- vm.Sidebar.PaneWidth + e.Vector.X)
+                edge.DragCompleted.Add(fun _ -> vm.Sidebar.KeepWidth())
+            | _ -> ()
+            
             clickOrCtrlClick "RendererRecovery"
                 (fun () -> UIEvents.publish Constants.cRendererRebuild)
                 (fun () -> UIEvents.publish Constants.cRendererReinitialize)

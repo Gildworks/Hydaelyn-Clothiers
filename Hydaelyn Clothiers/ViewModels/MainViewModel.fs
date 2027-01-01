@@ -1,44 +1,34 @@
 ﻿namespace Hydaelyn_Clothiers.ViewModels
 
-open System
 open ConfigService
 
-open System.ComponentModel
-open System.Runtime.CompilerServices
-open System.Windows.Input
-
 open Hydaelyn_Clothiers.Services
-open Hydaelyn_Clothiers.Services.CharacterItem
 open Hydaelyn_Clothiers.Services.CharacterService
 open Hydaelyn_Clothiers.ViewModels.Navigation
 
-open Serilog
+open System
+open System.ComponentModel
+open System.Windows.Input
+
 open xivModdingFramework.General.Enums
 
 
-type MainViewModel(initState: InitializationState, navigator: INavigator, icons: IIconService) as this =
+type MainViewModel(initState: InitializationState, navigator: INavigator, icons: IIconService, editors: Editors) as this =
     inherit ViewModelBase()
     let mutable current = navigator.Current
-    let mutable chromeVisibility = false
-    let propChanged = new Event<_,_>()
-    
-    //Crafter levels for to make the view models easier to work with
-    let crafterLevels =
-        match initState with
-        | ValidConfig cfg ->
-            cfg.CrafterProfile
-            |> Option.map (fun p -> p.CrafterLevels)
-            |> Option.defaultValue Map.empty
-        | _ -> Map.empty
-
+    let mutable chromeHidden = false
+    let propChanged = Event<_,_>()
+    let sidebar : SidebarViewModel = SidebarViewModel(editors)
 
     do
         navigator.CurrentViewModel.Subscribe(fun vm ->
             current <- vm
+            sidebar.ShowFor vm
             propChanged.Trigger(this, PropertyChangedEventArgs("CurrentViewModel"))
             propChanged.Trigger(this, PropertyChangedEventArgs("IsCharacterActive"))
             propChanged.Trigger(this, PropertyChangedEventArgs("IsGlamourActive"))
             propChanged.Trigger(this, PropertyChangedEventArgs("IsNavigationEnabled"))
+            propChanged.Trigger(this, PropertyChangedEventArgs("StatusContext"))
         ) |> ignore
 
         RenderPane.Changed.Add(fun () ->
@@ -59,6 +49,7 @@ type MainViewModel(initState: InitializationState, navigator: INavigator, icons:
                 propChanged.Trigger(this, PropertyChangedEventArgs(name))
                 
         CameraState.Changed.Add(fun () -> refreshStage ())
+        
         DocumentState.Changed.Add(fun () ->
             propChanged.Trigger(this, PropertyChangedEventArgs("IsDocumentDirty"))    
         )
@@ -101,14 +92,14 @@ type MainViewModel(initState: InitializationState, navigator: INavigator, icons:
         AppCommandsViewModel(
             icons,
             (fun () -> this.ShowOpenedGlamour()),
-            (fun () -> this.GlamourEditor |> Option.iter (fun vm -> vm.ResetSlots()))
+            (fun () -> editors.Glamour.ResetSlots())
         )
+        
+    member _.Sidebar : SidebarViewModel = sidebar
     
     member private this.ShowOpenedGlamour() =
         if not (current :? CharacterViewModel || current :? GlamourViewModel) then
             this.NavigateGlamourCommand.Execute(null)
-            
-    member val AnimationBar = AnimationBarViewModel() with get
     
     member _.IsSimplifiedDensity = UiState.isSimplified ()
     member _.IsAdvancedDensity = UiState.isAdvanced ()
@@ -175,46 +166,25 @@ type MainViewModel(initState: InitializationState, navigator: INavigator, icons:
     member _.VisibilityTip = "Toggle Render Chrome Visibility"
     
     member this.VisibilityToggle
-        with get() = chromeVisibility
+        with get() = chromeHidden
         and set (v: bool) =
-            if v <> chromeVisibility then
-                chromeVisibility <- v
+            if v <> chromeHidden then
+                chromeHidden <- v
                 propChanged.Trigger(this, PropertyChangedEventArgs(nameof this.VisibilityToggle))
                 propChanged.Trigger(this, PropertyChangedEventArgs(nameof this.ChromeVisible))
 
                 
-    member _.ChromeVisible = not chromeVisibility
-    
+    member _.ChromeVisible = not chromeHidden
 
-    member val private CharacterEditor : CharacterViewModel option = None with get, set
-    member val private GlamourEditor : GlamourViewModel option = None with get, set
     
-    member private this.ShowCharacterEditor() =
-        let viewmodel =
-            match this.CharacterEditor with
-            | Some vm -> vm
-            | None ->
-                let vm = CharacterViewModel()
-                this.CharacterEditor <- Some vm
-                vm
-        navigator.Navigate viewmodel
+    member private this.ShowCharacterEditor() = navigator.Navigate editors.Character
         
     //Quick little thing to prevent accidental base character changes to a saved file, since this can affect how things look
     member val private AskedAboutCharacter = false with get, set
     
     
 
-    member this.NavigateGlamourCommand : ICommand =
-        SimpleCommand(fun _ ->
-            let viewModel =
-                match this.GlamourEditor with
-                | Some vm -> vm
-                | None ->
-                    let vm = GlamourViewModel(icons, crafterLevels)
-                    this.GlamourEditor <- Some vm
-                    vm
-            navigator.Navigate viewModel
-        )
+    member this.NavigateGlamourCommand : ICommand = SimpleCommand(fun _ -> navigator.Navigate editors.Glamour)
         
 
     interface INotifyPropertyChanged with
@@ -266,7 +236,7 @@ type MainViewModel(initState: InitializationState, navigator: INavigator, icons:
         
     member _.ReturnHomeCommand : ICommand =
         SimpleCommand(fun _ ->
-            let viewModel = HomeViewModel(initState, navigator, icons)
+            let viewModel = HomeViewModel(initState, navigator, editors)
             navigator.Navigate viewModel
         )
         

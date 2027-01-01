@@ -127,7 +127,7 @@
     <SolidColorBrush x:Key="HcAccentText" Color="{DynamicResource HcAccentTextColor}" />
     
     <SolidColorBrush x:Key="TextControlBackground" Color="{DynamicResource HcPanelAltColor}" />
-    <SolidColorBrush x:Key="TextControlBackgroundPointerBox" Color="{DynamicResource HcPanelAltColor}" />
+    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{DynamicResource HcPanelAltColor}" />
     <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{DynamicResource HcRaisedColor}" />
     <SolidColorBrush x:Key="TextControlBorderBrush" Color="{DynamicResource HcLineColor}" />
     <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{DynamicResource HcLineStrongColor}" />

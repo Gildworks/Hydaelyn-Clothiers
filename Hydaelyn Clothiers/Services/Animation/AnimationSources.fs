@@ -38,7 +38,7 @@ module AnimationSources =
         
     let read (path: string) : byte[] option =
         try
-            match withNull (Dat.ReadFile(path, true) |> Async.AwaitTask |> Async.RunSynchronously) with
+            match withNull (Dat.ReadFile(path, false) |> Async.AwaitTask |> Async.RunSynchronously) with
             | null -> None
             | d when d.Length = 0 -> None
             | d -> Some d

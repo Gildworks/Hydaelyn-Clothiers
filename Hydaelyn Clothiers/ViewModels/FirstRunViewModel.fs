@@ -34,7 +34,7 @@ type FirstRunStepViewModel(number: int, title: string) =
                 isDone <- v
                 this.RaisePropertyChanged(nameof this.IsDone)
                 
-type FirstRunViewModel(initState: InitializationState, navigator: INavigator, icons: IIconService) as this =
+type FirstRunViewModel(initState: InitializationState, navigator: INavigator, icons: IIconService, editors: Editors) as this =
     inherit ViewModelBase()
     
     [<Literal>]
@@ -49,13 +49,13 @@ type FirstRunViewModel(initState: InitializationState, navigator: INavigator, ic
     [<Literal>]
     let DefaultsStep = 3
     
-    let previous = ConfigService.Current()
+    let previous = Current()
     let readProfile () =
-        ConfigService.Current() |> Option.bind (fun c -> c.CrafterProfile)
+        Current() |> Option.bind _.CrafterProfile
     let game = GameSettingsViewModel(previous)
-    let defaults = DefaultsViewModel(previous |> Option.bind (fun c -> c.DefaultIdentity))
+    let defaults = DefaultsViewModel(previous |> Option.bind _.DefaultIdentity)
     let mutable crafter : CrafterProfileViewModel option = None
-    let mutable patreonId = previous |> Option.bind (fun c -> c.PatreonId)
+    let mutable patreonId = previous |> Option.bind _.PatreonId
     let mutable connectedHere = false
     let mutable finished = false
     
@@ -78,7 +78,7 @@ type FirstRunViewModel(initState: InitializationState, navigator: INavigator, ic
     let patreon =
         PatreonViewModel(fun memberId ->
             if finished then
-                ConfigService.Update(fun c -> { c with PatreonId = Some memberId }) |> ignore
+                Update(fun c -> { c with PatreonId = Some memberId }) |> ignore
             else
                 patreonId <- Some memberId
                 connectedHere <- true
@@ -86,7 +86,7 @@ type FirstRunViewModel(initState: InitializationState, navigator: INavigator, ic
         )
         
     let intro =
-        match initState, ConfigService.loadStatus () with
+        match initState, loadStatus () with
         | InvalidGamePath, _ -> "Could not locate Final Fantasy XIV from your settings. Please reselect the location."
         | InvalidConfig message, _ -> $"Game data could not be loaded. Please check your install folder and language. \n {message}"
         | _, Corrupt _ -> "Your settings file could not be read. A backup of it has been created. Running you through first time setup again to restore it."
@@ -151,13 +151,13 @@ type FirstRunViewModel(initState: InitializationState, navigator: INavigator, ic
                     DefaultIdentity =
                         if keepDefaults then Some (defaults.ToIdentity()) else baseConfig.DefaultIdentity
                 }
-            match ConfigService.Save config with
+            match Save config with
             | Error message ->
                 setBusy false $"Your settings could not be saved: {message}"
             | Ok () ->
                 finished <- true
                 Startup.run (ValidConfig config)
-                navigator.Navigate(HomeViewModel(ValidConfig config, navigator, icons))
+                navigator.Navigate(HomeViewModel(ValidConfig config, navigator, editors))
                 
     do
         defaults.IsLocked <- (previous |> Option.bind (fun c -> Map.tryFind (CharacterDocument.activeSlot ()) c.Plates)).IsSome
@@ -180,7 +180,7 @@ type FirstRunViewModel(initState: InitializationState, navigator: INavigator, ic
         | CrafterStep -> "With a Crafter Profile set, you can filter craftable items to only include what your character can actually craft, Control and Craftsmanship notwithstanding. Optional"
         | PatreonStep -> "Connect your Patreon account for member benefits!"
         | _ -> $"Here you can set a default character race to load. Optional, defaults to {CharacterDocument.describeIdentity CharacterDocument.fallbackIdentity}."
-    member _.CurrentSection : obj =
+    member _.CurrentSection : obj | null =
         match step with
         | GameStep -> box game
         | CrafterStep -> crafter |> Option.map box |> Option.toObj

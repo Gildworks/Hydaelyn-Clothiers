@@ -4,7 +4,6 @@
     <AssemblyName>Hydaelyn Clothiers.Core</AssemblyName>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
   <ItemGroup>
@@ -80,20 +79,25 @@
     <Compile Include="ViewModels\Navigation\INavigator.fs" />
     <Compile Include="ViewModels\Navigation\Navigator.fs" />
     <Compile Include="ViewModels\ViewModelBase.fs" />
-    <Compile Include="ViewModels\AnimationBarViewModel.fs" />
     <Compile Include="ViewModels\SlotViewModel.fs" />
     <Compile Include="ViewModels\JobViewModel.fs" />
+    <Compile Include="ViewModels\Panes\FilterPaneViewModel.fs" />
     <Compile Include="ViewModels\GlamourViewModel.fs" />
     <Compile Include="ViewModels\CharacterViewModel.fs" />
+    <Compile Include="ViewModels\Panes\AnimationPaneViewModel.fs" />
+    <Compile Include="ViewModels\Editors.fs" />
     <Compile Include="ViewModels\HomeViewModel.fs" />
     <Compile Include="ViewModels\Settings\SettingsSections.fs" />
     <Compile Include="ViewModels\Settings\SettingsViewModel.fs" />
     <Compile Include="ViewModels\TeamCraftExportViewModel.fs" />
     <Compile Include="ViewModels\AppCommandsViewModel.fs" />
     <Compile Include="ViewModels\FirstRunViewModel.fs" />
+    <Compile Include="ViewModels\SidebarViewModel.fs" />
     <Compile Include="ViewModels\MainViewModel.fs" />
     <Compile Include="Views\CharacterView.axaml.fs" />
     <Compile Include="Views\GlamourView.axaml.fs" />
+    <Compile Include="Views\Panes\FilterPaneView.axaml.fs" />
+    <Compile Include="Views\Panes\AnimationPaneView.axaml.fs" />
     <Compile Include="Views\HomeView.axaml.fs" />
     <Compile Include="Views\MainWindow.axaml.fs" />
     <Compile Include="Views\MainView.axaml.fs" />

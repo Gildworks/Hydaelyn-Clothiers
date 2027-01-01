@@ -139,6 +139,23 @@
         <Setter Property="Opacity" Value="0.4" />
     </Style>
     
+    <Style Selector="Thumb.hc-edge">
+        <Setter Property="Width" Value="6" />
+        <Setter Property="Cursor" Value="SizeWestEast" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" />
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Thumb.hc-edge:pointerover">
+        <Setter Property="Background" Value="{DynamicResource HcAccentSoft}" />
+    </Style>
+    <Style Selector="Thumb.hc-edge:pressed">
+        <Setter Property="Background" Value="{DynamicResource HcAccent}" />
+    </Style>
+    
     <Style Selector="ToggleButton.hc-rail">
         <Setter Property="Width" Value="38" />
         <Setter Property="Height" Value="38" />
@@ -285,6 +302,41 @@
     <Style Selector="ListBox.hc-pill-list ListBoxItem:selected">
         <Setter Property="Foreground" Value="{DynamicResource HcAccentText}" />
         <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    
+    <Style Selector="ListBox.hc-tabs">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.hc-tabs ListBoxItem">
+        <Setter Property="Margin" Value="2" />
+        <Setter Property="Padding" Value="4, 6" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{DynamicResource HcText2}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.hc-tabs ListBoxItem TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource HcText2}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="ListBox.hc-tabs ListBoxItem /template/ ContentPresenter">
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Background" Value="{DynamicResource HcPanelAlt}" />
+    </Style>
+    <Style Selector="ListBox.hc-tabs ListBoxItem:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource HcPanelAlt}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource HcLineStrong}" />
+    </Style>
+    <Style Selector="ListBox.hc-tabs ListBoxItem:selected /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource HcAccentSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource HcAccent}" />
+    </Style>
+    <Style Selector="ListBox.hc-tabs ListBoxItem:selected TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource HcAccentText}" />
     </Style>
     
     <!-- Glass Chrome -->
@@ -478,6 +530,50 @@
         <Setter Property="BorderBrush" Value="{DynamicResource HcAccent}" />
         <Setter Property="Foreground" Value="{DynamicResource HcText}" />
     </Style>
+    
+    <Style Selector="Button.hc-star">
+		<Setter Property="IsVisible" Value="False" />
+		<Setter Property="Width" Value="18" />
+		<Setter Property="Height" Value="18" />
+		<Setter Property="MinHeight" Value="0" />
+		<Setter Property="Padding" Value="0" />
+		<Setter Property="BorderThickness" Value="0" />
+		<Setter Property="Background" Value="Transparent" />
+		<Setter Property="Foreground" Value="{DynamicResource HcText3}" />
+		<Setter Property="HorizontalContentAlignment" Value="Center" />
+		<Setter Property="VerticalContentAlignment" Value="Center" />
+	</Style>
+	<Style Selector="ToggleButton.hc-choice:pointerover Button.hc-star">
+		<Setter Property="IsVisible" Value="True" />
+	</Style>
+	<Style Selector="Button.hc-star.on">
+		<Setter Property="IsVisible" Value="True" />
+		<Setter Property="Foreground" Value="{DynamicResource HcAccentText}" />
+	</Style>
+	<Style Selector="Button.hc-star:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="Background" Value="Transparent" />
+		<Setter Property="Foreground" Value="{DynamicResource HcAccentText}" />
+	</Style>
+
+	<Style Selector="ToggleButton.hc-choice">
+		<Setter Property="CornerRadius" Value="8" />
+		<Setter Property="BorderThickness" Value="1" />
+		<Setter Property="BorderBrush" Value="{DynamicResource HcLine}" />
+		<Setter Property="Background" Value="{DynamicResource HcPanel}" />
+		<Setter Property="Foreground" Value="{DynamicResource HcText}" />
+		<Setter Property="Padding" Value="6, 5" />
+		<Setter Property="Margin" Value="2" />
+		<Setter Property="HorizontalAlignment" Value="Stretch" />
+		<Setter Property="HorizontalContentAlignment" Value="Stretch" />
+	</Style>
+	<Style Selector="ToggleButton.hc-choice:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="Background" Value="{DynamicResource HcPanelAlt}" />
+		<Setter Property="BorderBrush" Value="{DynamicResource HcAccent}" />
+	</Style>
+	<Style Selector="ToggleButton.hc-choice:checked /template/ ContentPresenter#PART_ContentPresenter">
+		<Setter Property="Background" Value="{DynamicResource HcAccentSoft}" />
+		<Setter Property="BorderBrush" Value="{DynamicResource HcAccent}" />
+	</Style>
 
     
     <!-- Advanced View Slots -->

@@ -1,12 +1,12 @@
 ﻿namespace Hydaelyn_Clothiers.ViewModels
 
-open System
-open System.IO
 open ConfigService
 
-open System.Windows.Input
-open Hydaelyn_Clothiers.Services
 open Hydaelyn_Clothiers.ViewModels.Navigation
+
+open System
+open System.IO
+open System.Windows.Input
 
 // ==== TODO ==== //    
 //      INVALID GAME PATH DIALOG
@@ -77,21 +77,13 @@ type RecentFileViewModel(path: string, activate: string -> unit) =
         SimpleCommand(fun _ -> activate path)
     
 
-type HomeViewModel(initState: InitializationState, navigator: INavigator, icons: IIconService) as this =
+type HomeViewModel(initState: InitializationState, navigator: INavigator, editors: Editors) as this =
     inherit ViewModelBase()
-    
-    let crafterLevels =
-        match initState with
-        | ValidConfig cfg ->
-            cfg.CrafterProfile
-            |> Option.map (fun p -> p.CrafterLevels)
-            |> Option.defaultValue Map.empty
-        | _ -> Map.empty
         
     let openCharacter (document: CharacterDocument.CharacterDocument) =
         async {
             do! CharacterDocument.apply document
-            AppWindows.onUi (fun () -> navigator.Navigate (CharacterViewModel()))
+            AppWindows.onUi (fun () -> navigator.Navigate editors.Character)
         } |> Async.StartImmediate
         
     let openGlamourFile (path: string) =
@@ -103,7 +95,7 @@ type HomeViewModel(initState: InitializationState, navigator: INavigator, icons:
                             "Open Glamour"
                             ("Some equipped items are no longer in the game data and have been removed: "
                              + String.Join(", ", result.Missing) + ".")
-                AppWindows.onUi (fun () -> navigator.Navigate (GlamourViewModel(icons, crafterLevels)))
+                AppWindows.onUi (fun () -> navigator.Navigate editors.Glamour)
             | Error message ->
                 do! AppWindows.inform "Open Glamour" $"The file could not be opened. {message}"
                 AppWindows.onUi (fun () ->
@@ -123,7 +115,7 @@ type HomeViewModel(initState: InitializationState, navigator: INavigator, icons:
                 do! CharacterDocument.apply document
                 AppWindows.onUi (fun () ->
                     GlamourFile.forget ()
-                    navigator.Navigate (GlamourViewModel(icons, crafterLevels))
+                    navigator.Navigate editors.Glamour
                 )
             }
             |> Async.StartImmediate
@@ -171,7 +163,7 @@ type HomeViewModel(initState: InitializationState, navigator: INavigator, icons:
         SimpleCommand(fun _ ->
             async {
                 let! started = GlamourFile.newInteractive (CharacterDocument.defaultDocument ())
-                if started then AppWindows.onUi (fun () -> navigator.Navigate (CharacterViewModel()))
+                if started then AppWindows.onUi (fun () -> navigator.Navigate editors.Character)
             } |> Async.StartImmediate
         )
         
@@ -179,7 +171,7 @@ type HomeViewModel(initState: InitializationState, navigator: INavigator, icons:
         SimpleCommand(fun _ ->
             async {
                 let! started = GlamourFile.newInteractive (CharacterDocument.defaultDocument ())
-                if started then AppWindows.onUi (fun () -> navigator.Navigate (GlamourViewModel(icons, crafterLevels)))
+                if started then AppWindows.onUi (fun () -> navigator.Navigate editors.Glamour)
             }
             |> Async.StartImmediate
         )
@@ -188,6 +180,6 @@ type HomeViewModel(initState: InitializationState, navigator: INavigator, icons:
         SimpleCommand(fun _ ->
             async {
                 let! opened = GlamourFile.openInteractive ()
-                if opened then AppWindows.onUi (fun () -> navigator.Navigate (GlamourViewModel(icons, crafterLevels)))
+                if opened then AppWindows.onUi (fun () -> navigator.Navigate editors.Glamour)
             } |> Async.StartImmediate
         )

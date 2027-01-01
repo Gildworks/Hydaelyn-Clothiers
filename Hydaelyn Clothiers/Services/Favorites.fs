@@ -15,6 +15,7 @@ type Shelf(key: string) =
             
     let store (favorites: string list) : unit =
         UiPreferences.set key (if favorites.IsEmpty then None else Some (String.Join(",", favorites)))
+        changed.Trigger()
         
     member _.Changed : IEvent<unit> = changed.Publish
     member _.List() : string list = list ()

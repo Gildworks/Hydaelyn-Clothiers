@@ -10,7 +10,7 @@
                 <TextBox Grid.Column="0" Text="{Binding InstallFolder, Mode=TwoWay}"
                          PlaceholderText="FINAL FANTASY XIV - A Realm Reborn" />
                 <Button Grid.Column="1" Classes="hc-cmd" Content="Browse..."
-                        Command="{Binding BrowseCommand}" />
+                        Command="{ReflectionBinding BrowseCommand}" />
             </Grid>
             <TextBlock Classes="hc-hint" TextWrapping="Wrap"
                        Text="{Binding Message}" IsVisible="{Binding HasMessage}" />

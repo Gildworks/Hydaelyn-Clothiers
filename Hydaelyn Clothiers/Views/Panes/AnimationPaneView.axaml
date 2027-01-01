@@ -1,0 +1,148 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Hydaelyn_Clothiers.ViewModels"
+             xmlns:render="clr-namespace:Hydaelyn_Clothiers.Controls;assembly=Hydaelyn Clothiers.Core"
+             xmlns:mi="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="Hydaelyn_Clothiers.Views.AnimationPaneView"
+             x:DataType="vm:AnimationPaneViewModel"
+             x:CompileBindings="True">
+    
+    <Grid RowDefinitions="Auto, Auto, *" IsEnabled="{Binding AnimationsAvailable}">
+        <Border Grid.Row="0" Padding="14" BorderBrush="{DynamicResource HcLine}" BorderThickness="0, 0, 0, 1">
+            <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*, Auto">
+                    <TextBlock Grid.Column="0" Classes="hc-section" Text="ANIMATION" VerticalAlignment="Center" />
+                    <Button x:Name="AnimationSort" Grid.Column="1" Classes="hc-cmd" Height="28" ToolTip.Tip="Sort">
+                        <mi:MaterialIcon Kind="Sort" Width="15" Height="15" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="Default" ToggleType="Radio" IsChecked="{Binding SortByOrder, Mode=OneWay}"
+                                          Command="{ReflectionBinding SortCommand}" CommandParameter="order" />
+                                <MenuItem Header="Alphabetic" ToggleType="Radio" IsChecked="{Binding SortByName, Mode=OneWay}"
+                                          Command="{ReflectionBinding SortCommand}" CommandParameter="name" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+                
+                <TextBlock Classes="hc-hint" IsVisible="{Binding !AnimationsAvailable}" Text="Animation not available." />
+                <TextBlock Classes="hc-value" Text="{Binding CurrentName}" TextTrimming="CharacterEllipsis" />
+                
+                <StackPanel x:Name="AnimationTransport" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Center">
+                    <Button x:Name="AnimationRestart" Classes="hc-ghost" Command="{ReflectionBinding RestartCommand}" ToolTip.Tip="Restart Animation">
+                        <mi:MaterialIcon Kind="Restart" Width="16" Height="16" />
+                    </Button>
+                    <Button Classes="hc-ghost" Command="{ReflectionBinding FrameBackwardsCommand}" ToolTip.Tip="Steps animation one frame back">
+                        <mi:MaterialIcon Kind="SkipPrevious" Width="16" Height="16" />
+                    </Button>
+                    <ToggleButton Classes="hc-rail" Width="34" Height="34" IsChecked="{Binding IsAnimationPaused, Mode=TwoWay}" ToolTip.Tip="Pause / Resume">
+                        <mi:MaterialIcon Kind="PlayPause" Width="16" Height="16" />
+                    </ToggleButton>
+                    <Button Classes="hc-ghost" Command="{ReflectionBinding FrameForwardCommand}" ToolTip.Tip="Steps animation one frame forward">
+                        <mi:MaterialIcon Kind="SkipNext" Width="16" Height="16" />
+                    </Button>
+                </StackPanel>
+                
+                <!-- Timeline Chips -->
+                <StackPanel Spacing="5">
+                    <TextBlock Classes="hc-slot-label" Text="TIMELINE" />
+                    <Grid ColumnDefinitions="*, Auto">
+                        <StackPanel Grid.Column="0" x:Name="AnimationTimeline" Orientation="Horizontal"
+                                    Spacing="3" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <render:CommandToggle Classes="hc-chip" Content="1" IsEnabled="{Binding TimelineEnabled0}"
+                                                  IsChecked="{Binding TimelineSelected0, Mode=OneWay}"
+                                                  Command="{ReflectionBinding SelectTimelineCommand}" CommandParameter="0" />
+                            <render:CommandToggle Classes="hc-chip" Content="2" IsEnabled="{Binding TimelineEnabled1}"
+                                                  IsChecked="{Binding TimelineSelected1, Mode=OneWay}"
+                                                  Command="{ReflectionBinding SelectTimelineCommand}" CommandParameter="1" />
+                            <render:CommandToggle Classes="hc-chip" Content="3" IsEnabled="{Binding TimelineEnabled2}"
+                                                  IsChecked="{Binding TimelineSelected2, Mode=OneWay}"
+                                                  Command="{ReflectionBinding SelectTimelineCommand}" CommandParameter="2" />
+                            <render:CommandToggle Classes="hc-chip" Content="4" IsEnabled="{Binding TimelineEnabled3}"
+                                                  IsChecked="{Binding TimelineSelected3, Mode=OneWay}"
+                                                  Command="{ReflectionBinding SelectTimelineCommand}" CommandParameter="3" />
+                            <render:CommandToggle Classes="hc-chip" Content="5" IsEnabled="{Binding TimelineEnabled4}"
+                                                  IsChecked="{Binding TimelineSelected4, Mode=OneWay}"
+                                                  Command="{ReflectionBinding SelectTimelineCommand}" CommandParameter="4" />
+                            <render:CommandToggle Classes="hc-chip" Content="6" IsEnabled="{Binding TimelineEnabled5}"
+                                                  IsChecked="{Binding TimelineSelected5, Mode=OneWay}"
+                                                  Command="{ReflectionBinding SelectTimelineCommand}" CommandParameter="5" />
+                            <render:CommandToggle Classes="hc-chip" Content="7" IsEnabled="{Binding TimelineEnabled6}"
+                                                  IsChecked="{Binding TimelineSelected6, Mode=OneWay}"
+                                                  Command="{ReflectionBinding SelectTimelineCommand}" CommandParameter="6" />
+                        </StackPanel>
+                        <ToggleButton x:Name="AnimationSwitch" Grid.Column="1" Classes="hc-rail" Width="34" Height="34"
+                                      IsChecked="{Binding AnimationsDisabled, Mode=TwoWay}" ToolTip.Tip="Disable Animations">
+                            <mi:MaterialIcon Kind="MotionPauseOutline" Width="16" Height="16" />
+                        </ToggleButton>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+        
+        <!-- The Emote Page Tabs -->
+        <ListBox Grid.Row="1" x:Name="AnimationTabs" Classes="hc-tabs" Margin="12, 10, 12, 0"
+                 ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage, Mode=TwoWay}">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <render:FlowGrid CellWidth="92" />
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="vm:AnimationPage">
+                    <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        
+        <!-- The actual emote lists -->
+        <ItemsControl Grid.Row="2" x:Name="AnimationList" ItemsSource="{Binding Pages}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <Panel />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:AnimationPage">
+                    <Panel IsVisible="{Binding IsSelected}">
+                        <TextBlock Classes="hc-hint" Margin="16, 14" Text="{Binding Hint}" IsVisible="{Binding IsEmpty}" />
+                        <ScrollViewer Classes="hc-list">
+                            <ItemsControl ItemsSource="{Binding Choices}" Margin="12, 8, 12, 14" VerticalAlignment="Top">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <render:FlowGrid CellWidth="130" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:AnimationChoice">
+                                        <render:CommandToggle Classes="hc-choice" ToolTip.Tip="{Binding Tip}"
+                                                              IsEnabled="{Binding IsAvailable}" ToolTip.ShowOnDisabled="True"
+                                                              PointerReleased="OnChoiceReleased" IsChecked="{Binding IsCurrent, Mode=OneWay}"
+                                                              CommandParameter="{Binding}"
+                                                              Command="{ReflectionBinding $parent[UserControl].((vm:AnimationPaneViewModel)DataContext).PlayCommand}">
+                                            <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="7">
+                                                <Border Width="26" Height="26" CornerRadius="6" ClipToBounds="True"
+                                                        Background="{Binding Swatch}" IsVisible="{Binding !HasIcon}" />
+                                                <Border Width="26" Height="26" CornerRadius="6" ClipToBounds="True"
+                                                        IsVisible="{Binding HasIcon}">
+                                                    <Image Source="{Binding Icon^}" Stretch="Uniform" />
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Classes="hc-mono" Text="{Binding Name}"
+                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <Button Grid.Column="2" Classes="hc-star" Classes.on="{Binding IsFavorite}"
+                                                        Command="{ReflectionBinding FavoriteCommand}" ToolTip.Tip="{Binding FavoriteTip}">
+                                                    <mi:MaterialIcon Kind="Star" Width="13" Height="13"></mi:MaterialIcon>
+                                                </Button>
+                                            </Grid>
+                                        </render:CommandToggle>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Panel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Grid>
+    
+</UserControl>

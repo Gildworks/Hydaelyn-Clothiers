@@ -3,6 +3,7 @@
 
 open Avalonia.Media
 
+open Constants
 open GearFilterService
 open GearItemService
 
@@ -18,18 +19,11 @@ open System
 open System.Windows.Input
 
 
-type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as this =
+type GlamourViewModel(filters: FilterPaneViewModel) as this =
     inherit ViewModelBase()
 
     // Current character state
     let character = CharacterState.character
-
-    // Filter pane fields
-    let mutable isFilterPaneOpen: bool = false
-    let mutable isQuickChangePaneOpen: bool = false
-    let jobs = JobsViewModel(icons, crafterLevels)
-    do
-        jobs.SelectionChanged.Add(fun () -> this.ScheduleFilter())
 
     // Gear cache fields
     // Separate lists for the full fear list and the filtered list
@@ -37,41 +31,15 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
     let mutable _fullGearList       : GearItem list = List.empty
     let mutable _filteredGearList   : GearItem list = List.empty
 
-    // Filter fields
-    let mutable _racialRestrictions     : bool      = false
-    let mutable _onlyCrafted            : bool      = false
-    let mutable _useProfile             : bool      = false
-    let mutable _characterLevel         : int       = 100
-    let mutable _itemLevel              : int       = 9999
-    
-    //Filter debounce so that rapid changes don't flood the system
-    let filterDebounce =
-        let t = new Timers.Timer(200.0)
-        t.AutoReset <- false
-        t
     do
-        filterDebounce.Elapsed.Add(fun _ ->
-            Avalonia.Threading.Dispatcher.UIThread.Post(fun () -> this.ApplyFilters())
-        )
-        let self = WeakReference<GlamourViewModel>(this)
-        GlamourFile.Replaced.Add( fun () ->
-            match self.TryGetTarget() with
-            | true, vm -> vm.ReloadFromState()
-            | _ -> ()
-        )
+        filters.Changed.Add(fun () -> this.ApplyFilters())
+        GlamourFile.Replaced.Add(fun () -> this.ReloadFromState())
         UIEvents.Raised.Add(fun name ->
             match name with
-            | name when name = Constants.cCharacterChangedIdentity ->
-                match self.TryGetTarget() with
-                | true, vm -> vm.ScheduleFilter()
-                | _ -> ()
-            | "GlamourDensityChanged" ->
-                match self.TryGetTarget() with
-                | true, vm -> vm.RefreshDensity()
-                | _ -> ()
+            | name when name = cCharacterChangedIdentity -> filters.Schedule()
+            | "GlamourDensityChanged" -> this.RefreshDensity()
             | _ -> ()
         )
-
 
     //Don't reinitialize on view switches, we don't need to keep reloading gear, that's wasteful
     let mutable _initialized : bool = false
@@ -79,31 +47,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
 
     // Internal functions
     
-    let belongsIn (slot: GearItemSlot) (item: GearItem) : bool =
-        let fits = Set.contains slot (GearItemService.slotsOccupiedBy item)
-        match slot with
-        | GearItemSlot.MainHand -> fits && not (item.Item.Name.Contains("Off Hand"))
-        | GearItemSlot.OffHand  -> fits && not (item.Item.Name.Contains("Main Hand"))
-        | GearItemSlot.FingerL  -> fits && item.Item.Name.Contains("Left")
-        | GearItemSlot.FingerR  -> fits && item.Item.Name.Contains("Right")
-        | _ -> fits
-        
-    let slotName (slot: GearItemSlot) =
-        match slot with
-        | GearItemSlot.Head     -> "Head"
-        | GearItemSlot.Body     -> "Body"
-        | GearItemSlot.Hand     -> "Hand"
-        | GearItemSlot.Legs     -> "Legs"
-        | GearItemSlot.Feet     -> "Feet"
-        | GearItemSlot.MainHand -> "MainHand"
-        | GearItemSlot.OffHand  -> "OffHand"
-        | GearItemSlot.Ears     -> "Earring"
-        | GearItemSlot.Neck     -> "Necklace"
-        | GearItemSlot.Wrists   -> "Bracelet"
-        | GearItemSlot.FingerL  -> "LRing"
-        | GearItemSlot.FingerR  -> "RRing"
-        | _                     -> "Unknown"
-        
+    let belongsIn = GearItemService.belongsIn        
     let gearEvent = SlotEvents.gearEvent
     let dyeEvent = SlotEvents.dyeEvent
     
@@ -136,22 +80,25 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
         let term = search.ToLowerInvariant()
         _filteredGearList
         |> List.filter (belongsIn slot)
-        |> List.filter (fun i -> i.Item.Name.ToLowerInvariant().Contains(term))
+        |> List.filter _.Item.Name.ToLowerInvariant().Contains(term)
         |> this.WithEquipped slot
 
     // Apply Filters
     member private this.ApplyFilters() =
-        //First get any applied filter parameters
-        
-        // First, we feed the gear list into the filter logic to get the filtered list
-        _filteredGearList <-
-            FilterGear _fullGearList _racialRestrictions _onlyCrafted _useProfile
+        //Reorganizing this from before to have a dynamic Item Level max value
+        let candidates =
+            FilterGear _fullGearList filters.EnforceRestricts filters.OnlyCrafted filters.ApplyCrafterProfile
                 character.GetCharacterRace character.GetCharacterGender
-                jobs.SelectedJobs _characterLevel _itemLevel
-        this.RaisePropertyChanged(nameof this.ActiveFilterCount)
-        this.RaisePropertyChanged(nameof this.ActiveFilterLabel)
-
-        // We then use that to populate the per-slot lists
+                filters.Jobs.SelectedJobs filters.CharacterLevel Int32.MaxValue
+        let wearable = candidates |> List.filter (fun i -> i.CharacterLevel > 1)
+        
+        filters.HighestItemLevel <-
+            wearable |> List.fold (fun highest item -> max highest item.ItemLevel) 1
+            
+        _filteredGearList <-
+            match filters.ItemLevelLimit with
+            | Some limit -> candidates |> List.filter (fun i -> i.ItemLevel <= limit)
+            | None -> candidates
         this.FilteredGear <- _filteredGearList
         for slot in allSlots do
             slot.Refresh()
@@ -159,13 +106,9 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
         
     member private this.SortGearItems() =
         this.FilteredGear <- _filteredGearList
-        for slot in allSlots do
+        for slot in this.AllSlots do
             slot.Refresh()
         this.RefreshWardrobe()
-
-    member internal this.ScheduleFilter() =
-        filterDebounce.Stop()
-        filterDebounce.Start()
         
     member internal this.ReconcileCoverage() =
         if not reconciling then
@@ -176,7 +119,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
                     |> List.choose (fun source ->
                         match character.GetGearSlot source.Slot with
                         | Some worn ->
-                            let covered = GearItemService.slotsBlockedBy worn.Item
+                            let covered = slotsBlockedBy worn.Item
                             if Set.isEmpty covered then None else Some (source, worn.Item.Item.Name, covered)
                         | None -> None
                     )
@@ -198,7 +141,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
     // Grabs the default "Naked" gear for the provided slot. Prefers "The Emperor's New [slot]" over SmallClothes
     // Useful to have so that the user can safely remove gear even when filters are applied to the gear lists
     member private this.DefaultGear(slot: GearItemSlot) : GearItem =
-        GearFilterService.GetDefaultItem _fullGearList slot
+        GetDefaultItem _fullGearList slot
         |> Option.defaultValue Unchecked.defaultof<GearItem>
 
 
@@ -229,75 +172,18 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
         }
 
     // Binding Members
-    // These are the actual values that are accessible and editable by the UI
-
-    // Filter pane
-    // Simple Boolean Toggle that flips based on if the filter panel is open or not
-    member this.IsFilterOpen
-        with get() = isFilterPaneOpen
-        and set v = this.SetValue(&isFilterPaneOpen, v)
-            
-    member _.Jobs = jobs            
-            
-    // Quick Change Pane
-    member this.IsQuickChangeOpen
-        with get() = isQuickChangePaneOpen
-        and set v = this.SetValue(&isQuickChangePaneOpen, v)
-            
-            
-    //===============================================================
-    //  Filter Members
-    //===============================================================
-    
-    member this.CharacterLevel
-        with get() = _characterLevel
-        and set v =
-            this.SetValue(&_characterLevel, v)
-            this.ApplyFilters()
-        
-    member this.ItemLevel
-        with get() = _itemLevel
-        and set v =
-            this.SetValue(&_itemLevel, v)
-            this.ApplyFilters()
-        
-    member this.OnlyCrafted
-        with get() = _onlyCrafted
-        and set v =
-            this.SetValue(&_onlyCrafted, v)
-            this.ApplyFilters()
-        
-    member this.ApplyCrafterProfile
-        with get() = _useProfile
-        and set v =
-            this.SetValue(&_useProfile, v)
-            this.ApplyFilters()
-        
-    member this.EnforceRestricts
-        with get() = _racialRestrictions
-        and set v =
-            this.SetValue(&_racialRestrictions, v)
-            this.ApplyFilters()
-            
-    member _.ActiveFilterCount =
-        [
-            not (Set.isEmpty jobs.SelectedJobs)
-            _characterLevel < 100
-            _itemLevel < 9999
-            _racialRestrictions
-            _onlyCrafted
-            _useProfile
-        ]
-        |> List.filter id
-        |> List.length
-        
-    member this.ActiveFilterLabel =
-        match this.ActiveFilterCount with
-        | 0 -> "None Active"
-        | n -> $"{n} Active"
+    // These are the actual values that are accessible and editable by the UI            
 
     //===============================================================
     //  Gear Lists
+    //===============================================================
+
+    member this.FilteredGear
+        with get() = _filteredGearList
+        and set v = this.SetValue(&_filteredGearList, v)
+    
+    //===============================================================
+    //  Slots
     //===============================================================
     
     member private this.BuildSlots() =
@@ -306,30 +192,24 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
             let slot s label = SlotViewModel(host, s, label, gearEvent s, dyeEvent s)
             equipmentSlots <-
                 [
-                  slot GearItemSlot.MainHand "Main Hand"
-                  slot GearItemSlot.OffHand "Off Hand"
-                  slot GearItemSlot.Head "Head"
-                  slot GearItemSlot.Body "Body"
-                  slot GearItemSlot.Hand "Hands"
-                  slot GearItemSlot.Legs "Legs"
-                  slot GearItemSlot.Feet "Feet"
+                  slot GearItemSlot.MainHand GameTerm.MainHand
+                  slot GearItemSlot.OffHand GameTerm.OffHand
+                  slot GearItemSlot.Head GameTerm.Head
+                  slot GearItemSlot.Body GameTerm.Body
+                  slot GearItemSlot.Hand GameTerm.Hands
+                  slot GearItemSlot.Legs GameTerm.Legs
+                  slot GearItemSlot.Feet GameTerm.Feet
                 ]
                 
             accessorySlots <-
                 [
-                  slot GearItemSlot.Ears "Earrings"
-                  slot GearItemSlot.Neck "Necklace"
-                  slot GearItemSlot.Wrists "Bracelets"
-                  slot GearItemSlot.FingerR "Right Ring"
-                  slot GearItemSlot.FingerL "Left Ring"
+                  slot GearItemSlot.Ears GameTerm.Earrings
+                  slot GearItemSlot.Neck GameTerm.Necklace
+                  slot GearItemSlot.Wrists GameTerm.Bracelets
+                  slot GearItemSlot.FingerR GameTerm.RightRing
+                  slot GearItemSlot.FingerL GameTerm.LeftRing
                 ]
-            allSlots <- equipmentSlots @ accessorySlots
-
-    // Filtered Gear
-    member this.FilteredGear
-        with get() = _filteredGearList
-        and set(v) = this.SetValue(&_filteredGearList, v)
-        
+            allSlots <- equipmentSlots @ accessorySlots        
 
     member _.EquipmentSlots : SlotViewModel list =
         this.BuildSlots()
@@ -356,7 +236,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
         | Some slot ->
             allSlots
             |> List.tryFind (fun s -> s.Slot = slot)
-            |> Option.map (fun s -> s.Label)
+            |> Option.map _.Label
             |> Option.defaultValue "Equipment"
         | None -> "Equipment"
         
@@ -406,17 +286,17 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
         | 2 -> this.EnableChannel2
         | _ -> false
     member this.EnableChannel1 =
-        this.ActiveSlotModel |> Option.map (fun s -> s.EnableDye1) |> Option.defaultValue false
+        this.ActiveSlotModel |> Option.map _.EnableDye1 |> Option.defaultValue false
     member this.EnableChannel2 =
-        this.ActiveSlotModel |> Option.map (fun s -> s.EnableDye2) |> Option.defaultValue false
+        this.ActiveSlotModel |> Option.map _.EnableDye2 |> Option.defaultValue false
     member this.Channel1Name =
-        this.ActiveSlotModel |> Option.map (fun s -> s.Dye1Name) |> Option.defaultValue "No Dye"
+        this.ActiveSlotModel |> Option.map _.Dye1Name |> Option.defaultValue GameTerm.NoDyeColor
     member this.Channel2Name =
-        this.ActiveSlotModel |> Option.map (fun s -> s.Dye2Name) |> Option.defaultValue "No Dye"
+        this.ActiveSlotModel |> Option.map _.Dye2Name |> Option.defaultValue GameTerm.NoDyeColor
     member this.Channel1Brush =
-        this.ActiveSlotModel |> Option.map (fun s -> s.Dye1Brush) |> Option.defaultValue (Brushes.Transparent :> IBrush)
+        this.ActiveSlotModel |> Option.map _.Dye1Brush |> Option.defaultValue (Brushes.Transparent :> IBrush)
     member this.Channel2Brush =
-        this.ActiveSlotModel |> Option.map (fun s -> s.Dye2Brush) |> Option.defaultValue (Brushes.Transparent :> IBrush)
+        this.ActiveSlotModel |> Option.map _.Dye2Brush |> Option.defaultValue (Brushes.Transparent :> IBrush)
         
         
     member _.IsSimplified = UiState.isSimplified ()
@@ -426,7 +306,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
         this.RaisePropertyChanged(nameof this.IsAdvanced)
     
     member this.WardrobeItems : GearItemViewModel list =
-        this.ActiveSlotModel |> Option.map (fun s -> s.Items) |> Option.defaultValue []
+        this.ActiveSlotModel |> Option.map _.Items |> Option.defaultValue []
     member _.WardrobeColumns = wardrobeColumns
     
     member this.SetWardrobeWidth(width: float) =
@@ -453,7 +333,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
             let count = List.length items
             if count = 0 then None
             else
-                let current = items |> List.tryFindIndex (fun card -> card.IsEquipped)
+                let current = items |> List.tryFindIndex _.IsEquipped
                 let target =
                     match current with
                     | None -> 0
@@ -464,7 +344,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
                         else stepped
                 if target < 0 || target >= count || Some target = current then None
                 else
-                    (this.EquipFromWardrobeCommand).Execute(items.[target])
+                    this.EquipFromWardrobeCommand.Execute(items[target])
                     Some (target / wardrobeColumns)
         | _ -> None
         
@@ -474,17 +354,17 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
         | None -> "WARDROBE"
         
     member this.WardrobeCount =
-        this.ActiveSlotModel |> Option.map (fun s -> s.ItemCount) |> Option.defaultValue 0
+        this.ActiveSlotModel |> Option.map _.ItemCount |> Option.defaultValue 0
     
     member this.IsActiveSlotEnabled =
-        this.ActiveSlotModel |> Option.map (fun s -> s.IsEnabled) |> Option.defaultValue true
+        this.ActiveSlotModel |> Option.map _.IsEnabled |> Option.defaultValue true
         
     member this.ActiveSlotBlockedBy =
-        this.ActiveSlotModel |> Option.map (fun s -> s.BlockedBy) |> Option.defaultValue String.Empty
+        this.ActiveSlotModel |> Option.map _.BlockedBy |> Option.defaultValue String.Empty
     
     member this.WardrobeSearch
         with get () =
-            this.ActiveSlotModel |> Option.map (fun s -> s.Search) |> Option.defaultValue String.Empty
+            this.ActiveSlotModel |> Option.map _.Search |> Option.defaultValue String.Empty
         and set (value: string) =
            match this.ActiveSlotModel with
             | Some slot ->
@@ -492,8 +372,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
                this.RefreshWardrobe()
             | None -> ()
     
-    member this.HasWardrobeSearch = not (String.IsNullOrEmpty this.WardrobeSearch)
-    
+    member this.HasWardrobeSearch = not (String.IsNullOrEmpty this.WardrobeSearch)    
     
     member _.IsSimilarOpen = similarOf.IsSome
     member _.SimilarTitle =
@@ -552,7 +431,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
     member this.ApplyDyeCommand : ICommand =
         SimpleCommand(fun param ->
             match param, this.ActiveSlotModel with
-            | (:? Stain as stain), Some slot ->
+            | :? Stain as stain, Some slot ->
                 if activeDyeChannel = 2 then slot.Dye2 <- stain.Id else slot.Dye1 <- stain.Id
                 this.RefreshDyeStudio()
             | _ -> ()
@@ -562,7 +441,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
     member this.ClearActiveDyeCommand : ICommand =
         SimpleCommand(fun param ->
             match param, this.ActiveSlotModel with
-            | (:? string as channel), Some slot ->
+            | :? string as channel, Some slot ->
                 slot.ClearDyeCommand.Execute channel
                 this.RefreshDyeStudio()
             | _ -> ()
@@ -587,13 +466,13 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
     member this.EquipFromWardrobeCommand : ICommand =
         SimpleCommand(fun param ->
             match param, this.ActiveSlotModel with
-            | (:? GearItemViewModel as item), Some slot ->
+            | :? GearItemViewModel as item, Some slot ->
                 slot.SelectedItem <- item
                 this.RefreshWardrobe()
                 this.RefreshDyeStudio()
                 if similarOf.IsSome then
                     match similarOf with
-                    | Some card -> (this.ShowSimilarCommand).Execute(card)
+                    | Some card -> this.ShowSimilarCommand.Execute(card)
                     | None -> ()
             | _ -> ()
         )
@@ -611,7 +490,7 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
                     )
                 similarOf <- Some card
                 similarItems <-
-                    GearItemService.variantsOf card.Source
+                    variantsOf card.Source
                     |> List.map (fun item ->
                         let isWorn =
                             match worn with
@@ -628,21 +507,6 @@ type GlamourViewModel(icons: IIconService, crafterLevels: Map<string, int>) as t
             similarOf <- None
             similarItems <- []
             this.RefreshSimilar()
-        )
-
-    // Filter Panel Toggle
-    // Toggles whether the filter panel is open or closed.
-    member val FilterToggleCommand : ICommand =
-        SimpleCommand(fun _ ->
-            if this.IsQuickChangeOpen then this.IsQuickChangeOpen <- not this.IsQuickChangeOpen
-            this.IsFilterOpen <- not this.IsFilterOpen
-        )
-        
-    //Quick Change Panel Toggle
-    member val QuickChangeToggleCommand : ICommand =
-        SimpleCommand(fun _ ->
-            if this.IsFilterOpen then this.IsFilterOpen <- not this.IsFilterOpen
-            this.IsQuickChangeOpen <- not this.IsQuickChangeOpen    
         )
         
     //Sort Time!

@@ -42,7 +42,7 @@
 					<Grid ColumnDefinitions="*, *">
 						<render:CommandToggle Classes="hc-seg" HorizontalAlignment="Stretch" 
 						                      HorizontalContentAlignment="Center" IsChecked="{Binding IsMasculine, Mode=OneWay}"
-						                      Command="{Binding SetGenderCommand}" CommandParameter="Male">
+						                      Command="{ReflectionBinding SetGenderCommand}" CommandParameter="Male">
 							<StackPanel Orientation="Horizontal" Spacing="6">
 								<mi:MaterialIcon Kind="GenderMale" Width="14" Height="14" />
 								<TextBlock Text="Masculine" />
@@ -50,7 +50,7 @@
 						</render:CommandToggle>
 						<render:CommandToggle Grid.Column="1" Classes="hc-seg" HorizontalAlignment="Stretch"
 									  HorizontalContentAlignment="Center" IsChecked="{Binding IsFeminine, Mode=OneWay}"
-									  Command="{Binding SetGenderCommand}" CommandParameter="Female">
+									  Command="{ReflectionBinding SetGenderCommand}" CommandParameter="Female">
 							<StackPanel Orientation="Horizontal" Spacing="6">
 								<mi:MaterialIcon Kind="GenderFemale" Width="14" Height="14" />
 								<TextBlock Text="Feminine" />

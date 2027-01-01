@@ -13,7 +13,7 @@
         <TextBlock TextWrapping="Wrap"
                    Text="Public releases will always remain free to access, dev releases simply grant access sooner." />
         <Button Classes="hc-cmd accent" Content="Connect to Patreon"
-                Command="{Binding ConnectCommand}" IsEnabled="{Binding CanConnect}" />
+                Command="{ReflectionBinding ConnectCommand}" IsEnabled="{Binding CanConnect}" />
         <TextBlock Classes="hc-hint" TextWrapping="Wrap"
                    Text="{Binding Hint}" IsVisible="{Binding HasHint}" />
     </StackPanel>
