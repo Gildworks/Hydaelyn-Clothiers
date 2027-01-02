@@ -5,9 +5,7 @@ open Avalonia.Data.Converters
 
 open System
 open System.Globalization
-open System.Numerics
-
-open SharpDX
+open System.Text
 
 type MultiplyConverter() =
     interface IValueConverter with
@@ -36,7 +34,7 @@ type RatioConverter() =
     interface IValueConverter with
         member _.Convert(value, _targetType, parameter, _culture) =
             match value, parameter with
-            | (:? float as w), (:? string as p) ->
+            | :? float as w, (:? string as p) ->
                 match Double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture) with
                 | true, r -> box (w * r)
                 | _ -> AvaloniaProperty.UnsetValue
@@ -60,11 +58,11 @@ type RarityBrushConverter() =
                     | "Relic" -> "HcRarityRelic"
                     | _ -> "HcRarityNormal"
             match Application.Current with
-            | null -> AvaloniaProperty.UnsetValue
-            | app ->
+            | NonNull app ->
                 match app.TryGetResource(key, app.ActualThemeVariant) with
-                | true, brush -> brush
+                | true, NonNull brush -> brush
                 | _ -> AvaloniaProperty.UnsetValue
+            | _ -> AvaloniaProperty.UnsetValue
         member _.ConvertBack(_,_,_,_) = AvaloniaProperty.UnsetValue
         
 
@@ -84,8 +82,20 @@ module SharpToNumerics =
 
     let convertColor (rgba: byte[]) =
         Numerics.Vector4(
-            float32 rgba.[0] / 255.0f,
-            float32 rgba.[1] / 255.0f,
-            float32 rgba.[2] / 255.0f,
-            float32 rgba.[3] / 255.0f
+            float32 rgba[0] / 255.0f,
+            float32 rgba[1] / 255.0f,
+            float32 rgba[2] / 255.0f,
+            float32 rgba[3] / 255.0f
         )
+        
+module XIVConvert =
+    //Helpful methods to convert game data into usable values
+    let i16 (data: byte[]) (offset: int) : int = int (BitConverter.ToInt16(data, offset))
+    let i32 (data: byte[]) (offset: int) : int = BitConverter.ToInt32(data, offset)
+    let u16 (data: byte[]) (offset: int) : int = int (BitConverter.ToUInt16(data, offset))
+    let u32 (data: byte[]) (offset: int) : uint32= BitConverter.ToUInt32(data, offset)
+    let f32 (data: byte[]) (offset: int) : float32 = BitConverter.ToSingle(data, offset)
+    let cstring (data: byte[]) (offset: int) : string =
+        if offset <= 0 || offset >= data.Length then String.Empty else
+        let e = Array.IndexOf(data, 0uy, offset)
+        Encoding.UTF8.GetString(data, offset, (if e < 0 then data.Length else e) - offset)

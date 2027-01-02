@@ -40,6 +40,8 @@
     <Compile Include="Services\Materials\GetMaterials.fs" />
     <Compile Include="Services\CharacterService.fs" />
     <Compile Include="Services\DocumentState.fs" />
+    <Compile Include="Services\Lighting\SceneFiles.fs" />
+    <Compile Include="Services\Lighting\SceneLighting.fs" />
     <Compile Include="Services\Render\RenderServices.fs" />
     <Compile Include="Services\Render\VeldridService.fs" />
     <Compile Include="Services\Models\VisibilityFlags.fs" />

@@ -31,6 +31,7 @@ layout(location = 6) in vec4 fs_Color_VS;
 
 #include "scene.glsl"
 #include "lighting.glsl"
+#include "scenelight.glsl"
 #include "charparams.glsl"
 
 // The shader is compiled twice. As it stands it draws the surface. With
@@ -680,9 +681,11 @@ void main(){
     surface.channelZ  = thirdChannel;
     surface.strand    = Ng;
 
-    LightBuffers light = directionalLight(type, surface, L);
-    vec3 lightDiffuse  = light.diffuse * LIGHT_COLOR;
-    vec3 lightSpecular = light.specular * LIGHT_SPECULAR;
+    // The light pass: the app's light in a neutral mode, everything a
+    // creator scene lights with otherwise (scenelight.glsl)
+    LightBuffers light = sceneDirect(type, surface, fs_Position_VS, L);
+    vec3 lightDiffuse  = light.diffuse;
+    vec3 lightSpecular = light.specular;
 
     // --- The light that scatters under the surface ---
     #ifdef SSS_LIGHT
@@ -703,9 +706,16 @@ void main(){
         }
     }
 
+    // The camera light comes in with the composite, over the scattered
+    // light, and counts toward how much of a reflection is let through
+    LightBuffers camera = cameraLight(type, surface, fs_Position_VS, SHADER_PACK == PACK_SKIN);
+    lightDiffuse  += camera.diffuse;
+    lightSpecular += camera.specular;
+
     float metalness = metalnessOf(type, thirdChannel);
     vec3  F0 = mix(vec3(0.04), diffuse, metalness);
     vec3  around = surroundings(F0, surface.roughness, N, V, lightDiffuse);
+    vec3  ambientLight = sceneAmbient(N);
 
     // --- The composite, as each pack's second pass makes it ---
     vec3 lit = vec3(0.0);
@@ -719,8 +729,8 @@ void main(){
         //   div r0.z, lum(<ambient>), lum(r5) ; mul r5.xyz, r0.zzzz, r5.xyzx
         //   movc r0.w, ..., l(0.85), l(0.75)
         //   mad r3.xyz, r5.xyzx, <that>, <diffuse light>
-        vec3 ambient = mix(AMBIENT_LIGHT, diffuse, 0.2);
-        ambient *= luminance(AMBIENT_LIGHT) / max(luminance(ambient), 0.0001);
+        vec3 ambient = mix(ambientLight, diffuse, 0.2);
+        ambient *= luminance(ambientLight) / max(luminance(ambient), 0.0001);
         vec3 irradiance = ambient * AMBIENT_SKIN + lightDiffuse;
 
         // The sheen's strength is the material's constant times vertex blue
@@ -745,7 +755,7 @@ void main(){
         //
         //   mul r12.xyz, cb0[0].xyzx, cb0[0].xyzx ; mul r11.xyz, r11.xyzx, r12.xyzx
         vec3 colour = diffuse * charParams.diffuseMul.rgb * (1.0 - metalness);
-        vec3 irradiance = AMBIENT_LIGHT * AMBIENT_SKIN + lightDiffuse;
+        vec3 irradiance = ambientLight * AMBIENT_SKIN + lightDiffuse;
 
         // The catchlight. Over the highlight the light pass gives it, the eye
         // reflects a painted one -- a layer of the sphere map, looked up by
@@ -768,7 +778,7 @@ void main(){
         //   add r2.w, lum(<ambient>), l(-0.02) ; mul_sat l(3.571429)
         //   mad r2.w, r2.w, l(9.0), l(1.0)
         //   max r0.w, lum(<irradiance>), l(1.0)
-        glow *= 1.0 + 9.0 * clamp((luminance(AMBIENT_LIGHT) - 0.02) * 3.571429, 0.0, 1.0);
+        glow *= 1.0 + 9.0 * clamp((luminance(ambientLight) - 0.02) * 3.571429, 0.0, 1.0);
         glow *= max(luminance(irradiance), 1.0);
 
         // All specular light is scaled by g_SpecularColor, in full colour

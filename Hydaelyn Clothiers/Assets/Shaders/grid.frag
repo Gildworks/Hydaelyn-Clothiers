@@ -49,7 +49,7 @@ void main(){
     // over the backdrop, which is what lies under a line everywhere but in
     // front of the character's feet.
     float alpha = coverage * u_LineColor.a;
-    vec3 seen  = toScene(sceneLightOf(mix(u_Backdrop.rgb, u_LineColor.rgb, alpha)));
-    vec3 under = toScene(sceneLightOf(u_Backdrop.rgb));
+    vec3 seen  = toScene(sceneLightOf(mix(u_Backdrop.rgb, u_LineColor.rgb, alpha), u_Tone));
+    vec3 under = toScene(sceneLightOf(u_Backdrop.rgb, u_Tone));
     fsout_Color = vec4(seen - (1.0 - alpha) * under, alpha);
 }

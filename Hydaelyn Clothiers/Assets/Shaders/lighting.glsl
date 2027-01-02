@@ -14,7 +14,7 @@
 // a LitSurface -- what it would have written to the G-buffer -- and composes
 // the result the way its own second pass does.
 //
-// Needs scene.glsl.
+// Needs scene.glsl; scenelight.glsl must follow it.
 
 const float PI = 3.14159265;
 
@@ -366,11 +366,15 @@ LightBuffers directionalLight(ShaderType t, LitSurface s, vec3 lightDir){
 //   mul <the probe>
 //   mul r6.xyz, <diffuse light>, l(0.333333) ; dp3 with l(1,1,1)
 //   mul_sat l(3.0) ; mad l(0.65), l(0.35)
+// What a reflection sees along a direction: the studio here, a creator
+// scene's probe and sky when one is chosen (scenelight.glsl defines it).
+vec3 reflectedRadiance(vec3 dirVS, float roughness);
+
 vec3 surroundings(vec3 F0, float roughness, vec3 N, vec3 V, vec3 diffuseLight){
     float edgeOn = pow5(1.0 - min(abs(dot(N, V)), 1.0));
     vec3  reflectance = F0 + (max(vec3(1.0 - roughness), F0) - F0) * edgeOn;
     float reached = 0.35 + 0.65 * clamp(diffuseLight.r + diffuseLight.g + diffuseLight.b, 0.0, 1.0);
-    return reflectance * studioRadiance(reflect(-V, N), roughness) * reached * REFLECTION_SCALE;
+    return reflectance * reflectedRadiance(reflect(-V, N), roughness) * reached * REFLECTION_SCALE;
 }
 
 // The sheen a composite adds to its albedo: a rim that grows toward a glancing

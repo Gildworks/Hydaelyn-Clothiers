@@ -9,4 +9,7 @@ layout(set = 0, binding = 0) uniform GridBuffer {
     vec4 u_Params;
 // The backdrop, as the colour it is to be shown as
     vec4 u_Backdrop;
+// The tone curve the picture is shown through (tonemap.glsl), so the
+// backdrop and the lines come out as chosen under any lighting
+    vec4 u_Tone;
 };

@@ -33,6 +33,7 @@ layout(location = 7) in vec3 fs_Flow_VS;
 //   tex_Mask     r: specular, g: roughness, b: thickness, a: light
 #include "scene.glsl"
 #include "lighting.glsl"
+#include "scenelight.glsl"
 #include "charparams.glsl"
 
 #ifdef OIT_PASS
@@ -240,9 +241,12 @@ void main(){
     surface.channelZ  = maskSample.b * (1.0 - paint);
     surface.strand    = strand;
 
-    LightBuffers light = directionalLight(type, surface, L);
-    vec3 lightDiffuse  = light.diffuse * LIGHT_COLOR;
-    vec3 lightSpecular = light.specular * LIGHT_SPECULAR;
+    // The light pass, then the composite's camera light over it
+    // (scenelight.glsl; both are the app's light in a neutral mode)
+    LightBuffers light = sceneDirect(type, surface, fs_Position_VS, L);
+    LightBuffers camera = cameraLight(type, surface, fs_Position_VS, false);
+    vec3 lightDiffuse  = light.diffuse + camera.diffuse;
+    vec3 lightSpecular = light.specular + camera.specular;
 
     // --- The composite, as hair.shpk's second pass makes it ---
     //
@@ -261,7 +265,7 @@ void main(){
     vec3  F0 = mix(vec3(0.04), albedo, metalness);
     vec3  around = surroundings(F0, surface.roughness, N, V, lightDiffuse);
 
-    vec3  irradiance = AMBIENT_LIGHT * AMBIENT_GEAR + lightDiffuse;
+    vec3  irradiance = sceneAmbient(N) * AMBIENT_GEAR + lightDiffuse;
     vec3  colour = (albedo + sheenOf(albedo, charParams.sheen.xyz, N, V)) * (1.0 - metalness);
     float shine  = specularMask * (1.0 + 2.0 * luminance(albedo));
 

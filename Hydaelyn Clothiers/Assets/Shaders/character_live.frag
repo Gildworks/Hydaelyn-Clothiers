@@ -27,6 +27,7 @@
 
 layout(location = 0) in vec3 fs_Position_VS;
 layout(location = 1) in vec2 fs_UV_VS;
+layout(location = 2) in vec2 fs_UV2_VS;
 layout(location = 3) in vec3 fs_Normal_VS;
 layout(location = 4) in vec3 fs_Tangent_VS;
 layout(location = 5) in vec3 fs_BiTangent_VS;
@@ -61,7 +62,13 @@ layout(set = 1, binding = 8) uniform LiveParams {
 // w: vertex alpha blend 0xAD94E254 (cb0[15].x)
     vec4 misc4;         // x: 1 where the material's shaders run in the masked
 //    vertex colour mode (key 0xF52CCF05 = 0xA7D2FF60)
-// yzw: unused
+// y: 0, or for characterscroll.shpk where its moving
+//    pattern is: 1 a layer of the sphere map array,
+//    2 its own texture
+// zw: unused
+    vec4 scroll[2];     // that pack's two settings: xy how often the pattern
+// repeats over the second UV set, zw how much of a
+// repeat it moves a second
 } liveParams;
 
 // characterstockings.shpk: fabric over the wearer's own skin
@@ -84,10 +91,14 @@ layout(set = 1, binding = 9) uniform ColorSetRows {
     vec4 rows[256];
 } colorset;
 
+// characterscroll.shpk's g_SamplerCatchlight
+layout(set = 1, binding = 10) uniform texture2D tex_ScrollPattern;
+
 layout(location = 0) out vec4 fsout_Color;
 
 #include "scene.glsl"
 #include "lighting.glsl"
+#include "scenelight.glsl"
 
 
 // Pre-Dawntrail colorset tables carry no roughness or metalness slot, so those
@@ -293,6 +304,51 @@ TileEval evalTile(int row, vec2 uv, vec2 duvdx, vec2 duvdy, float strengthScale)
     e.normal = vec3(dot(rot.xy, n.xy), dot(rot.zw, n.xy), n.z);
     e.orb    = mix(vec4(1.0, 0.5, 1.0, 1.0), orb, strength);
     return e;
+}
+
+
+// characterscroll.shpk moves a pattern across what glows. Each row of the pair
+// says which of the material's two settings its pattern moves by (half 23, 1 or
+// 2; 0 is none), how strongly it shows (half 21) and, where the pattern is the
+// sphere map array's, which layer it is (half 27). Both rows' patterns count
+// wherever the pair does, whichever row the point leans toward:
+//
+//   mul r4.zw, <speed>, cb4[9].yyyy             the clock
+//   mad r7.yz, v2.zzwz, <repeats>, r4.zzwz      the second UV set
+//   sample_l r7.xyz, r7.yzwy, t9 ; mul r7.xyz, r7.xyzx, r7.xyzx
+vec3 scrollPattern(int row, float setting){
+    vec4 scroll = (setting == 1.0) ? liveParams.scroll[0]
+    : (setting == 2.0) ? liveParams.scroll[1] : vec4(0.0);
+    vec2 uv = fs_UV2_VS * scroll.xy + scroll.zw * u_Clock.x;
+    vec3 texel = (liveParams.misc4.y > 1.5)
+    ? textureLod(sampler2D(tex_ScrollPattern, SharedSampler), uv, 0.0).rgb
+    : textureLod(sampler2DArray(tex_SphereMap, SharedSampler),
+            vec3(uv, colorset.rows[row * 8 + 6].w), 0.0).rgb;
+    return texel * texel;
+}
+
+// What the row's glow is multiplied by. The first row's pattern is where it
+// starts, the second's is added to that, or, with its strength below zero,
+// is a stencil on it:
+//
+//   mul r7.xyz, <row 0's strength>, r7.xyzx
+//   mad r8.xyz, <row 1's texel>, <its strength>, r7.xyzx     above zero
+//   mad r6.yzw, -<its strength>, (<texel> - 1), l(1.0)       below
+//   mul r9.xyz, r6.yzwy, r7.xyzx
+vec3 scrollingGlow(ivec2 rows){
+    vec4 first  = colorset.rows[rows.x * 8 + 5];
+    vec4 second = colorset.rows[rows.y * 8 + 5];
+    float settingFirst  = floor(first.w + 0.5);
+    float settingSecond = floor(second.w + 0.5);
+
+    vec3 pattern = vec3(1.0);
+    if (settingFirst > 0.0) pattern = first.y * scrollPattern(rows.x, settingFirst);
+    if (settingSecond > 0.0){
+        vec3 texel = scrollPattern(rows.y, settingSecond);
+        pattern = (second.y >= 0.0) ? pattern + second.y * texel
+        : pattern * (1.0 - second.y * (texel - 1.0));
+    }
+    return max(pattern, vec3(0.0));
 }
 
 
@@ -662,14 +718,19 @@ void main(){
     surface.channelZ  = thirdChannel;
     surface.strand    = Ngeo;
 
+    //
+    // In a creator scene every light the scene has goes through the same
+    // pass (scenelight.glsl), the legacy pack's included, and the composite
+    // adds the camera light over the buffers.
     LightBuffers light;
-    if (COLORSET_LEGACY == 1){
-        light.diffuse  = vec3(NdotL);
+    if (COLORSET_LEGACY == 1 && !sceneLit()){
+        light.diffuse  = vec3(NdotL) * LIGHT_COLOR;
         light.specular = vec3(0.0);
     } else {
-        light = directionalLight(type, surface, L);
+        light = sceneDirect(type, surface, fs_Position_VS, L);
     }
-    vec3 lightDiffuse = light.diffuse * LIGHT_COLOR;
+    LightBuffers camera = cameraLight(type, surface, fs_Position_VS, false);
+    vec3 lightDiffuse = light.diffuse + camera.diffuse;
 
     // The material's composite then leans a non-metal's highlight toward its
     // albedo by the row's half 7, before the specular colour scales it:
@@ -678,7 +739,7 @@ void main(){
     //   mad r4.xyz, r1.zzzz, (albedo - 1), 1
     //   mul r0.xyz, r0.xyzx, r4.xyzx
     vec3 tint = mix(vec3(1.0), baseColor, (1.0 - metalness) * rowSpecTint);
-    vec3 specularTerm = light.specular * tint * specColorMap;
+    vec3 specularTerm = (light.specular + camera.specular) * tint * specColorMap;
 
     // --- Metalness ---
     //
@@ -775,7 +836,9 @@ void main(){
     //   mul r5.xyz, <half 21>, r3 ; mul r5.xyz, r5, l(0.8)       the glint
     //   mad r3.xyz, -<half 21>, (r3 - 1), l(1.0)                 the stencil
     vec3 sphereGlint = vec3(0.0);
-    if (rowSphere != 0.0 && COLORSET_LEGACY != 1){
+    // (In characterscroll.shpk the two halves belong to the moving pattern, and
+    // there is no glint: scrollingGlow, below.)
+    if (rowSphere != 0.0 && COLORSET_LEGACY != 1 && liveParams.misc4.y == 0.0){
         float layer = colorset.rows[((centreBlend > 0.5) ? rows.y : rows.x) * 8 + 6].w;
         vec3  ball  = (layer >= 0.0) ? sphereMap(N, layer) : vec3(1.0);
         if (rowSphere > 0.0){
@@ -838,12 +901,19 @@ void main(){
         vec3  F = S + (1.0 - S) * pow(1.0 - min(NdotV, 1.0), 4.0);
         float avgF = (F.r + F.g + F.b) / 3.0;
 
-        float terminator = min(3.0 - 3.0 * (1.0 - NdotL) * (1.0 - NdotL), 1.0);
-        float phong = pow(clamp(dot(R, L), 0.000001, 1.0), power) * terminator;
-        specularTerm = F * phong * legacyStrength;
+        // The composite's own light is the camera light; in a neutral mode
+        // the app's light stands in for it, as it always has
+        vec3  Lc = sceneLit() ? normalize(u_CameraLightPos.xyz - fs_Position_VS) : L;
+        float NdotLc = max(dot(N, Lc), 0.0);
+        float terminator = min(3.0 - 3.0 * (1.0 - NdotLc) * (1.0 - NdotLc), 1.0);
+        float phong = pow(clamp(dot(R, Lc), 0.000001, 1.0), power) * terminator;
+        vec3  lit = sceneLit() ? phong * u_CameraLight.y + light.specular : vec3(phong);
+        specularTerm = F * lit * legacyStrength;
 
-        float reached = 0.35 + 0.65 * clamp(3.0 * NdotL, 0.0, 1.0);
-        vec3 probe = studioRadiance(R, 8.0 / (power + 9.0)) * 0.679061 * reached * tileOrb.r * REFLECTION_SCALE;
+        float reached = sceneLit()
+        ? 0.35 + 0.65 * clamp(lightDiffuse.r + lightDiffuse.g + lightDiffuse.b, 0.0, 1.0)
+        : 0.35 + 0.65 * clamp(3.0 * NdotL, 0.0, 1.0);
+        vec3 probe = reflectedRadiance(R, 8.0 / (power + 9.0)) * 0.679061 * reached * tileOrb.r * REFLECTION_SCALE;
         reflection = F * (avgF * avgF) * probe * legacyStrength;
     }
 
@@ -876,13 +946,14 @@ void main(){
     //   mad r4.xyz, v3.xyzx, r0.xxxx, -r0.yzwy
     //   mad r4.xyz, cb0[15].yyyy, r4.xyzx, r0.yzwy ; normalize
     //
-    // NOT CARRIED ACROSS: the refraction. The game bends the lookup through a
-    // thickness of mask.b * 0xC4647F37 at an index of 0x7801E004, but only for
-    // row shader types that g_ShaderTypeParameter marks, and that table is
-    // the client's, not a file's. 95 of the 99 glass materials use type 0
-    // throughout, which every other use of the table here takes as unmarked;
-    // with no thickness the two bends cancel and the lookup is straight
-    // behind the pixel, as below.
+    // Left out, since nothing in the game has it: the refraction. The lookup
+    // is bent through a thickness of mask.b * 0xC4647F37 at an index of
+    // 0x7801E004, but only where the row's shader type has fur or scatters
+    // light back (FurLength or BackScatterPower above zero); with no thickness
+    // the two bends cancel and the lookup is straight behind the pixel, as
+    // below. Of the 99 glass materials only two have such a row, one each of
+    // the Pedagogy and Cauldronrise sets, and no part of a lens is on it
+    // (2026.11.25).
     {
         vec3  Nlens  = normalize(mix(N, Ngeo, liveParams.misc2.y));
         float facing = clamp(dot(Nlens, V), 0.0, 1.0);
@@ -890,13 +961,34 @@ void main(){
         vec3 lensEdge  = vec3(pow(1.0 - facing, max(rowSheen.z, 0.01)));
         vec3 lensColor = sheenBase + sheenRate * sheenTint * lensEdge;
 
-        vec3 lensLight = AMBIENT_LIGHT * AMBIENT_GEAR + max(dot(Nlens, L), 0.0) * LIGHT_COLOR;
+        vec3 lensLight = sceneAmbient(Nlens) * AMBIENT_GEAR
+        + (sceneLit() ? lightDiffuse : max(dot(Nlens, L), 0.0) * LIGHT_COLOR);
         //   sample r0.yzw, uv, t2 (g_SamplerFinalColor) ; squared
         vec3 behind = fromScene(texelFetch(sampler2D(tex_Scene, SceneSampler), ivec2(gl_FragCoord.xy), 0).rgb);
 
         float mirror = 0.04 + (max(1.0 - roughness, 0.04) - 0.04)
         * pow(1.0 - min(abs(dot(Nlens, V)), 1.0), 5.0);
-        vec3 mirrored = mirror * studioRadiance(reflect(-V, Nlens), roughness) * specColorMap;
+        vec3 mirrored = mirror * reflectedRadiance(reflect(-V, Nlens), roughness) * specColorMap;
+
+        // A picture with no background has to say how much of whatever it is
+        // laid over shows through a lens, and it has one alpha to say it for
+        // three channels. The lens passes T of what is behind; the least of
+        // the three becomes the alpha, and what the other two pass on top of
+        // that is written as colour. Over white that is exact, and over
+        // anything darker the tint is a little brighter than glass would be.
+        // Where the character is behind the lens nothing changes.
+        if (u_LightDirVS.w > 0.5){
+            vec4  under = texelFetch(sampler2D(tex_Scene, SceneSampler), ivec2(gl_FragCoord.xy), 0);
+            vec3  T     = lensColor * (1.0 - outAlpha);
+            vec3  own   = lensColor * lensLight * outAlpha + mirrored * REFLECTION_SCALE;
+            float least = sqrt(clamp(min(T.r, min(T.g, T.b)), 0.0, 1.0));
+            // over white, in the square roots the scene holds
+            vec3  white = under.rgb + vec3(1.0 - under.a);
+            vec3  seen  = toScene(T * white * white + own);
+            // written for a blend of One / InvSrcAlpha over what is there
+            fsout_Color = vec4(seen - (1.0 - under.a) * least - under.rgb * least, 1.0 - least);
+            return;
+        }
 
         fsout_Color = vec4(toScene(lensColor * mix(behind, lensLight, outAlpha)
         + mirrored * REFLECTION_SCALE), 1.0);
@@ -908,7 +1000,7 @@ void main(){
     // and with the zone's ambient, of which gear takes six tenths:
     //
     //   mad r2.xyz, <ambient>, l(0.6, 0.6, 0.6, 0), <diffuse light>
-    vec3 irradiance = AMBIENT_LIGHT * AMBIENT_GEAR + lightDiffuse;
+    vec3 irradiance = sceneAmbient(N) * AMBIENT_GEAR + lightDiffuse;
 
     // What glows. The row's emissive colour is added as it stands -- both
     // packs' composites do the same -- but never dimmer than the light
@@ -920,12 +1012,16 @@ void main(){
     //
     // The colour it is multiplied by is one the client sets on each character
     // and starts at white. It was worked out here and then left out of the sum.
+    if (liveParams.misc4.y > 0.0) emissive *= scrollingGlow(rows);
     vec3 glow = emissive * max(luminance(irradiance), 1.0);
 
     // The scene holds the square root of light, as the game's does, and is
     // tone mapped once, when it is resolved (encoding.glsl, resolve.frag).
     vec3 body  = irradiance * diffuseAlbedo;
-    vec3 shine = (specularTerm * LIGHT_SPECULAR) + reflection + sphereGlint;
+    // The legacy pack's neutral highlight is the one term still without the
+    // light's colour; everything else carries its light's own
+    vec3 shine = specularTerm * ((COLORSET_LEGACY == 1 && !sceneLit()) ? LIGHT_SPECULAR : vec3(1.0))
+    + reflection + sphereGlint;
     vec3 full  = toScene(body + shine + glow);
 
     if (sheerOverSkin){

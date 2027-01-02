@@ -20,10 +20,20 @@
 //   log / mul / exp ; add r0.y, -r0.y, l(1.0)
 //   div r0.x, r0.y, L                     gain = (1 - (1 - k L)^(A / k)) / L
 //
-// A is the scene's adapted luminance and k is where white lands (at L = 1/k).
-// Both are the zone's and the moment's -- there is no file to read them from
-// -- so they are set here, to keep a picture about as bright as it was under
-// the curve this replaces: an exposure of one, white at 2.5.
+// A is the scene's adapted luminance (the exposure) and k is where white
+// lands (at L = 1/k). The game's ToneMapLut then pulls the curve toward the
+// exposure and the identity by two strengths the zone sets (envb type 9):
+//
+//   add r0.x, -A, g ; mad r0.x, cb0[0].y, r0.x, A      g' = A + s (g - A)
+//   add r0.x, r0.x, -1 ; mad o0.xyz, cb0[0].x, r0.x, 1  1 + x (g' - 1)
+//
+// and on a screen that is not HDR its white is 1 (0x140278E73), so at an
+// exposure of one the curve leaves the picture alone and only clips.
+//
+// `tone` is (k, A, s, x). A negative k is the app's own curve for the
+// neutral modes, kept exactly as it was: an exposure of one, white at 2.5,
+// held to keep a picture about as bright as it was under the curve that
+// curve replaced.
 //
 // What leaves is square-rooted, as the game's is. That is the same pair the
 // game's shaders use on the way in, where every colour texture is squared as
@@ -33,17 +43,32 @@
 #include "encoding.glsl"
 
 const vec3  TONE_LUMA     = vec3(0.298910, 0.586610, 0.114480);
-const float TONE_EXPOSURE = 1.0;
-const float TONE_WHITE    = 2.5;
 
-vec3 toneMap(vec3 light){
+/// The neutral modes' curve
+const vec4  TONE_NEUTRAL  = vec4(-1.0 / 2.5, 1.0, 1.0, 1.0);
+
+// The gain a pixel of luminance L is given
+float toneGain(float L, vec4 tone){
+    if (tone.x < 0.0){
+        float k = -tone.x;
+        float A = tone.y;
+        float curve = 1.0 - pow(max(1.0 - k * L, 0.0), A / k);
+        //   mul r0.w, A, l(0.001) ; max r0.y, r0.y, r0.w ; max L, l(0.001)
+        curve = max(curve, A * 0.001);
+        return curve / max(L, 0.001);
+    }
+    float k = tone.x;
+    float A = tone.y;
+    // the table covers luminance up to 1/k (mul_sat r0.w, L, cb1[0].z)
+    float Lc = clamp(L, 0.001, 1.0 / k);
+    float g = max(1.0 - pow(max(1.0 - k * Lc, 0.0), A / k), A * 0.001) / Lc;
+    g = A + tone.z * (g - A);
+    return 1.0 + tone.w * (g - 1.0);
+}
+
+vec3 toneMap(vec3 light, vec4 tone){
     light = max(light, vec3(0.0));
-    float k = 1.0 / TONE_WHITE;
-    float L = dot(light, TONE_LUMA);
-    float curve = 1.0 - pow(max(1.0 - k * L, 0.0), TONE_EXPOSURE / k);
-    //   mul r0.w, A, l(0.001) ; max r0.y, r0.y, r0.w ; max L, l(0.001)
-    curve = max(curve, TONE_EXPOSURE * 0.001);
-    return light * (curve / max(L, 0.001));
+    return light * toneGain(dot(light, TONE_LUMA), tone);
 }
 
 vec3 displayEncode(vec3 mapped){
@@ -54,11 +79,25 @@ vec3 displayEncode(vec3 mapped){
 // colour. The backdrop and the grid are colours the theme chose, not surfaces
 // under a light, and this is what puts them into the scene so that they come
 // out as chosen.
-vec3 sceneLightOf(vec3 shown){
+vec3 sceneLightOf(vec3 shown, vec4 tone){
     vec3 mapped = shown * shown;
-    float k = 1.0 / TONE_WHITE;
-    float curve = dot(mapped, TONE_LUMA);
-    if (curve <= TONE_EXPOSURE * 0.001) return mapped / TONE_EXPOSURE;
-    float L = (1.0 - pow(1.0 - min(curve, 1.0), k / TONE_EXPOSURE)) / k;
-    return mapped * (L / curve);
+    float target = dot(mapped, TONE_LUMA);
+    if (tone.x < 0.0){
+        float k = -tone.x;
+        float A = tone.y;
+        if (target <= A * 0.001) return mapped / A;
+        float L = (1.0 - pow(1.0 - min(target, 1.0), k / A)) / k;
+        return mapped * (L / target);
+    }
+    // The game's curve has no closed inverse once its strengths blend it;
+    // L * gain(L) only ever rises, so halve the interval until it lands
+    if (target <= 0.0) return vec3(0.0);
+    float lo = 0.0;
+    float hi = 1.0 / tone.x;
+    for (int i = 0; i < 24; i++){
+        float mid = 0.5 * (lo + hi);
+        if (mid * toneGain(mid, tone) < target) lo = mid; else hi = mid;
+    }
+    float L = 0.5 * (lo + hi);
+    return mapped * (L / target);
 }

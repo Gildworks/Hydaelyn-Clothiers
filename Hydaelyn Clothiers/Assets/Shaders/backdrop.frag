@@ -11,5 +11,5 @@
 layout(location = 0) out vec4 fsout_Color;
 
 void main(){
-    fsout_Color = vec4(toScene(sceneLightOf(u_Backdrop.rgb)), 1.0);
+    fsout_Color = vec4(toScene(sceneLightOf(u_Backdrop.rgb, u_Tone)), 1.0);
 }

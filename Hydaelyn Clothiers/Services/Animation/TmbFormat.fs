@@ -1,5 +1,7 @@
 ﻿namespace Hydaelyn_Clothiers.Services.Animation
 
+open Hydaelyn_Clothiers.Converters.XIVConvert
+
 open System
 open System.Text
 
@@ -49,18 +51,6 @@ module TmbFormat =
         
         member this.BodyAnimations = this.Animations |> List.filter (fun a -> not a.IsFacial)
         member this.FacialAnimations = this.Animations |> List.filter _.IsFacial
-        
-    
-    let private i32 (b: byte[]) o = BitConverter.ToInt32(b, o)
-    let private i16 (b: byte[]) o = int (BitConverter.ToInt16(b, o))
-    let private f32 (b: byte[]) o = BitConverter.ToSingle(b, o)
-    
-    let private cstr (b: byte[]) (o: int) =
-        if o < 0 || o >= b.Length then String.Empty
-        else
-            let mutable e = o
-            while e < b.Length && b[e] <> 0uy do e <- e + 1
-            Encoding.UTF8.GetString(b, o, e - o)
             
     let private idList (b: byte[]) (entryStart: int) (offset: int) (count: int) =
         let target = entryStart + 8 + offset
@@ -185,7 +175,7 @@ module TmbFormat =
         let facialKey =
             entries
             |> List.tryFind (fun e -> e.Magic = "TMPP" && e.Size >= 12)
-            |> Option.map (fun e -> cstr bytes (e.Start + 8 + i32 bytes (e.Start + 8)))
+            |> Option.map (fun e -> cstring bytes (e.Start + 8 + i32 bytes (e.Start + 8)))
             |> Option.filter (fun s -> s <> String.Empty)
             
         let animationAt (e: RawEntry) (trackTime: int) =
@@ -197,7 +187,7 @@ module TmbFormat =
                         Duration = i32 bytes (e.Start + 12)
                         StartFrame = f32 bytes (e.Start + 24)
                         EndFrame = f32 bytes (e.Start + 28)
-                        ClipName = cstr bytes (e.Start + 8 + i32 bytes (e.Start + 32))
+                        ClipName = cstring bytes (e.Start + 8 + i32 bytes (e.Start + 32))
                         Flags = i32 bytes (e.Start + 20)
                     }
             else None
@@ -222,7 +212,7 @@ module TmbFormat =
         let ownClip =
             entries
             |> List.tryFind (fun e -> e.Magic = "C009" && e.Size >= 24)
-            |> Option.map (fun e -> cstr bytes (e.Start + 8 + i32 bytes (e.Start + 20)))
+            |> Option.map (fun e -> cstring bytes (e.Start + 8 + i32 bytes (e.Start + 20)))
             |> Option.filter (fun s -> s <> String.Empty)
             
         let animations =

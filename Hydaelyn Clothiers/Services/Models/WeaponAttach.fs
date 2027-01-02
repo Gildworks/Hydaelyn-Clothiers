@@ -1,11 +1,10 @@
 ﻿namespace Hydaelyn_Clothiers.Services.Models
 
+open Hydaelyn_Clothiers.Converters.XIVConvert
 open Serilog
 
-open System
 open System.Collections.Concurrent
 open System.Numerics
-open System.Text
 
 open xivModdingFramework.General.Enums
 open xivModdingFramework.SqPack.FileTypes
@@ -38,13 +37,6 @@ module WeaponAttach =
             Offset  : Vector3
         }
         
-    let private u16 (d: byte[]) (o: int) = int (BitConverter.ToUInt16(d, o))
-    let private u32 (d: byte[]) (o: int) = BitConverter.ToUInt32(d, o)
-    let private f32 (d: byte[]) (o: int) = BitConverter.ToSingle(d ,o)
-    let private cstr (d: byte[]) (o: int) =
-        let e = Array.IndexOf(d, 0uy, o)
-        Encoding.ASCII.GetString(d, o, (if e < 0 then d.Length else e) - o)
-        
     let parseKinds (d: byte[]) : (uint32 * uint32)[] =
         Array.init (u16 d 2) (fun i -> u32 d (4 + 8 * i), u32 d (8 + 8 * i))
         
@@ -65,7 +57,7 @@ module WeaponAttach =
                     Array.init states (fun s ->
                         let o = records + (i * states + s) * 32
                         {
-                            Bone = cstr d (int (u32 d o))
+                            Bone = cStrUtf8 d (int (u32 d o))
                             Scale = f32 d (o + 4)
                             Offset = Vector3(f32 d (o + 8), f32 d (o + 12), f32 d (o + 16))
                             Rotation = Vector3(f32 d (o + 20), f32 d (o + 24), f32 d (o + 28))
